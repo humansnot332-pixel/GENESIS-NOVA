@@ -1368,3 +1368,23 @@ details.stg > summary::-webkit-details-marker { display: none; }
   color: var(--tx-2); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
 .lg-chip:hover { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 560px) { .lg-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- CC: chips + people dropdown ---------- */
+.ccbox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm);
+  background: var(--surface); cursor: text; transition: border-color .15s, box-shadow .15s; }
+.ccbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ccin { flex: 1; min-width: 120px; border: 0; outline: 0; background: transparent; color: var(--tx); font: inherit; padding: 4px 2px; }
+.ccchip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 4px 2px 3px; border-radius: 999px; background: var(--accent-soft);
+  color: var(--accent); font-size: 12.5px; font-weight: 600; animation: dbOpt .18s ease both; }
+.ccchip > span:not(.av) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; padding-left: 3px; }
+.ccchip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; border-radius: 50%; }
+.ccchip button:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.cclist { position: absolute; z-index: 30; left: 0; right: 0; margin-top: 4px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px;
+  box-shadow: 0 14px 34px -14px rgba(15, 23, 42, .4); max-height: 280px; overflow-y: auto; padding: 4px; animation: dbIn .16s ease both; }
+#cCcBox { position: relative; } .grid2 > div:has(#cCcBox) { position: relative; }
+.ccopt { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; cursor: pointer; }
+.ccopt.on, .ccopt:hover { background: var(--accent-soft); }
+.ccav { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--surface-2); color: var(--tx-2); font-weight: 700; font-size: 13px; }
+.ccm { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ccm b { font-weight: 600; font-size: 13.5px; }
+.ccm small { color: var(--mu); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccnone { padding: 10px; font-size: 12.5px; }

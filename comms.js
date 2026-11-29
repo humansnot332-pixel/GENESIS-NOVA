@@ -13,11 +13,105 @@ import { CONFIG } from "./config.js";
 import { filesHtml, wireFiles, loadFiles } from "./files.js";
 import { blobB64, saveBlob } from "./qpdf.js";
 import { loadCatalog, productMessage, templateFit, productPicker, detectItems, replyDrafts } from "./lprod.js";
+import { avatar } from "./avatars.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
 const splitEmails = (s) => String(s || "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+
+// ---- CC: type a letter or two → people to pick (team, this customer, people already mailed); many CCs as chips
+let ccPeopleP = null, ccPeopleAt = 0;
+function ccPeople() {      // people this user has mailed / heard from (once per 5 minutes)
+  if (ccPeopleP && Date.now() - ccPeopleAt < 300e3) return ccPeopleP;
+  ccPeopleAt = Date.now();
+  ccPeopleP = Promise.resolve(sb.from("email_messages").select("counterpart, counterpart_name, cc").order("created_at", { ascending: false }).limit(400))
+    .then(({ data }) => {
+      const out = new Map();
+      (data || []).forEach((r) => {
+        splitEmails(r.counterpart).forEach((e) => { e = e.toLowerCase(); if (EMAIL_RE.test(e) && !out.has(e)) out.set(e, { email: e, name: r.counterpart_name || "", src: "mail" }); });
+        splitEmails(r.cc).forEach((e) => { e = e.toLowerCase(); if (EMAIL_RE.test(e) && !out.has(e)) out.set(e, { email: e, name: "", src: "mail" }); });
+      });
+      return [...out.values()];
+    }, () => []);
+  return ccPeopleP;
+}
+function ccPicker(m, { lead, rfq } = {}) {
+  const box = $("#cCcBox", m), inp = $("#cCcIn", m), list = $("#cCcList", m), hid = $("#cCc", m); if (!box) return;
+  const chosen = [];
+  let pool = [], hits = [], sel = 0;
+  const base = () => {
+    const p = new Map(), add = (x) => { const e = String(x.email || "").trim().toLowerCase(); if (EMAIL_RE.test(e) && !p.has(e)) p.set(e, { ...x, email: e }); };
+    (S.team || []).filter((u) => u.active && u.email).forEach((u) => add({ email: u.email, name: u.full_name, src: "team", u }));
+    [lead?.email, rfq?.email].forEach((e) => e && add({ email: e, name: lead?.contact_name || rfq?.contact_name || lead?.company || "", src: "lead" }));
+    return p;
+  };
+  pool = [...base().values()];
+  ccPeople().then((ppl) => { const p = base(); ppl.forEach((x) => { if (!p.has(x.email)) p.set(x.email, x); }); pool = [...p.values()]; if (!list.hidden) find(); });
+  const sync = () => { hid.value = chosen.join(", "); };
+  const draw = () => {
+    $$(".ccchip", box).forEach((c) => c.remove());
+    chosen.forEach((e, i) => {
+      const who = pool.find((x) => x.email === e), c = document.createElement("span");
+      c.className = "ccchip"; c.title = e;
+      c.innerHTML = `${who?.u ? avatar(who.u, 18) : ""}<span>${h(who?.name ? who.name.split(" ")[0] : e)}</span><button type="button" aria-label="${h(L("Hatao", "Remove"))} ${h(e)}">×</button>`;
+      c.querySelector("button").onclick = (ev) => { ev.stopPropagation(); chosen.splice(i, 1); draw(); sync(); inp.focus(); };
+      box.insertBefore(c, inp);
+    });
+    inp.placeholder = chosen.length ? "" : L("Naam ya email likho…", "Type a name or email…");
+  };
+  const addEmail = (e) => {
+    e = String(e || "").trim().replace(/[<>]/g, "").toLowerCase();
+    if (!EMAIL_RE.test(e)) return false;
+    if (!chosen.includes(e)) chosen.push(e);
+    draw(); sync(); return true;
+  };
+  const close = () => { list.hidden = true; hits = []; };
+  const find = () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) return close();
+    const to = splitEmails($("#cTo", m)?.value).map((x) => x.toLowerCase());
+    const rank = (x) => { const n = x.name.toLowerCase(), e = x.email;
+      const s = n.startsWith(q) || e.startsWith(q) ? 0 : n.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : n.includes(q) || e.includes(q) ? 2 : 9;
+      return s + (x.src === "team" ? 0 : x.src === "lead" ? 0.2 : 0.5); };
+    hits = pool.filter((x) => !chosen.includes(x.email) && !to.includes(x.email)).map((x) => [rank(x), x]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, x]) => x);
+    const raw = EMAIL_RE.test(q) && !hits.some((x) => x.email === q);
+    sel = 0;
+    list.innerHTML = hits.map((x, i) => `<div class="ccopt ${i === sel ? "on" : ""}" role="option" data-i="${i}">${x.u ? avatar(x.u, 28) : `<span class="ccav">${h((x.name || x.email)[0].toUpperCase())}</span>`}
+        <span class="ccm"><b>${h(x.name || x.email.split("@")[0])}</b><small>${h(x.email)}</small></span><span class="badge">${x.src === "team" ? "Team" : x.src === "lead" ? L("Customer", "Customer") : L("Mail kiya", "Mailed")}</span></div>`).join("")
+      + (raw ? `<div class="ccopt ${hits.length ? "" : "on"}" role="option" data-raw="1"><span class="ccav">＋</span><span class="ccm"><b>${h(q)}</b><small>${L("Ye email add karo", "Add this email")}</small></span></div>` : "")
+      || `<div class="ccnone mu">${L("Koi nahi mila — poora email likho", "Nobody found — type the full email")}</div>`;
+    list.hidden = false;
+    $$("[data-i]", list).forEach((o) => o.onmousedown = (ev) => { ev.preventDefault(); pick(+o.dataset.i); });
+    $("[data-raw]", list)?.addEventListener("mousedown", (ev) => { ev.preventDefault(); addEmail(q); inp.value = ""; close(); });
+  };
+  const pick = (i) => { const x = hits[i]; if (!x) return; addEmail(x.email); inp.value = ""; close(); inp.focus(); };
+  const mark = () => $$(".ccopt", list).forEach((o, i) => o.classList.toggle("on", i === sel));
+  inp.addEventListener("input", () => {
+    if (/[,;]/.test(inp.value)) { const parts = inp.value.split(/[,;]+/); inp.value = parts.pop(); parts.forEach(addEmail); }
+    find();
+  });
+  inp.addEventListener("keydown", (e) => {
+    const n = $$(".ccopt", list).length;
+    if (e.key === "ArrowDown" && !list.hidden && n) { e.preventDefault(); sel = (sel + 1) % n; mark(); }
+    else if (e.key === "ArrowUp" && !list.hidden && n) { e.preventDefault(); sel = (sel - 1 + n) % n; mark(); }
+    else if (e.key === "Enter" || (e.key === "Tab" && inp.value.trim())) {
+      if (!inp.value.trim()) return;
+      e.preventDefault();
+      if (!list.hidden && hits[sel]) pick(sel);
+      else if (addEmail(inp.value)) { inp.value = ""; close(); }
+      else toast(L("Poora email likho, jaise naam@company.com", "Type the full email, e.g. name@company.com"), true);
+    }
+    else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "Backspace" && !inp.value && chosen.length) { chosen.pop(); draw(); sync(); }
+  });
+  inp.addEventListener("paste", (e) => {
+    const t = e.clipboardData?.getData("text") || ""; if (!/[,;\s]/.test(t.trim())) return;
+    e.preventDefault(); const bad = splitEmails(t).filter((x) => !addEmail(x)); inp.value = bad.join(" ");
+  });
+  inp.addEventListener("blur", () => setTimeout(() => { if (addEmail(inp.value)) inp.value = ""; close(); }, 120));
+  box.addEventListener("click", () => inp.focus());
+}
 const PROVIDERS = [["gmail", "Gmail"], ["outlook", "Outlook"], ["mailto", "Mail app"]];
 const INTENT = {
   interested: ["🔥 Interested", "good"], quote_request: ["💰 Quote maanga", "acc"], not_interested: ["🚫 Not interested", "bad"],
@@ -335,7 +429,8 @@ export async function openComposer(opts) {
         <div class="script mono" style="max-height:72px;overflow:auto;font-size:12px">${h(bulkList.map((l) => l.email).join(", ")) || "Koi valid email nahi"}</div>
         ${bulk.length > bulkList.length ? `<div class="mu" style="font-size:12px">${bulk.length - bulkList.length} leads skip (email nahi hai)</div>` : ""}`
       : `<div class="grid2"><div><label class="f" for="cTo">To</label><input class="input" id="cTo" value="${h(to)}" placeholder="name@company.com" autocomplete="off"></div>
-         <div><label class="f" for="cCc">CC (optional)</label><input class="input" id="cCc" placeholder="comma separated"></div></div>`}` : `
+         <div><label class="f" for="cCcIn">CC (optional)</label><div class="ccbox" id="cCcBox"><input class="ccin" id="cCcIn" autocomplete="off" placeholder="${h(L("Naam ya email likho…", "Type a name or email…"))}" aria-autocomplete="list" aria-controls="cCcList"></div>
+           <div class="cclist" id="cCcList" role="listbox" hidden></div><input type="hidden" id="cCc"></div></div>`}` : `
       <label class="f" for="cPh">WhatsApp number</label><select class="input" id="cPh">${phones.map((p) => `<option value="${h(p)}">${h(p)}${isMobile(p) ? " · mobile" : " · landline?"}</option>`).join("") || "<option value=''>—</option>"}</select>`}
     ${prodOn ? `<div class="cprod" id="cProd"></div><div id="cProdPick" hidden style="margin-top:8px"></div>` : ""}
     <div class="grid2"><div><label class="f" for="cTpl">Template</label><select class="input" id="cTpl">${tplOptions(list, auto?.id, autoLabel())}</select></div>
@@ -357,6 +452,7 @@ export async function openComposer(opts) {
       : `<button class="btn" id="cCopy">${ic("copy")} Copy</button><span style="flex:1"></span>
          <button class="btn" data-wa="web">WhatsApp Web</button><button class="btn primary" data-wa="app">${ic("wa")} WhatsApp kholo</button>`,
   });
+  if (isEmail && !bulk) ccPicker(m, { lead, rfq });
   const body = $("#cBody", m), sub = $("#cSub", m);
   const apply = (t) => {
     if (t) { body.value = fillTemplate(t.body, ctx); if (sub) sub.value = fillTemplate(t.subject || "", ctx); }
