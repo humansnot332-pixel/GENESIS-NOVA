@@ -10,6 +10,7 @@ import {
 } from "./core.js";
 import * as TM from "./teams.js";
 import * as FX from "./fx.js";
+import * as AV from "./avatars.js";
 import * as AD from "./autodesk.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
@@ -202,7 +203,7 @@ function stopApp() {
 }
 
 let brandP = null; // the login screen can draw twice at boot → ask for the branding once
-const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, mail_provider, lang, last_seen, pages, mail_webapp, tour_done_at, team_id";
+const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, mail_provider, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at";
 async function start() {
   fx?.stop(); fx = null;
   const { data: { session } } = await sb.auth.getSession();
@@ -234,12 +235,13 @@ async function start() {
   const beat = () => sb.rpc("heartbeat").then(() => {}, () => {});
   beat();
   timers.push(setInterval(() => !document.hidden && beat(), 60e3));
-  timers.push(setInterval(() => !document.hidden && loadTeam().then(updateOnline).catch(() => {}), 120e3));
+  timers.push(setInterval(() => !document.hidden && loadTeam().then(() => { updateOnline(); AV.syncAvatars().catch(() => {}); }).catch(() => {}), 120e3));
   timers.push(setInterval(() => !document.hidden && refreshBadges(), 90e3));
   timers.push(setInterval(() => !document.hidden && reloadMe(), 120e3));      // safety net if the live signal was missed
   subscribeRealtime();
   startOutlookAutoSync();
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
+  AV.syncAvatars().catch(() => {});
   if (isMgr()) {      // 5:50 pm day summary pops up once a day on this device
     const ds = () => import("./daysum.js").then((m) => m.popupSummary()).catch(() => {});
     setTimeout(ds, 3000); timers.push(setInterval(() => !document.hidden && ds(), 60e3));
@@ -378,7 +380,7 @@ function renderShell() {
         ${navHtml()}
       </nav>
       <div class="side-foot">
-        <div class="me"><div class="avatar">${h(initials(S.me.full_name))}</div><div style="min-width:0;flex:1"><b>${h(S.me.full_name)}</b><small>${h(S.me.designation || roleLabel(S.me))}</small></div>
+        <div class="me"><button type="button" class="av-btn" data-act="profile" title="${h(L("Mera profile", "My profile"))}">${AV.avatar(S.me, 34)}</button><div style="min-width:0;flex:1"><b>${h(S.me.full_name)}</b><small>${h(S.me.designation || roleLabel(S.me))}</small></div>
           <button class="btn ghost icon" data-act="profile" title="Profile" aria-label="Profile">${ic("users")}</button>
           <button class="btn ghost icon" data-act="logout" title="Logout" aria-label="Logout">${ic("logout")}</button></div>
       </div>
@@ -824,6 +826,17 @@ function callSeries(calls, from, to) {
   return series;
 }
 const DD = dateState("dash", "month");
+// 🎂 birthdays on the dashboard — today (with a WhatsApp wish) and tomorrow; my own birthday gets confetti once
+function bdayHtml() {
+  const { today, tomorrow } = AV.birthdays(); if (!today.length && !tomorrow.length) return "";
+  const mine = today.some((u) => u.id === S.me.id), others = today.filter((u) => u.id !== S.me.id), first = (u) => h(String(u.full_name).split(" ")[0]);
+  const wa = (u) => { const n = String(u.whatsapp || u.phone || "").replace(/\D/g, ""); return n.length >= 10 ? `https://wa.me/${n.length === 10 ? "91" + n : n}?text=${encodeURIComponent(`Happy birthday ${String(u.full_name).split(" ")[0]}! 🎂🎉`)}` : ""; };
+  if (mine) { const k = "bday_fx_" + new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); try { if (!localStorage.getItem(k)) { localStorage.setItem(k, "1"); setTimeout(() => FX.celebrate(document.querySelector(".bday")), 500); } } catch { /* fine */ } }
+  return `<div class="card bday">
+    ${mine ? `<div class="bday-me">🎉 <b>Happy birthday, ${first(S.me)}!</b> <span>${L("Poori team ki taraf se dher saari shubhkamnayein 🎂", "Best wishes from the whole team 🎂")}</span></div>` : ""}
+    ${others.map((u) => `<div class="bday-row">${AV.avatar(u, 34)}<span class="bday-t">🎂 ${L(`Aaj <b>${h(u.full_name)}</b> ka birthday hai`, `It's <b>${h(u.full_name)}</b>'s birthday today`)}</span>${wa(u) ? `<a class="btn sm" href="${wa(u)}" target="_blank" rel="noopener">💬 ${L("Wish karo", "Wish")}</a>` : ""}</div>`).join("")}
+    ${tomorrow.length ? `<div class="bday-row mu">🎈 ${L("Kal birthday", "Birthday tomorrow")}: ${tomorrow.map((u) => `<b>${h(u.full_name)}</b>`).join(", ")}</div>` : ""}</div>`;
+}
 VIEWS.dashboard = async (el) => {
   const { from, to, label } = dateRange(DD), isToday = DD.p === "today";
   const [{ data: st }, { data: calls }, { data: fu }, { data: rf }, { data: rg }] = await Promise.all([
@@ -846,6 +859,7 @@ VIEWS.dashboard = async (el) => {
   el.innerHTML = `
   <div class="row" style="margin-bottom:16px"><div><h2 style="margin:0;font-size:20px">${L("Namaste", "Hello")}, ${h(S.me.full_name.split(" ")[0])} 👋</h2><div class="mu">${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div></div>
     <div class="right row">${isMgr() ? `<button class="btn" data-act="announce">📢 Announcement</button>` : ""}<a class="btn primary" href="#/today">${ic("phone")} Calling shuru karo</a></div></div>
+  ${bdayHtml()}
   <div class="kpis">
     <div class="card kpi" data-act="go" data-go="today"><div class="l">Meri calls aaj</div><div class="v">${num(mine)}<span class="mu" style="font-size:15px;font-weight:500"> / ${target}</span></div><div class="meter"><i style="width:${Math.min(100, (mine / Math.max(1, target)) * 100)}%"></i></div></div>
     ${isMgr() ? `<div class="card kpi"><div class="l">Team calls aaj</div><div class="v">${num(s.team_calls_today)}</div><div class="s">${S.team.filter(online).length} log online</div></div>` : ""}
@@ -872,7 +886,7 @@ VIEWS.dashboard = async (el) => {
     </div>
     <div class="stack">
       ${isMgr() ? `<div class="card"><div class="card-h"><h3>🏆 ${isToday ? "Aaj ka leaderboard" : `Leaderboard · ${h(label)}`}</h3></div><div class="card-b" style="padding-top:6px">
-        ${lb.map(({ u, c }) => `<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span class="dot ${online(u) ? "on" : ""}"></span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(u.full_name)}</b><span class="meter" style="width:80px;margin:0"><i style="width:${Math.min(100, (c / (isToday ? Math.max(1, u.daily_target) : lbMax)) * 100)}%"></i></span><span class="mono" style="width:52px;text-align:right">${isToday ? `${c}/${u.daily_target}` : num(c)}</span></div>`).join("") || '<div class="mu">Abhi koi employee nahi</div>'}
+        ${lb.map(({ u, c }) => `<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span class="av-w">${AV.avatar(u, 26)}<span class="dot ${online(u) ? "on" : ""}"></span></span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(u.full_name)}</b><span class="meter" style="width:80px;margin:0"><i style="width:${Math.min(100, (c / (isToday ? Math.max(1, u.daily_target) : lbMax)) * 100)}%"></i></span><span class="mono" style="width:52px;text-align:right">${isToday ? `${c}/${u.daily_target}` : num(c)}</span></div>`).join("") || '<div class="mu">Abhi koi employee nahi</div>'}
       </div></div>` : ""}
       <div class="card"><div class="card-h"><h3>Aane wale follow-ups</h3></div><div class="card-b" style="padding:4px 16px">
         ${(fu || []).map((l) => `<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;flex-wrap:nowrap" data-act="lead" data-id="${l.id}"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(l.company)}</b>${followBadge(l.next_follow_up)}</div>`).join("") || '<div class="empty" style="padding:20px">Koi follow-up pending nahi 🎉</div>'}
@@ -2837,7 +2851,7 @@ VIEWS.team = async (el) => {
     <button class="btn" data-act="distribute">⚡ Pool auto-distribute</button><button class="btn primary" data-act="addUser">${ic("plus")} User</button></div>
   ${isAdmin() ? tm.teamsCardHtml() : ""}
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th>Role</th><th>${L("Pages", "Pages")}</th><th>Categories</th><th class="num">Target</th><th class="num">Open leads</th><th>Last seen</th><th>Status</th><th></th></tr></thead><tbody>
-  ${S.team.map((u) => `<tr style="cursor:default"><td><div class="row" style="flex-wrap:nowrap"><span class="dot ${online(u) ? "on" : ""}"></span><div><div class="co">${h(u.full_name)}</div><div class="sub">${h(u.email)}</div></div></div></td>
+  ${S.team.map((u) => `<tr style="cursor:default"><td><div class="row" style="flex-wrap:nowrap"><span class="av-w">${AV.avatar(u, 34)}<span class="dot ${online(u) ? "on" : ""}"></span></span><div style="min-width:0"><div class="co">${h(u.full_name)}</div><div class="sub">${h(u.email)}</div>${u.about ? `<div class="sub tm-about" title="${h(u.about)}">${h(u.about)}</div>` : ""}</div></div></td>
     <td>${h(roleLabel(u))}${u.team_id ? ` <span class="badge acc" title="Team">👥 ${h(tm.teamName(u.team_id))}</span>` : ""}${u.role !== "admin" && isApprover(u.id) ? ` <span class="badge info" title="${h(L("OBF approve kar sakta hai", "Can approve OBFs"))}">✅ Director</span>` : ""}${phones[u.id] ? ` <span title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">📲</span>` : ""}</td><td class="sub" title="${h((u.role === "admin" ? PAGEABLE : u.pages || rolePages(u.role)).map((r) => TITLES[r]).join(", "))}">${u.role === "admin" ? L("Sab", "All") : u.pages ? `<span class="badge acc">${u.pages.length} ${L("chune hue", "custom")}</span>` : `${rolePages(u.role).length} · ${L("role default", "role default")}`}</td><td class="sub">${h((u.categories || []).join(", ") || "All")}</td><td class="num">${u.daily_target}</td><td class="num">${num(cnt[u.id] || 0)}</td>
     <td class="sub">${h(ago(u.last_seen))}</td><td>${u.active ? '<span class="badge good">Active</span>' : '<span class="badge bad">Disabled</span>'}</td>
     <td style="white-space:nowrap"><button class="btn sm" data-act="editUser" data-id="${u.id}">Edit</button>${u.id !== S.me.id ? ` <button class="btn sm icon" data-act="pwUser" data-id="${u.id}" title="${h(L("Password badlo", "Change password"))}" aria-label="${h(L("Password badlo", "Change password"))}">🔑</button> <button class="btn sm" data-act="handover" data-id="${u.id}" title="${h(L("Iske saare leads / RFQs / tasks kisi aur ko do", "Move all their leads / RFQs / tasks to someone else"))}">🔁 Handover</button> <button class="btn sm ${u.active ? "danger" : ""}" data-act="toggleUser" data-id="${u.id}">${u.active ? "Disable" : "Enable"}</button>` : ""}</td></tr>`).join("")}
@@ -3509,25 +3523,66 @@ VIEWS.audit = async (el) => {
 //  PROFILE
 // ---------------------------------------------------------------------
 ACT.profile = () => {
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const [bm, bd] = String(S.me.birthday || "").split("-");
   const m = modal({
-    title: "Mera profile", body: `<div class="grid2"><div><label class="f">Naam (email signature mein jayega)</label><input class="input" id="pn" maxlength="80" value="${h(S.me.full_name)}"></div>
-      <div><label class="f">Designation</label><input class="input" id="pd" maxlength="80" value="${h(S.me.designation || "")}" placeholder="e.g. Sales Executive"></div>
-      <div><label class="f">Phone (signature)</label><input class="input" id="pph" maxlength="40" value="${h(S.me.phone || "")}" placeholder="+91 …"></div>
-      <div><label class="f">Email kholne ke liye</label><select class="input" id="pmp">${[["gmail", "Gmail"], ["outlook", "Outlook (web)"], ["mailto", "Computer ka mail app"]].map(([k, l]) => `<option value="${k}" ${k === S.me.mail_provider ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-      <div><label class="f">Language / Bhasha</label><select class="input" id="plang"><option value="en" ${isEn() ? "selected" : ""}>English</option><option value="hinglish" ${isEn() ? "" : "selected"}>Hinglish</option></select></div>
-      <p class="mu">${h(S.me.email)} · ${h(roleLabel(S.me))} · Target ${S.me.daily_target}${L("/din", "/day")}</p>
+    title: L("Mera profile", "My profile"), body: `
+      <div class="pf-top">
+        <div class="pf-ph">${AV.avatar(S.me, 84, "pf-av")}<label class="pf-cam" for="pfFile" title="${h(L("Photo badlo", "Change photo"))}">📷</label>
+          <input type="file" id="pfFile" accept="image/*" hidden></div>
+        <div class="pf-id"><b id="pfName">${h(S.me.full_name)}</b><span>${h(S.me.designation || roleLabel(S.me))}</span><small class="mu">${h(S.me.email)} · ${h(roleLabel(S.me))} · Target ${S.me.daily_target}${L("/din", "/day")}</small>
+          <div class="row" id="pfBtns" style="gap:6px;margin-top:8px"></div></div>
+      </div>
+      <div class="sec-t">👤 ${L("Mere baare mein", "About me")}</div>
+      <div class="grid2"><div><label class="f">${L("Naam (email signature mein jayega)", "Name (goes in the email signature)")}</label><input class="input" id="pn" maxlength="80" value="${h(S.me.full_name)}"></div>
+        <div><label class="f">Designation</label><input class="input" id="pd" maxlength="80" value="${h(S.me.designation || "")}" placeholder="e.g. Sales Executive"></div>
+        <div><label class="f">🎂 Birthday <span class="mu">(${L("saal nahi", "no year")})</span></label><div class="row" style="gap:8px;flex-wrap:nowrap">
+          <select class="input" id="pbd" aria-label="Day"><option value="">${L("Din", "Day")}</option>${Array.from({ length: 31 }, (_, k) => String(k + 1).padStart(2, "0")).map((d) => `<option ${d === bd ? "selected" : ""}>${d}</option>`).join("")}</select>
+          <select class="input" id="pbm" aria-label="Month"><option value="">${L("Mahina", "Month")}</option>${MON.map((x, k) => { const v = String(k + 1).padStart(2, "0"); return `<option value="${v}" ${v === bm ? "selected" : ""}>${x}</option>`; }).join("")}</select></div></div>
+        <div><label class="f">📍 ${L("Sheher / office", "City / office")}</label><input class="input" id="ploc" maxlength="60" value="${h(S.me.location || "")}" placeholder="${h(L("jaise Mumbai — Andheri", "e.g. Mumbai — Andheri"))}"></div>
+        <div style="grid-column:1/-1"><label class="f">✨ ${L("Mere baare mein (team ko dikhega)", "About me (the team sees this)")} <span class="mu" id="pabC"></span></label>
+          <textarea class="input" id="pab" maxlength="200" rows="2" placeholder="${h(L("jaise: Autodesk + Adobe specialist · 5 saal sales", "e.g. Autodesk + Adobe specialist · 5 years in sales"))}">${h(S.me.about || "")}</textarea></div></div>
+      <div class="sec-t">📞 Contact</div>
+      <div class="grid2"><div><label class="f">Phone (signature)</label><input class="input" id="pph" maxlength="40" value="${h(S.me.phone || "")}" placeholder="+91 …"></div>
+        <div><label class="f">WhatsApp</label><input class="input" id="pwa" inputmode="tel" maxlength="20" value="${h(S.me.whatsapp || "")}" placeholder="${h(L("Phone se alag ho toh", "If different from the phone"))}"></div></div>
+      <div class="sec-t">⚙️ ${L("Settings", "Settings")}</div>
+      <div class="grid2"><div><label class="f">${L("Email kholne ke liye", "Open emails in")}</label><select class="input" id="pmp">${[["gmail", "Gmail"], ["outlook", "Outlook (web)"], ["mailto", L("Computer ka mail app", "Computer's mail app")]].map(([k, l]) => `<option value="${k}" ${k === S.me.mail_provider ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div><label class="f">Language / Bhasha</label><select class="input" id="plang"><option value="en" ${isEn() ? "selected" : ""}>English</option><option value="hinglish" ${isEn() ? "" : "selected"}>Hinglish</option></select></div></div>
       <div id="pPush" style="margin-top:14px"></div>
       <button type="button" class="btn" id="pTour" style="margin-top:12px">🧭 ${L("Guide dobara dekho", "Replay the guide")}</button>
-      <div class="sec-t" style="margin-top:18px">Password badlo</div>
-      <input class="input" id="pp1" type="password" placeholder="Naya password (10+ chars)" autocomplete="new-password" style="margin-bottom:8px">
+      <div class="sec-t">🔐 ${L("Password badlo", "Change password")}</div>
+      <input class="input" id="pp1" type="password" placeholder="${h(L("Naya password (10+ chars)", "New password (10+ chars)"))}" autocomplete="new-password" style="margin-bottom:8px">
       <input class="input" id="pp2" type="password" placeholder="Confirm" autocomplete="new-password">`,
     foot: `<button class="btn" data-close>Close</button><button class="btn primary" id="ps">Save</button>`,
   });
+  m.classList.add("pf-modal");
+  const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
+  // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
+  const photoBtns = () => {
+    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}`;
+    $("#pfRm", m)?.addEventListener("click", async () => {
+      if (!(await confirmBox(L("Apni photo hatani hai?", "Remove your photo?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
+      try { await AV.setMyPhoto(null); photoBtns(); toast(L("Photo hata di", "Photo removed")); } catch (er) { toast(friendly(er), true); }
+    });
+  };
+  photoBtns();
+  $("#pfFile", m).onchange = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    const box = $(".pf-ph", m); box.classList.add("busy");
+    try { await AV.setMyPhoto(await AV.photoToDataUrl(f)); photoBtns(); toast(L("📷 Photo lag gayi", "📷 Photo updated")); }
+    catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /too big/.test(er?.message) ? L("Photo bahut bhaari hai — dusri try karo", "That photo is too heavy — try another") : friendly(er), true); }
+    finally { box.classList.remove("busy"); }
+  };
   pushCard($("#pPush", m)).catch(() => {});
   $("#pTour", m).onclick = () => { closeModal(); setTimeout(() => import("./tour.js").then((t) => t.startTour({ replay: true })), 250); };
   $("#ps", m).onclick = (e) => busy(e.target, async () => {
     const n = $("#pn", m).value.trim(), p1 = $("#pp1", m).value, p2 = $("#pp2", m).value;
-    const upd = { full_name: n || S.me.full_name, designation: $("#pd", m).value.trim() || null, phone: $("#pph", m).value.trim() || null, mail_provider: $("#pmp", m).value, lang: $("#plang", m).value };
+    const d0 = $("#pbd", m).value, m0 = $("#pbm", m).value, wa = $("#pwa", m).value.replace(/[^\d+]/g, "");
+    if (!!d0 !== !!m0) return toast(L("Birthday mein din aur mahina dono chuno", "Pick both the day and the month for the birthday"), true);
+    if (d0 && +d0 > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][+m0 - 1]) return toast(L("Ye date us mahine mein nahi hoti", "That month has no such day"), true);
+    if (wa && wa.replace(/\D/g, "").length < 10) return toast(L("WhatsApp number poora daalo", "Enter the full WhatsApp number"), true);
+    const upd = { full_name: n || S.me.full_name, designation: $("#pd", m).value.trim() || null, phone: $("#pph", m).value.trim() || null, mail_provider: $("#pmp", m).value, lang: $("#plang", m).value,
+      whatsapp: wa || null, birthday: d0 ? `${m0}-${d0}` : null, location: $("#ploc", m).value.trim() || null, about: ab.value.trim() || null };
     if (upd.lang !== getLang()) setLang(upd.lang);
     { const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id); if (error) throw error; Object.assign(S.me, upd); }
     if (p1) {
