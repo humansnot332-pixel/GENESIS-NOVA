@@ -11,6 +11,7 @@ import {
 import * as TM from "./teams.js";
 import * as FX from "./fx.js";
 import * as AV from "./avatars.js";
+import * as LG from "./logins.js";
 import * as AD from "./autodesk.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
@@ -242,6 +243,7 @@ async function start() {
   startOutlookAutoSync();
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
   AV.syncAvatars().catch(() => {});
+  LG.logLogin();
   if (isMgr()) {      // 5:50 pm day summary pops up once a day on this device
     const ds = () => import("./daysum.js").then((m) => m.popupSummary()).catch(() => {});
     setTimeout(ds, 3000); timers.push(setInterval(() => !document.hidden && ds(), 60e3));
@@ -2844,6 +2846,8 @@ VIEWS.team = async (el) => {
     sb.from("push_subs").select("user_id"),
     sb.from("settings").select("value").eq("key", "obf").maybeSingle(),
   ]);
+  const { data: lc0 } = isAdmin() ? await sb.rpc("login_counts") : { data: [] };
+  const lc = new Map((lc0 || []).map((x) => [x.user_id, x]));
   if (ob?.value) S.settings.obf = ob.value;
   const cnt = cnt0 || {};
   const phones = {}; (subs || []).forEach((x) => { phones[x.user_id] = (phones[x.user_id] || 0) + 1; });
@@ -2853,11 +2857,12 @@ VIEWS.team = async (el) => {
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th>Role</th><th>${L("Pages", "Pages")}</th><th>Categories</th><th class="num">Target</th><th class="num">Open leads</th><th>Last seen</th><th>Status</th><th></th></tr></thead><tbody>
   ${S.team.map((u) => `<tr style="cursor:default"><td><div class="row" style="flex-wrap:nowrap"><span class="av-w">${AV.avatar(u, 34)}<span class="dot ${online(u) ? "on" : ""}"></span></span><div style="min-width:0"><div class="co">${h(u.full_name)}</div><div class="sub">${h(u.email)}</div>${u.about ? `<div class="sub tm-about" title="${h(u.about)}">${h(u.about)}</div>` : ""}</div></div></td>
     <td>${h(roleLabel(u))}${u.team_id ? ` <span class="badge acc" title="Team">👥 ${h(tm.teamName(u.team_id))}</span>` : ""}${u.role !== "admin" && isApprover(u.id) ? ` <span class="badge info" title="${h(L("OBF approve kar sakta hai", "Can approve OBFs"))}">✅ Director</span>` : ""}${phones[u.id] ? ` <span title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">📲</span>` : ""}</td><td class="sub" title="${h((u.role === "admin" ? PAGEABLE : u.pages || rolePages(u.role)).map((r) => TITLES[r]).join(", "))}">${u.role === "admin" ? L("Sab", "All") : u.pages ? `<span class="badge acc">${u.pages.length} ${L("chune hue", "custom")}</span>` : `${rolePages(u.role).length} · ${L("role default", "role default")}`}</td><td class="sub">${h((u.categories || []).join(", ") || "All")}</td><td class="num">${u.daily_target}</td><td class="num">${num(cnt[u.id] || 0)}</td>
-    <td class="sub">${h(ago(u.last_seen))}</td><td>${u.active ? '<span class="badge good">Active</span>' : '<span class="badge bad">Disabled</span>'}</td>
+    <td class="sub">${h(ago(u.last_seen))}${isAdmin() ? `<button type="button" class="lg-chip" data-logins="${u.id}" title="${h(lc.get(u.id)?.last_device || L("Login record", "Login record"))}">🔐 ${num(lc.get(u.id)?.total || 0)} ${L("login", "logins")}${lc.get(u.id)?.days30 ? ` · ${num(lc.get(u.id).days30)}/30d` : ""}</button>` : ""}</td><td>${u.active ? '<span class="badge good">Active</span>' : '<span class="badge bad">Disabled</span>'}</td>
     <td style="white-space:nowrap"><button class="btn sm" data-act="editUser" data-id="${u.id}">Edit</button>${u.id !== S.me.id ? ` <button class="btn sm icon" data-act="pwUser" data-id="${u.id}" title="${h(L("Password badlo", "Change password"))}" aria-label="${h(L("Password badlo", "Change password"))}">🔑</button> <button class="btn sm" data-act="handover" data-id="${u.id}" title="${h(L("Iske saare leads / RFQs / tasks kisi aur ko do", "Move all their leads / RFQs / tasks to someone else"))}">🔁 Handover</button> <button class="btn sm ${u.active ? "danger" : ""}" data-act="toggleUser" data-id="${u.id}">${u.active ? "Disable" : "Enable"}</button>` : ""}</td></tr>`).join("")}
   </tbody></table></div></div>
   <p class="mu" style="font-size:12.5px">🔒 Disable karte hi user ka login band, aur uske pending (new/contacted) leads pool mein wapas. Har change Audit log mein record hota hai.</p>`;
   if (isAdmin()) tm.wireTeams(el, () => VIEWS.team(el));
+  $$("[data-logins]", el).forEach((b) => b.onclick = () => LG.openLogins(b.dataset.logins));
 };
 const catChecks = (sel = []) => `<div class="chips">${CATEGORIES.map((c) => `<label class="chip ${sel.includes(c) ? "on" : ""}"><input type="checkbox" class="sr" name="categories" data-multi="1" value="${h(c)}" ${sel.includes(c) ? "checked" : ""}>${h(c)}</label>`).join("")}</div><div class="mu" style="font-size:12px;margin-top:4px">Kuch select nahi = saari categories</div>`;
 const pwOk = (p) => p && p.length >= 10 && /[a-z]/i.test(p) && /\d/.test(p);
@@ -3550,12 +3555,15 @@ ACT.profile = () => {
         <div><label class="f">Language / Bhasha</label><select class="input" id="plang"><option value="en" ${isEn() ? "selected" : ""}>English</option><option value="hinglish" ${isEn() ? "" : "selected"}>Hinglish</option></select></div></div>
       <div id="pPush" style="margin-top:14px"></div>
       <button type="button" class="btn" id="pTour" style="margin-top:12px">🧭 ${L("Guide dobara dekho", "Replay the guide")}</button>
+      <div class="sec-t">🔑 ${L("Mere logins — kab, kis device se", "My logins — when, on which device")}</div>
+      <div id="pLogins"></div>
       <div class="sec-t">🔐 ${L("Password badlo", "Change password")}</div>
       <input class="input" id="pp1" type="password" placeholder="${h(L("Naya password (10+ chars)", "New password (10+ chars)"))}" autocomplete="new-password" style="margin-bottom:8px">
       <input class="input" id="pp2" type="password" placeholder="Confirm" autocomplete="new-password">`,
     foot: `<button class="btn" data-close>Close</button><button class="btn primary" id="ps">Save</button>`,
   });
   m.classList.add("pf-modal");
+  LG.fillLogins($("#pLogins", m));
   const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
   // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
   const photoBtns = () => {

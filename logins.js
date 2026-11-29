@@ -1,0 +1,97 @@
+// =====================================================================
+//  logins.js · login record (migration 109)
+//   • logLogin(): the app tells the server it opened — a new login session = a new row
+//     (device / OS / browser from here, IP + user agent from the request itself)
+//   • loginHistoryHtml / wireLoginHistory: the list — in "Mera profile" for me, from the Team page for Admins
+//   • "Bahar karo": sign another device out (own sessions; Admins anyone's)
+// =====================================================================
+import { sb, S, h, num, toast, confirmBox, userName, modal, dt, ago } from "./core.js";
+import { L } from "./i18n.js";
+
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/** what device / OS / browser a user agent string is */
+export function parseUA(ua) {
+  const s = String(ua || "");
+  const ipad = /iPad/.test(s) || (/Macintosh/.test(s) && typeof navigator !== "undefined" && ua === navigator.userAgent && navigator.maxTouchPoints > 1);
+  const and = /Android ([\d.]+)/.exec(s), ios = /(?:iPhone|CPU) OS (\d+)/.exec(s);
+  const os = ipad ? "iPadOS" : /Windows NT 10/.test(s) ? "Windows" : /Windows/.test(s) ? "Windows" : and ? "Android " + and[1].split(".")[0]
+    : /iPhone|iPod/.test(s) ? "iOS" + (ios ? " " + ios[1] : "") : /CrOS/.test(s) ? "ChromeOS" : /Mac OS X/.test(s) ? "macOS" : /Linux/.test(s) ? "Linux" : "";
+  const browser = /Edg(A|iOS)?\//.test(s) ? "Edge" : /OPR\/|Opera/.test(s) ? "Opera" : /SamsungBrowser/.test(s) ? "Samsung Internet"
+    : /FxiOS|Firefox\//.test(s) ? "Firefox" : /CriOS|Chrome\//.test(s) ? "Chrome" : /Safari\//.test(s) ? "Safari" : "";
+  const device = ipad || /Tablet/.test(s) || (/Android/.test(s) && !/Mobile/.test(s)) ? "Tablet" : /Mobi|iPhone|iPod|Android/.test(s) ? "Phone" : s ? "Computer" : "";
+  const m = /Android [\d.]+; (?:[a-z]{2}-[a-z]{2}; )?([^;)]+?)(?: Build|\))/i.exec(s);
+  return { device, os, browser, model: m && m[1] !== "K" ? m[1].trim() : "" };
+}
+
+/** a random id this browser keeps — the same browser shows up as the same device */
+function deviceKey() {
+  try {
+    let k = localStorage.getItem("crm_dev");
+    if (!k) { k = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g, "").slice(0, 24); localStorage.setItem("crm_dev", k); }
+    return k;
+  } catch { return null; }
+}
+
+/** this login session's id (from my access token) */
+export const mySession = () => { try { return JSON.parse(atob(S.session.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id || null; } catch { return null; } };
+
+/** the app opened → record it (once per login session; later opens only move "last used") */
+export async function logLogin() {
+  const info = parseUA(navigator.userAgent);
+  try {   // Chrome / Edge tell the real model + OS version when asked
+    const hi = await navigator.userAgentData?.getHighEntropyValues?.(["model", "platformVersion"]);
+    if (hi?.model) info.model = hi.model;
+    if (hi?.platformVersion && /Windows/.test(info.os)) info.os = +hi.platformVersion.split(".")[0] >= 13 ? "Windows 11" : "Windows 10";
+  } catch { /* fine */ }
+  info.app = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  info.key = deviceKey();
+  return sb.rpc("log_login", { p_info: info }).then(() => {}, () => {});
+}
+
+const ICON = { Phone: "📱", Tablet: "📟", Computer: "💻" };
+const label = (r) => {
+  const p = r.device || r.os || r.browser ? r : { ...r, ...parseUA(r.ua) };
+  return { ic: ICON[p.device] || "🖥", name: [p.browser, p.os].filter(Boolean).join(" · ") || L("Pata nahi", "Unknown device"), model: p.model || "" };
+};
+
+/** the list for one person */
+export async function loginHistoryHtml(userId) {
+  const { data, error } = await sb.rpc("login_history", { p_user: userId || null, p_limit: 30 });
+  if (error) throw error;
+  const d = data || {}, rows = d.rows || [], cur = mySession(), own = !userId || userId === S.me.id;
+  const keys = new Map(); rows.forEach((r) => { const k = r.device_key || r.session_id; keys.set(k, (keys.get(k) || 0) + 1); });
+  return `<div class="lg-sum"><div><b>${num(d.total || 0)}</b><span>${L("kul login", "logins in all")}</span></div><div><b>${num(d.days30 || 0)}</b><span>${L("pichhle 30 din", "last 30 days")}</span></div>
+      <div><b>${num(d.devices || 0)}</b><span>${L("devices", "devices")}</span></div><div><b>${num(rows.filter((r) => r.active).length)}</b><span>${L("abhi logged in", "signed in now")}</span></div></div>
+    <div class="lg-list">${rows.map((r) => { const x = label(r), me = r.session_id === cur;
+      return `<div class="lg-row ${r.active ? "on" : ""}"><span class="lg-ic" aria-hidden="true">${x.ic}</span>
+        <div class="lg-m"><div class="lg-t"><b>${h(x.name)}</b>${x.model ? ` <span class="mu">· ${h(x.model)}</span>` : ""}${r.app ? ` <span class="badge">📲 App</span>` : ""}
+          ${me ? `<span class="badge good">${L("Ye device", "This device")}</span>` : r.active ? `<span class="badge info">${L("Logged in", "Signed in")}</span>` : `<span class="badge">${L("Logout", "Signed out")}</span>`}</div>
+          <small>🔑 ${L("Login", "Login")}: ${h(dt(r.first_at))} · ${L("Aakhri baar", "Last used")}: ${h(ago(r.last_at))}${r.ip ? ` · IP ${h(r.ip)}` : ""}${(keys.get(r.device_key || r.session_id) || 0) > 1 && r.device_key ? ` · ${L("isi device pe", "same device")} ×${keys.get(r.device_key)}` : ""}</small></div>
+        ${r.active && !me ? `<button type="button" class="btn sm danger" data-endses="${h(r.session_id)}" data-lbl="${h(x.name)}">${L("Bahar karo", "Sign out")}</button>` : ""}</div>`; }).join("")
+      || `<div class="empty" style="padding:16px">${L("Abhi tak koi login record nahi", "No logins recorded yet")}</div>`}</div>
+    ${own ? `<p class="mu" style="font-size:12px;margin:8px 0 0">🛡 ${L("Koi login aapka nahi lagta? Turant password badlo aur us device ko “Bahar karo”.", "A login that wasn't you? Change your password now and “Sign out” that device.")}</p>` : ""}`;
+}
+export function wireLoginHistory(box, userId) {
+  $$("[data-endses]", box).forEach((b) => b.onclick = async () => {
+    const who = userId && userId !== S.me.id ? userName(userId) + " — " : "";
+    if (!(await confirmBox(L(`${who}${b.dataset.lbl} ko bahar karna hai? Us device pe dobara login karna padega.`, `Sign out ${who}${b.dataset.lbl}? That device will have to log in again.`), L("Haan, bahar karo", "Yes, sign out"), { danger: true, icon: "🚪" }))) return;
+    b.disabled = true;
+    const { data, error } = await sb.rpc("end_session", { p_session: b.dataset.endses });
+    if (error || !data?.ok) { b.disabled = false; return toast(error?.message || L("Nahi hua", "Couldn't do it"), true); }
+    toast(L("🚪 Device bahar kar diya", "🚪 Device signed out"));
+    box.innerHTML = await loginHistoryHtml(userId); wireLoginHistory(box, userId);
+  });
+}
+/** fill a box with the list (profile window) */
+export async function fillLogins(box, userId) {
+  if (!box) return;
+  box.innerHTML = `<div class="mu" style="padding:8px 0">${L("Login record aa raha hai…", "Loading the login record…")}</div>`;
+  try { box.innerHTML = await loginHistoryHtml(userId); wireLoginHistory(box, userId); }
+  catch (e) { box.innerHTML = `<div class="mu">${h(e.message || L("Load nahi hua", "Couldn't load"))}</div>`; }
+}
+/** Admins: someone's logins in a window (Team page) */
+export function openLogins(userId) {
+  const m = modal({ title: `🔐 ${L("Logins", "Logins")} · ${userName(userId)}`, wide: true, body: `<div id="lgBox"></div>` });
+  fillLogins($("#lgBox", m), userId);
+}
