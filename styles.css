@@ -1304,3 +1304,9 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .tm-row.on .tm-av { background: var(--accent); color: var(--on-accent); }
 .tm-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; } .tm-nm b { font-weight: 600; font-size: 13.5px; }
 .tm-nm small { color: var(--mu); font-size: 12px; }
+
+/* import page: sample files as one quiet line */
+.imp-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin: -4px 2px 16px; }
+.imp-samples svg { width: 15px; height: 15px; }
+.imp-samples .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.imp-samples .linkbtn:hover { text-decoration: underline; }
