@@ -220,6 +220,7 @@ async function productForm(p, done) {
     await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done);
   }));
   $$("[data-vdel]", m).forEach((b) => b.onclick = () => busy(b, async () => {
+    if (!(await confirmBox(L("Ye vendor price hatana hai?", "Remove this vendor price?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
     await sb.from("vendor_prices").delete().eq("id", +b.dataset.vdel); await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done);
   }));
 }
@@ -389,6 +390,7 @@ async function markRenewed(r, done) {
     toast(L("✔ Renewed — agla term ban gaya", "✔ Renewed — next term created")); closeModal(); done?.();
   });
   $("#nLost", m).onclick = (e) => busy(e.target, async () => {
+    if (!(await confirmBox(L(`"${r.product}" ko Lost mark karna hai? Iske reminders band ho jayenge.`, `Mark "${r.product}" as lost? Its reminders stop.`), L("Haan, Lost", "Yes, lost"), { danger: true }))) return;
     const u = await sb.from("renewals").update({ status: "lost" }).eq("id", r.id); if (u.error) throw u.error;
     toast(L("Lost mark kiya", "Marked lost")); closeModal(); done?.();
   });

@@ -208,11 +208,34 @@ export function modal({ title, body, foot = "", wide = false, onMount }) {
 }
 export const closeModal = () => document.querySelectorAll("[data-modal]").forEach((n) => n.remove());
 
-export function confirmBox(text, okLabel = "Haan, karo") {
+// "Are you sure?" — opens ON TOP of whatever is open (the window behind stays as it is), always answers:
+// Esc / Cancel / click outside = no, Enter / the button = yes. opt: { danger, title, icon, cancel }
+export function confirmBox(text, okLabel = L("Haan, karo", "Yes, do it"), opt = {}) {
   return new Promise((res) => {
-    const m = modal({ title: "Confirm", body: `<p>${h(text)}</p>`, foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" data-ok>${h(okLabel)}</button>` });
-    m.querySelector("[data-ok]").onclick = () => { closeModal(); res(true); };
-    m.querySelector("[data-close]").addEventListener("click", () => res(false));
+    const back = document.activeElement;
+    const w = document.createElement("div"); w.className = "cfm-layer";
+    w.innerHTML = `<div class="cfm-scrim"></div><div class="cfm" role="alertdialog" aria-modal="true" aria-labelledby="cfmT" aria-describedby="cfmD">
+      <div class="cfm-ic ${opt.danger ? "bad" : ""}" aria-hidden="true">${opt.icon || (opt.danger ? "⚠️" : "❔")}</div>
+      <div class="cfm-t" id="cfmT">${h(opt.title || L("Pakka?", "Are you sure?"))}</div><p id="cfmD">${h(text)}</p>
+      <div class="cfm-f"><button type="button" class="btn" data-no>${h(opt.cancel || L("Nahi", "Cancel"))}</button><button type="button" class="btn ${opt.danger ? "cfm-bad" : "primary"}" data-yes>${h(okLabel)}</button></div></div>`;
+    let over = false;
+    const end = (v) => {
+      if (over) return; over = true;
+      removeEventListener("keydown", key, true);
+      w.classList.add("out"); setTimeout(() => w.remove(), 170);
+      if (back && back.isConnected) back.focus?.({ preventScroll: true });
+      res(v);
+    };
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); end(!e.target.closest?.("[data-no]")); }
+      else if (e.key === "Tab") { const b = [...w.querySelectorAll("button")], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); }
+    };
+    addEventListener("keydown", key, true);
+    w.querySelector(".cfm-scrim").onclick = () => end(false);
+    w.querySelector("[data-no]").onclick = () => end(false);
+    w.querySelector("[data-yes]").onclick = () => end(true);
+    document.body.append(w); w.querySelector("[data-yes]").focus();
   });
 }
 

@@ -1166,6 +1166,8 @@ async function openLead(id, opt = {}) {
 
   $("#stSel", d)?.addEventListener("change", async (e) => {
     const v = e.target.value;
+    if ((v === "won" || v === "lost") && !(await confirmBox(v === "won" ? L(`🎉 "${l.company}" — deal pakki? Status Won ho jayega.`, `🎉 "${l.company}" — deal won? The status becomes Won.`) : L(`"${l.company}" ko Lost mark karna hai?`, `Mark "${l.company}" as lost?`),
+      v === "won" ? L("Haan, Won", "Yes, won") : L("Haan, Lost", "Yes, lost"), { danger: v === "lost", icon: v === "won" ? "🏆" : "" }))) { e.target.value = l.status; return; }
     const { data: ok, error: e1 } = await sb.from("leads").update({ status: v }).eq("id", id).select("id");
     if (e1) return fail(e1);
     if (!ok?.length) { toast("Lead ab aapke paas locked nahi hai", true); return reopen(); }
@@ -1174,7 +1176,9 @@ async function openLead(id, opt = {}) {
     toast("Status updated"); after(); reopen();
   });
   $("#ownSel", d)?.addEventListener("change", async (e) => {
-    const { error: e1 } = await sb.rpc("assign_leads", { ids: [id], owner: e.target.value || null });
+    const to = e.target.value || null;
+    if (!(await confirmBox(to ? L(`"${l.company}" ${userName(to)} ko dena hai?`, `Give "${l.company}" to ${userName(to)}?`) : L(`"${l.company}" ko free pool mein daalna hai?`, `Put "${l.company}" back in the free pool?`), L("Haan", "Yes")))) { e.target.value = l.owner_id || ""; return; }
+    const { error: e1 } = await sb.rpc("assign_leads", { ids: [id], owner: to });
     if (e1) return fail(e1);
     toast("Assigned to " + userName(e.target.value || null)); after(); reopen();
   });
@@ -1501,12 +1505,14 @@ function drawBulk(el) {
   });
   $("#bOwn", b)?.addEventListener("change", async (e) => {
     const v = e.target.value; if (!v) return;
+    if (!(await confirmBox(v === "__pool" ? L(`${LF.sel.size} leads free pool mein daalne hain?`, `Put ${LF.sel.size} leads in the free pool?`) : L(`${LF.sel.size} leads ${userName(v)} ko dene hain?`, `Give ${LF.sel.size} leads to ${userName(v)}?`), L("Haan", "Yes")))) { e.target.value = ""; return; }
     const { data: n, error } = await sb.rpc("assign_leads", { ids: [...LF.sel], owner: v === "__pool" ? null : v });
     if (error) return fail(error);
     toast(`${n} leads assign ho gaye ✔`); LF.sel.clear(); drawLeads(el);
   });
   $("#bSt", b)?.addEventListener("change", async (e) => {
     const v = e.target.value; if (!v) return;
+    if (!(await confirmBox(L(`${LF.sel.size} leads ka status "${STATUS[v]?.l || v}" karna hai?`, `Set ${LF.sel.size} leads to "${STATUS[v]?.l || v}"?`), L("Haan", "Yes"), { danger: v === "lost" }))) { e.target.value = ""; return; }
     const { error } = await sb.from("leads").update({ status: v }).in("id", [...LF.sel]);
     if (error) return fail(error);
     toast("Status updated ✔"); LF.sel.clear(); drawLeads(el);
@@ -2581,6 +2587,7 @@ async function quoteEditor(q0) {
     const qs = $("#qs", m); if (qs.value === "draft") qs.value = "sent";   // a link / mail already went out — it is "sent" now
     [...qs.options].forEach((o) => { if (o.value === "draft") o.disabled = true; });
     $("#qrev", m).onclick = (e) => busy(e.target, async () => {
+      if (!(await confirmBox(L(`${q.quote_no} ka naya version banana hai? Purani wali waise hi rahegi.`, `Make a new version of ${q.quote_no}? The old one stays as it is.`), L("Haan, naya version", "Yes, new version")))) return;
       const { data: nid, error } = await sb.rpc("quote_revise", { p_id: q.id }); if (error) throw error;
       const { data: nq, error: e2 } = await sb.from("quotations").select("*").eq("id", nid).single(); if (e2) throw e2;
       closeModal(); toast(L(`↻ ${nq.quote_no} bani — isme badlaav karke customer ko bhejo`, `↻ ${nq.quote_no} created — make your changes and send it`));
@@ -3322,6 +3329,7 @@ async function autoCard(root) {
   if (run && !run.dataset.wired) {
     run.dataset.wired = "1";
     run.addEventListener("click", (e) => busy(e.target, async () => {
+      if (!(await confirmBox(L("Abhi chalana hai? Jo reminders / mails due hain wo customers aur vendors ko abhi chale jayenge.", "Run it now? The reminders / mails that are due go to customers and vendors right now."), L("Haan, chalao", "Yes, run"), { icon: "⚡" }))) return;
       const { data: r, error } = await sb.rpc("auto_run_now"); if (error) throw error;
       toast(`⚡ ${L("Ho gaya", "Done")}: 💰 ${r.pay} · 🔁 ${r.renew} · 📞 ${r.followup} · 📦 ${r.po_late} · 📊 ${r.digest}`); autoCard(root);
     }));
@@ -3431,7 +3439,10 @@ VIEWS.automation = async (el) => {
   }));
   $("#emUpd", el)?.addEventListener("click", () => gmailSetup(() => VIEWS.automation(el)));
   $("#ownOnly", el)?.addEventListener("change", async (e) => {
-    const on = e.target.checked, box = e.target; box.disabled = true;
+    const on = e.target.checked, box = e.target;
+    if (!(await confirmBox(on ? L("Har employee ko sirf apna data dikhega — sabke liye turant lagu. Karna hai?", "Each employee will see only their own data — for everyone, right away. Go ahead?")
+                              : L("Sab employees ko sab ka data dikhne lagega. Karna hai?", "Every employee will see everyone's data. Go ahead?"), L("Haan", "Yes"), { icon: "🔒" }))) { box.checked = !on; return; }
+    box.disabled = true;
     try {
       const { error } = await sb.from("settings").upsert({ key: "privacy", value: { own_only: on }, updated_by: S.me.id, updated_at: new Date().toISOString() });
       if (error) throw error;
@@ -3466,6 +3477,7 @@ VIEWS.automation = async (el) => {
   }));
 };
 ACT.runIngest = (b) => busy(b, async () => {
+  if (!(await confirmBox(L("Abhi naye leads / RFQs laane hain? 1–2 minute lagenge aur naye leads team mein baant diye jayenge.", "Bring new leads / RFQs now? It takes 1–2 minutes and new leads get shared across the team."), L("Haan, chalao", "Yes, run"), { icon: "⚡" }))) return;
   toast(L("Chal raha hai… 1-2 minute lag sakte hain", "Running… this can take 1–2 minutes"));
   const r = await callFn("auto-ingest", {});
   if (r.skipped) toast("Skip: " + r.skipped, true);

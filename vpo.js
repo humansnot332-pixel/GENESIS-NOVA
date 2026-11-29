@@ -167,6 +167,7 @@ export async function openPo(id, done) {
   $("#poSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { await save(); toast(L("✔ Save ho gaya", "✔ Saved")); again(); }));
   $("#poMail", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test((v.email || "").trim())) { $('[data-v="email"]', m).focus(); return toast(L("Pehle vendor ka email daalo", "Add the vendor's email first"), true); }
+    if (!(await confirmBox(L(`PO ${p.po_no || ""} vendor ko mail karna hai (${v.email.trim()})?`, `Mail PO ${p.po_no || ""} to the vendor (${v.email.trim()})?`), L("Haan, bhejo", "Yes, send"), { icon: "📧" }))) return;
     await save();
     const { data: r, error: e2 } = await sb.rpc("vpo_send", { p_id: p.id }); if (e2) throw e2;
     if (r === "sent") { toast(L("📧 PO vendor ko chala gaya (aapke Gmail se)", "📧 PO sent to the vendor (from your Gmail)")); return again(); }
@@ -179,14 +180,14 @@ export async function openPo(id, done) {
     toast(r, true);
   }));
   $("#poGot", m)?.addEventListener("click", (e) => busy(e.target, async () => {
+    if (!(await confirmBox(L("Vendor se maal aa gaya? PO received mark hoga.", "Goods received from the vendor? The PO is marked received."), L("Haan, aa gaya", "Yes, received"), { icon: "📦" }))) return;
     const { error: e2 } = await sb.rpc("vpo_mark", { p_id: p.id, p_status: "received" }); if (e2) throw e2;
     toast(L("✅ Maal aa gaya — order ke saare PO aa gaye toh order apne aap delivered ho jayega", "✅ Received — when all POs of the order are in, the order is marked delivered")); again();
   }));
-  $("#poCx", m)?.addEventListener("click", (e) => {
-    const b = e.currentTarget;
-    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = L("Pakka? Dobara dabao", "Sure? Click again"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = L("Cancel PO", "Cancel PO"); } }, 4000); return; }
-    busy(b, async () => { const { error: e2 } = await sb.rpc("vpo_mark", { p_id: p.id, p_status: "cancelled" }); if (e2) throw e2; toast(L("PO cancel ho gaya", "PO cancelled")); again(); });
-  });
+  $("#poCx", m)?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+    if (!(await confirmBox(L(`PO ${p.po_no || ""} cancel karna hai?`, `Cancel PO ${p.po_no || ""}?`), L("Haan, cancel", "Yes, cancel"), { danger: true, cancel: L("Nahi", "No") }))) return;
+    const { error: e2 } = await sb.rpc("vpo_mark", { p_id: p.id, p_status: "cancelled" }); if (e2) throw e2; toast(L("PO cancel ho gaya", "PO cancelled")); again();
+  }));
   $("#poPr", m).addEventListener("click", () => printPo(p, v));
   $("#poDel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(L(`PO ${p.po_no} permanently delete karna hai? Ye wapas nahi aayega.`, `Delete PO ${p.po_no} permanently? This cannot be undone.`), L("Haan, delete karo", "Yes, delete")))) return;

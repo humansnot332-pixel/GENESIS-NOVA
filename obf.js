@@ -219,6 +219,7 @@ export async function openObf(id, done) {
     const miss = o.items.findIndex((it) => it.cost == null || it.cost === "");
     if (miss >= 0) { $(`[data-i="${miss}"][data-f="cost"]`, m)?.focus(); return toast(L("Har item ki cost bharo (service ho toh 0 likho) — Director ko contribution dikhana hai", "Fill the cost of every item (0 for services) — the Director needs the contribution"), true); }
     if (!o.items.length) return toast(L("OBF mein koi item nahi", "No items in the OBF"), true);
+    if (!(await confirmBox(L("OBF Director ko approval ke liye bhejna hai?", "Send the OBF to the Director for approval?"), L("Haan, bhejo", "Yes, send"), { icon: "✈" }))) return;
     await save();
     const { data: r, error: e2 } = await sb.rpc("obf_submit", { p_id: o.id }); if (e2) throw e2;
     toast(L(`✈ OBF ${r.obf_no} Director ko chala gaya — approve hote hi aapko pata chalega`, `✈ OBF ${r.obf_no} sent to the Director — you'll be told when it's approved`));

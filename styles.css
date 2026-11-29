@@ -1310,3 +1310,20 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .imp-samples svg { width: 15px; height: 15px; }
 .imp-samples .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .imp-samples .linkbtn:hover { text-decoration: underline; }
+
+/* ---------- "Are you sure?" — sits on top of any open window ---------- */
+.cfm-layer { position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 16px; }
+.cfm-scrim { position: absolute; inset: 0; background: rgba(15, 23, 42, .42); backdrop-filter: blur(2px); animation: fade .16s ease both; }
+.cfm { position: relative; width: min(400px, 100%); background: var(--surface); border-radius: 16px; padding: 22px 22px 18px; text-align: center;
+  box-shadow: 0 24px 60px -18px rgba(15, 23, 42, .55); animation: cfmIn .22s cubic-bezier(.2,1.2,.4,1) both; }
+.cfm-ic { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: var(--accent-soft); }
+.cfm-ic.bad { background: color-mix(in srgb, var(--bad, #dc2626) 13%, transparent); }
+.cfm-t { font-weight: 700; font-size: 16px; }
+.cfm p { margin: 6px 0 18px; color: var(--tx-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cfm-f { display: flex; gap: 10px; } .cfm-f .btn { flex: 1; height: 40px; }
+.btn.cfm-bad { background: var(--bad, #dc2626); border-color: var(--bad, #dc2626); color: #fff; } .btn.cfm-bad:hover { filter: brightness(.94); }
+.cfm-layer.out .cfm { animation: cfmOut .16s ease forwards; } .cfm-layer.out .cfm-scrim { animation: fadeOut .16s ease forwards; }
+@keyframes cfmIn { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes cfmOut { to { opacity: 0; transform: scale(.96); } }
+@keyframes fadeOut { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cfm, .cfm-scrim, .cfm-layer.out .cfm, .cfm-layer.out .cfm-scrim { animation: none !important; } }

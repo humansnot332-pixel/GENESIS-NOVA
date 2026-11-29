@@ -919,6 +919,7 @@ async function readMail(id, pane, refresh) {
     if (!lead || !(await ensureWork("lead", lead))) return;
     if (a === "wa") return openComposer({ channel: "whatsapp", lead });
     if (a === "int" || a === "no") {
+      if (a === "no" && !(await confirmBox(L(`"${lead.company}" ko Not interested (Lost) mark karna hai?`, `Mark "${lead.company}" as not interested (lost)?`), L("Haan, Lost", "Yes, lost"), { danger: true }))) return;
       const st = a === "int" ? "interested" : "lost";
       const { error: e1 } = await sb.from("leads").update({ status: st, ...(a === "int" ? { next_follow_up: new Date(Date.now() + 864e5).toISOString() } : {}) }).eq("id", lead.id);
       if (e1) return fail(e1);
@@ -1394,6 +1395,8 @@ export async function toggleNotifications(anchor, filter) {
   });
 }
 export async function decide(reqId, approve) {
+  if (!(await confirmBox(approve ? L("Lock transfer approve karna hai? Lead / RFQ maangne wale ke paas chala jayega.", "Approve the lock transfer? The lead / RFQ goes to the person who asked.")
+                                 : L("Request decline karni hai?", "Decline this request?"), approve ? L("Haan, approve", "Yes, approve") : L("Haan, decline", "Yes, decline"), { danger: !approve }))) return;
   const { data, error } = await sb.rpc("decide_request", { p_req: reqId, p_approve: approve });
   if (error) return fail(error);
   toast(data?.ok ? (approve ? "✅ Lock transfer ho gaya" : "Request decline ki") : "Request ab pending nahi hai", !data?.ok);
@@ -1577,7 +1580,9 @@ async function banReport(box, pre) {
         ${r.holder && r.holder !== u ? "" : r.holder === u ? "" : `<button type="button" class="btn sm primary" data-pone="${u}|${r.entity}|${r.entity_id}|1">↩️ ${L("Lead wapas do", "Give lead back")}</button>`}</div>`).join("")}</div></div>`; }).join("")
     || `<div class="empty" style="padding:16px">✔ ${L("Kisi ne koi chance use nahi kiya", "Nobody has used a chance")}</div>`}`;
   $$("[data-stt]", box).forEach((b) => b.onclick = () => { const l = b.closest(".stg").querySelector(".stl"); l.hidden = !l.hidden; b.textContent = l.hidden ? L("Dikhao", "Show") + " ▾" : L("Chhupao", "Hide") + " ▴"; });
-  const run = (btn, args, msg) => busy(btn, async () => { const { data: d, error: e } = await sb.rpc("pardon_lock", args); if (e) throw e;
+  const run = (btn, args, msg) => busy(btn, async () => {
+    if (!(await confirmBox(args.p_give ? L(`${userName(args.p_user)} ko ye lead wapas dena hai?`, `Give this lead back to ${userName(args.p_user)}?`) : L(`${userName(args.p_user)} ka chance / ban reset karna hai?`, `Reset ${userName(args.p_user)}'s chance / ban?`), L("Haan", "Yes")))) return;
+    const { data: d, error: e } = await sb.rpc("pardon_lock", args); if (e) throw e;
     toast(args.p_give ? (d.given ? L("↩️ Lead wapas de diya ✔", "↩️ Lead handed back ✔") : L(`Reset ho gaya, par lead abhi ${userName(d.holder)} ke paas hai`, `Reset done, but the lead is with ${userName(d.holder)} right now`)) : msg); banReport(box); HOOK.softRefresh?.(); });
   $$("[data-pone]", box).forEach((b) => b.onclick = () => { const [u, en, id, give] = b.dataset.pone.split("|"); run(b, { p_user: u, p_entity: en, p_id: +id, p_give: give === "1" }, L("♻️ Chance / ban hata diya ✔", "♻️ Chance / ban cleared ✔")); });
   $$("[data-pall]", box).forEach((b) => b.onclick = async () => { const u = b.dataset.pall;
