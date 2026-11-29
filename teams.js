@@ -4,7 +4,7 @@
 //  his team's data + the free pool of the team's categories; members see
 //  their own data + that pool; Admin / Director / IT Head see everything.
 // =====================================================================
-import { sb, S, h, CATEGORIES, modal, closeModal, busy, toast, confirmBox, ic } from "./core.js";
+import { sb, S, h, CATEGORIES, modal, closeModal, busy, toast, confirmBox, ic, roleLabel, initials } from "./core.js";
 import { L } from "./i18n.js";
 
 export const teamName = (id) => (id && S.teamsById?.get(id)?.name) || "";
@@ -49,12 +49,22 @@ function teamEditor(t, reload) {
       <label class="f" style="margin-top:12px">Manager</label>
       <select class="input" name="manager_id"><option value="">— ${L("Chuno", "Pick")}</option>${managers.map((u) => `<option value="${u.id}" ${u.id === t.manager_id ? "selected" : ""}>${h(u.full_name)}${u.team_id && u.team_id !== t.id ? " · " + h(teamName(u.team_id)) : ""}</option>`).join("")}</select>
       ${managers.length ? "" : `<div class="mu" style="font-size:12px;margin-top:4px">${L("Pehle kisi user ka role “Manager” karo.", "First make someone a “Manager”.")}</div>`}
-      <label class="f" style="margin-top:12px">${L("Members", "Members")}</label>
-      <div class="chips">${people.filter((u) => u.role !== "manager").map((u) => `<label class="chip ${on(u) ? "on" : ""}"><input type="checkbox" class="sr" name="tmem" value="${u.id}" ${on(u) ? "checked" : ""}>${h(u.full_name)}${u.team_id && u.team_id !== t.id ? ` <span class="mu">(${h(teamName(u.team_id))})</span>` : ""}</label>`).join("") || `<span class="mu">${L("Koi employee nahi", "No employees")}</span>`}</div>
+      <div class="tm-mh"><label class="f" style="margin:0">${L("Members", "Members")} <span class="mu" id="tmCnt"></span></label><span style="flex:1"></span>
+        <button type="button" class="btn sm ghost" data-tmall="1">${L("Sab chuno", "Select all")}</button><button type="button" class="btn sm ghost" data-tmall="0">${L("Koi nahi", "None")}</button></div>
+      <div class="tm-list" role="group" aria-label="${h(L("Members", "Members"))}">${people.filter((u) => u.role !== "manager").map((u) => `<label class="tm-row ${on(u) ? "on" : ""}">
+        <input type="checkbox" name="tmem" value="${u.id}" ${on(u) ? "checked" : ""}>
+        <span class="tm-av" aria-hidden="true">${h(initials(u.full_name))}</span>
+        <span class="tm-nm"><b>${h(u.full_name)}</b><small>${h(roleLabel(u))}</small></span>
+        ${u.team_id && u.team_id !== t.id ? `<span class="badge" title="${h(L("Abhi is team mein — tick karoge toh yahan aa jayega", "In this team now — ticking moves them here"))}">👥 ${h(teamName(u.team_id))}</span>` : ""}</label>`).join("") || `<div class="mu" style="padding:12px">${L("Koi member nahi — pehle Team page pe user banao.", "Nobody yet — add users on the Team page first.")}</div>`}</div>
       <div class="mu" style="font-size:12px;margin-top:6px">${L("Ek banda ek hi team mein — dusri team se chuno toh wahan se hat jayega.", "One person, one team — picking someone from another team moves them here.")}</div></form>`,
     foot: `${t.id ? `<button class="btn danger" id="tmDel">${ic("trash")} ${L("Team hatao", "Delete team")}</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="tmSave">Save</button>`,
   });
   m.querySelectorAll(".chip input").forEach((c) => c.onchange = () => c.parentElement.classList.toggle("on", c.checked));
+  const mems = [...m.querySelectorAll(".tm-row input")];
+  const cnt = () => { const n = mems.filter((x) => x.checked).length, el = m.querySelector("#tmCnt"); if (el) el.textContent = mems.length ? `· ${n} / ${mems.length}` : ""; };
+  mems.forEach((c) => c.onchange = () => { c.closest(".tm-row").classList.toggle("on", c.checked); cnt(); });
+  m.querySelectorAll("[data-tmall]").forEach((b) => b.onclick = () => { mems.forEach((c) => { c.checked = b.dataset.tmall === "1"; c.closest(".tm-row").classList.toggle("on", c.checked); }); cnt(); });
+  cnt();
   m.querySelector("#tmSave").onclick = (e) => busy(e.target, async () => {
     const f = m.querySelector("#tmF"), name = f.querySelector("[name=name]").value.trim();   // (f.name is the form's own name)
     if (!name) return toast(L("Team ka naam daalo", "Enter a team name"), true);

@@ -1291,3 +1291,16 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .run-row .run-d { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-row .run-n { flex: none; white-space: nowrap; font-size: 12px; color: var(--tx-2); }
 .au-more > div > .run-row:last-child { border-bottom: 0; }
+
+/* team editor: members as a ticked list */
+.tm-mh { display: flex; align-items: center; gap: 4px; margin-top: 14px; margin-bottom: 6px; }
+.tm-list { border: 1px solid var(--line-2); border-radius: 12px; max-height: 280px; overflow-y: auto; }
+.tm-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; border-bottom: 1px solid var(--line); transition: background .15s; }
+.tm-row:last-child { border-bottom: 0; }
+.tm-row:hover { background: var(--hover); }
+.tm-row.on { background: var(--accent-soft); }
+.tm-row input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; margin: 0; cursor: pointer; }
+.tm-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--tx-2); }
+.tm-row.on .tm-av { background: var(--accent); color: var(--on-accent); }
+.tm-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; } .tm-nm b { font-weight: 600; font-size: 13.5px; }
+.tm-nm small { color: var(--mu); font-size: 12px; }
