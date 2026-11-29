@@ -244,6 +244,11 @@ async function start() {
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
   AV.syncAvatars().catch(() => {});
   LG.logLogin();
+  LG.watchSession(async () => {          // this device was signed out (Mera profile → Logins / an Admin)
+    try { sessionStorage.setItem(LG.KICK_KEY, "1"); } catch { /* fine */ }
+    await sb.auth.signOut({ scope: "local" }).catch(() => {});
+    renderLogin("login", L("🚪 Is device se aapko bahar kar diya gaya hai. Dobara login karo — aap nahi the toh password badlo.", "🚪 This device was signed out. Log in again — if that wasn't you, change your password."));
+  });
   if (isMgr()) {      // 5:50 pm day summary pops up once a day on this device
     const ds = () => import("./daysum.js").then((m) => m.popupSummary()).catch(() => {});
     setTimeout(ds, 3000); timers.push(setInterval(() => !document.hidden && ds(), 60e3));
@@ -262,7 +267,11 @@ HOOK.go = (link) => { if (location.hash === link) route(); else location.hash = 
 sb.auth.onAuthStateChange((ev, session) => {
   if (ev === "PASSWORD_RECOVERY") return renderLogin("newpw");
   if (ev === "SIGNED_OUT") outlookForget();
-  if (ev === "SIGNED_OUT" || !session) { S.me = null; return renderLogin(); }
+  if (ev === "SIGNED_OUT" || !session) {
+    S.me = null;
+    let kicked = false; try { kicked = sessionStorage.getItem("crm_kicked") === "1"; sessionStorage.removeItem("crm_kicked"); } catch { /* fine */ }
+    return renderLogin("login", kicked ? L("🚪 Is device se aapko bahar kar diya gaya hai. Dobara login karo — aap nahi the toh password badlo.", "🚪 This device was signed out. Log in again — if that wasn't you, change your password.") : "");
+  }
   if (ev === "SIGNED_IN" && !started) setTimeout(start, 0);
 });
 
