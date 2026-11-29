@@ -1272,3 +1272,15 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .adsk-form { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; } .adsk-form .f { margin-top: 0; }
 .adsk-tip { font-size: 12.5px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 @media (max-width: 760px) { .adsk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .adsk-steps, .adsk-conn { grid-template-columns: 1fr; } }
+
+/* automation log: 5 shown, the rest behind a dropdown */
+.au-more { margin-top: 4px; }
+.au-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; margin-top: 6px;
+  border: 1px dashed var(--line-2); border-radius: 10px; color: var(--accent); font-weight: 600; font-size: 13px; transition: background .15s, border-color .15s; user-select: none; }
+.au-more > summary::-webkit-details-marker { display: none; }
+.au-more > summary:hover { background: var(--accent-soft); border-color: var(--accent); }
+.au-more .au-more-h { display: none; } .au-more[open] .au-more-h { display: inline; } .au-more[open] .au-more-l { display: none; }
+.au-chev { display: inline-block; transition: transform .25s cubic-bezier(.3,1.3,.5,1); } .au-more[open] .au-chev { transform: rotate(180deg); }
+.au-more[open] > .tbl-wrap { animation: rowin .28s cubic-bezier(.2,.7,.2,1) both; }
+.au-more[open] { display: flex; flex-direction: column-reverse; }
+@media (prefers-reduced-motion: reduce) { .au-chev, .au-more[open] > .tbl-wrap { transition: none; animation: none; } }

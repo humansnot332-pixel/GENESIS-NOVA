@@ -3271,11 +3271,13 @@ const AU = [
   ["digest", "📊", () => L("Director ki subah ki list", "Director's morning list"), () => L("Baaki paise, overdue invoices, OBF approval, expire hone wali quotations, late PO.", "Dues, overdue invoices, OBFs waiting, quotations expiring, late POs.")],
 ];
 const AU_ACT = { email: ["📧", L("Mail gaya", "Mailed")], notify: ["🔔", L("Yaad dilaya", "Reminded")], made: ["📝", L("Bana", "Made")], skip: ["⏭", L("Roka", "Skipped")] };
+const auRow = (r) => `<tr style="cursor:default"><td class="sub" style="width:90px">${h(ago(r.created_at))}</td><td style="width:28px">${(AU.find((a) => a[0] === r.kind) || [])[1] || "⚡"}</td>
+      <td>${h(r.detail || "")}</td><td style="width:120px"><span class="badge ${r.action === "email" ? "good" : r.action === "skip" ? "" : "info"}">${(AU_ACT[r.action] || [])[0] || ""} ${h((AU_ACT[r.action] || [])[1] || r.action)}</span></td><td class="sub" style="width:120px">${h(r.user_id ? userName(r.user_id) : "")}</td></tr>`;
 async function autoCard(root) {
   const box = $("#auBody", root); if (!box) return;
   const [{ data: st }, { data: log }, { data: gm }] = await Promise.all([
     sb.from("settings").select("value").eq("key", "automation").limit(1),
-    sb.from("automation_log").select("*").order("created_at", { ascending: false }).limit(40),
+    sb.from("automation_log").select("*").order("created_at", { ascending: false }).limit(100),
     sb.rpc("auto_gmail_status"),
   ]);
   const cfg = st?.[0]?.value || {}, ro = !isAdmin(), dis = ro ? " disabled" : "";
@@ -3297,8 +3299,9 @@ async function autoCard(root) {
       <div class="au-opt">${["pay", "renew", "followup", "vpo"].includes(k) ? `<select class="input" data-au="${k}.mode"${dis}><option value="auto"${c.mode !== "review" ? " selected" : ""}>${L("Mail apne aap", "Mail automatically")}</option><option value="review"${c.mode === "review" ? " selected" : ""}>${L("Sirf salesperson ko yaad", "Only remind the salesperson")}</option></select>` : ""}${extra(k)}</div></div>`; }).join("")}</div>
     ${ro ? "" : `<button class="btn primary sm" id="auSave" style="margin-top:10px">${L("Save", "Save")}</button>`}
     <h4 style="margin:18px 0 6px">${L("Automation ne kya kiya", "What the automations did")}</h4>
-    ${(log || []).length ? `<div class="tbl-wrap"><table class="tbl au-log"><tbody>${log.map((r) => `<tr style="cursor:default"><td class="sub" style="width:90px">${h(ago(r.created_at))}</td><td style="width:28px">${(AU.find((a) => a[0] === r.kind) || [])[1] || "⚡"}</td>
-      <td>${h(r.detail || "")}</td><td style="width:120px"><span class="badge ${r.action === "email" ? "good" : r.action === "skip" ? "" : "info"}">${(AU_ACT[r.action] || [])[0] || ""} ${h((AU_ACT[r.action] || [])[1] || r.action)}</span></td><td class="sub" style="width:120px">${h(r.user_id ? userName(r.user_id) : "")}</td></tr>`).join("")}</tbody></table></div>`
+    ${(log || []).length ? `<div class="tbl-wrap"><table class="tbl au-log"><tbody>${log.slice(0, 5).map(auRow).join("")}</tbody></table></div>
+      ${log.length > 5 ? `<details class="au-more"><summary><span class="au-more-l">${L(`Baaki ${log.length - 5} dikhao`, `Show ${log.length - 5} more`)}</span><span class="au-more-h">${L("Kam dikhao", "Show less")}</span><span class="au-chev" aria-hidden="true">▾</span></summary>
+        <div class="tbl-wrap"><table class="tbl au-log"><tbody>${log.slice(5).map(auRow).join("")}</tbody></table></div></details>` : ""}`
       : `<p class="mu" style="font-size:12.5px">${L("Abhi tak kuch nahi — kal subah se yahan dikhega.", "Nothing yet — it shows up here from tomorrow morning.")}</p>`}`;
   $("#auSave", box)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = structuredClone(cfg);
