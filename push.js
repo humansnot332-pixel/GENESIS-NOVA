@@ -33,6 +33,8 @@ async function save(sub) {
   const j = sub.toJSON();
   const { error } = await sb.rpc("push_subscribe", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_device: device() });
   if (error) throw error;
+  let key = null; try { key = localStorage.getItem("crm_dev"); } catch { /* fine */ }
+  if (key) sb.rpc("push_link", { p_endpoint: j.endpoint, p_key: key }).then(() => {}, () => {});
 }
 export async function enablePush() {
   if (!pushOk()) throw new Error(L("Is browser mein phone notification nahi chalte — Android par Chrome, iPhone par Home Screen wala app use karo",
@@ -90,8 +92,8 @@ export async function pushCard(box) {
     <div class="row"><b>📲 ${L("Phone notification", "Phone notifications")}</b>
       <span class="badge ${on ? "good" : "warn"}">${on ? "✅ " + L("is phone par ON", "on for this device") : L("is phone par OFF", "off on this device")}</span>
       <span style="flex:1"></span>${btns}</div>
-    <div class="mu" style="font-size:12.5px;margin-top:4px">${L("Ticket aapko assign hote hi phone par notification aata hai — app band ho ya logout ho tab bhi. Sirf jisko ticket mila, usi ko.",
-      "When a ticket is assigned to you, your phone shows a notification — even with the app closed or logged out. Only the assignee gets it.")}${isMgr() ? " " + L("Admin / Manager ko roz shaam 5:50 ka din ka summary bhi isi se aata hai (Mon–Sat).", "Admins / Managers also get the 5:50 pm day summary here (Mon–Sat).") : ""}</div>
+    <div class="mu" style="font-size:12.5px;margin-top:4px">${L("Bell 🔔 mein aapke jo bhi notification aate hain (ticket, lock request, naye device se login, reminders…) wo phone par bhi aate hain — app band ho tab bhi. Sirf aapke, kisi aur ke nahi. Is device ko “Bahar karo” kiya toh iske notification band.",
+      "Whatever lands in your bell 🔔 (tickets, lock requests, a login from a new device, reminders…) also reaches your phone — even with the app closed. Only yours. Signing this device out stops them.")}${isMgr() ? " " + L("Admin / Manager ko roz shaam 5:50 ka din ka summary bhi isi se aata hai (Mon–Sat).", "Admins / Managers also get the 5:50 pm day summary here (Mon–Sat).") : ""}</div>
     ${note}
     ${mine.length ? `<div class="devs">${L("Aapke devices", "Your devices")}: ${mine.map((d) => `${h(d.device || "Device")}${d.ok_at ? " ✔" : ""}`).join(" · ")}</div>` : ""}
     ${team}</div>`;

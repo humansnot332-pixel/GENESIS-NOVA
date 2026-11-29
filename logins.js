@@ -55,30 +55,38 @@ const label = (r) => {
   return { ic: ICON[p.device] || "🖥", name: [p.browser, p.os].filter(Boolean).join(" · ") || L("Pata nahi", "Unknown device"), model: p.model || "" };
 };
 
-/** the list for one person */
+/** the list for one person — one line per device (its logins folded inside) */
 export async function loginHistoryHtml(userId) {
-  const { data, error } = await sb.rpc("login_history", { p_user: userId || null, p_limit: 30 });
+  const { data, error } = await sb.rpc("login_history", { p_user: userId || null, p_limit: 100 });
   if (error) throw error;
   const d = data || {}, rows = d.rows || [], cur = mySession(), own = !userId || userId === S.me.id;
-  const keys = new Map(); rows.forEach((r) => { const k = r.device_key || r.session_id; keys.set(k, (keys.get(k) || 0) + 1); });
+  const groups = new Map();
+  rows.forEach((r) => { const k = r.device_key || r.session_id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });   // rows come newest first
+  const devs = [...groups.values()].map((g) => {
+    const top = g[0], here = g.some((r) => r.session_id === cur), live = g.filter((r) => r.active && r.session_id !== cur);
+    return { g, top, here, live, on: here || g.some((r) => r.active), last: g.reduce((m, r) => (r.last_at > m ? r.last_at : m), top.last_at) };
+  }).sort((a, b) => (b.here - a.here) || (b.on - a.on) || (b.last > a.last ? 1 : -1));
   return `<div class="lg-sum"><div><b>${num(d.total || 0)}</b><span>${L("kul login", "logins in all")}</span></div><div><b>${num(d.days30 || 0)}</b><span>${L("pichhle 30 din", "last 30 days")}</span></div>
-      <div><b>${num(d.devices || 0)}</b><span>${L("devices", "devices")}</span></div><div><b>${num(rows.filter((r) => r.active).length)}</b><span>${L("abhi logged in", "signed in now")}</span></div></div>
-    <div class="lg-list">${rows.map((r) => { const x = label(r), me = r.session_id === cur;
-      return `<div class="lg-row ${r.active ? "on" : ""}"><span class="lg-ic" aria-hidden="true">${x.ic}</span>
-        <div class="lg-m"><div class="lg-t"><b>${h(x.name)}</b>${x.model ? ` <span class="mu">· ${h(x.model)}</span>` : ""}${r.app ? ` <span class="badge">📲 App</span>` : ""}
-          ${me ? `<span class="badge good">${L("Ye device", "This device")}</span>` : r.active ? `<span class="badge info">${L("Logged in", "Signed in")}</span>` : `<span class="badge">${L("Logout", "Signed out")}</span>`}</div>
-          <small>🔑 ${L("Login", "Login")}: ${h(dt(r.first_at))} · ${L("Aakhri baar", "Last used")}: ${h(ago(r.last_at))}${r.ip ? ` · IP ${h(r.ip)}` : ""}${(keys.get(r.device_key || r.session_id) || 0) > 1 && r.device_key ? ` · ${L("isi device pe", "same device")} ×${keys.get(r.device_key)}` : ""}</small></div>
-        ${r.active && !me ? `<button type="button" class="btn sm danger" data-endses="${h(r.session_id)}" data-lbl="${h(x.name)}">${L("Bahar karo", "Sign out")}</button>` : ""}</div>`; }).join("")
+      <div><b>${num(devs.length)}</b><span>${L("devices", "devices")}</span></div><div><b>${num(devs.filter((x) => x.on).length)}</b><span>${L("abhi logged in", "signed in now")}</span></div></div>
+    <div class="lg-list">${devs.map((x) => { const l = label(x.top), n = x.g.length;
+      return `<div class="lg-row ${x.on ? "on" : ""}"><span class="lg-ic" aria-hidden="true">${l.ic}</span>
+        <div class="lg-m"><div class="lg-t"><b>${h(l.name)}</b>${l.model ? ` <span class="mu">· ${h(l.model)}</span>` : ""}${x.top.app ? ` <span class="badge">📲 App</span>` : ""}
+          ${x.here ? `<span class="badge good">${L("Ye device", "This device")}</span>` : x.on ? `<span class="badge info">${L("Logged in", "Signed in")}</span>` : `<span class="badge">${L("Logout", "Signed out")}</span>`}</div>
+          <small>🔑 ${L("Aakhri login", "Last login")}: ${h(dt(x.top.first_at))} · ${L("Aakhri baar use", "Last used")}: ${h(ago(x.last))}${x.top.ip ? ` · IP ${h(x.top.ip)}` : ""}</small>
+          ${n > 1 ? `<details class="lg-more"><summary>${L(`Is device pe ${n} baar login`, `${n} logins on this device`)}</summary>${x.g.map((r) => `<div>${h(dt(r.first_at))}${r.ip ? ` · IP ${h(r.ip)}` : ""} · ${r.session_id === cur ? L("abhi wala", "this one") : r.active ? L("chalu", "signed in") : L("band", "ended")}</div>`).join("")}</details>` : ""}</div>
+        ${x.live.length ? `<button type="button" class="btn sm danger" data-endses="${h(x.live.map((r) => r.session_id).join(","))}" data-lbl="${h(l.name)}">${x.here ? L("Baaki bahar karo", "Sign out the others") : L("Bahar karo", "Sign out")}</button>` : ""}</div>`; }).join("")
       || `<div class="empty" style="padding:16px">${L("Abhi tak koi login record nahi", "No logins recorded yet")}</div>`}</div>
-    ${own ? `<p class="mu" style="font-size:12px;margin:8px 0 0">🛡 ${L("Koi login aapka nahi lagta? Turant password badlo aur us device ko “Bahar karo”.", "A login that wasn't you? Change your password now and “Sign out” that device.")}</p>` : ""}`;
+    ${own ? `<p class="mu" style="font-size:12px;margin:8px 0 0">🛡 ${L("Koi device aapka nahi lagta? Turant password badlo aur us device ko “Bahar karo” — uske phone notifications bhi band ho jayenge.", "A device that isn't yours? Change your password now and “Sign out” that device — its phone notifications stop too.")}</p>` : ""}`;
 }
 export function wireLoginHistory(box, userId) {
   $$("[data-endses]", box).forEach((b) => b.onclick = async () => {
     const who = userId && userId !== S.me.id ? userName(userId) + " — " : "";
     if (!(await confirmBox(L(`${who}${b.dataset.lbl} ko bahar karna hai? Us device pe dobara login karna padega.`, `Sign out ${who}${b.dataset.lbl}? That device will have to log in again.`), L("Haan, bahar karo", "Yes, sign out"), { danger: true, icon: "🚪" }))) return;
     b.disabled = true;
-    const { data, error } = await sb.rpc("end_session", { p_session: b.dataset.endses });
-    if (error || !data?.ok) { b.disabled = false; return toast(error?.message || L("Nahi hua", "Couldn't do it"), true); }
+    for (const sid of b.dataset.endses.split(",").filter(Boolean)) {
+      const { data, error } = await sb.rpc("end_session", { p_session: sid });
+      if (error || !data?.ok) { b.disabled = false; return toast(error?.message || L("Nahi hua", "Couldn't do it"), true); }
+    }
     toast(L("🚪 Device bahar kar diya", "🚪 Device signed out"));
     box.innerHTML = await loginHistoryHtml(userId); wireLoginHistory(box, userId);
   });
