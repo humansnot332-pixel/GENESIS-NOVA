@@ -1284,3 +1284,10 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .au-more[open] > .tbl-wrap { animation: rowin .28s cubic-bezier(.2,.7,.2,1) both; }
 .au-more[open] { display: flex; flex-direction: column-reverse; }
 @media (prefers-reduced-motion: reduce) { .au-chev, .au-more[open] > .tbl-wrap { transition: none; animation: none; } }
+
+/* automation run history */
+.run-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.run-row > summary { cursor: pointer; flex-wrap: nowrap; gap: 8px; }
+.run-row .run-d { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-row .run-n { flex: none; white-space: nowrap; font-size: 12px; color: var(--tx-2); }
+.au-more > div > .run-row:last-child { border-bottom: 0; }

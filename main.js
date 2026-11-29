@@ -3327,6 +3327,8 @@ async function autoCard(root) {
     }));
   }
 }
+// one auto-lead run (Automation → Run history); the numbers never get cut off on a narrow card
+const runRow = (r) => `<details class="run-row"><summary class="row"><span class="badge ${r.status === "ok" ? "good" : r.status === "running" ? "info" : "bad"}">${h(r.status)}</span><span class="run-d">${h(dt(r.started_at))}</span><span class="mono run-n">+${r.leads_added}L +${r.rfqs_added}R</span></summary><div class="mu" style="font-size:12px;margin-top:6px">${h(r.trigger)} · ${r.assigned} assigned</div><pre class="log">${h((r.log || []).join("\n"))}</pre></details>`;
 VIEWS.automation = async (el) => {
   const [{ data: s }, { data: runs }, { data: lq }, { data: pv }] = await Promise.all([
     sb.from("settings").select("value").eq("key", "ingest").single(),
@@ -3396,7 +3398,7 @@ VIEWS.automation = async (el) => {
       </div></div>` : ""}
       <div class="card"><div class="card-h"><h3>Abhi chalao</h3></div><div class="card-b"><p class="mu" style="margin-top:0">Schedule ka wait kiye bina abhi naye leads/RFQs lao.</p><button class="btn primary" data-act="runIngest">${ic("play")} Run now</button> <button class="btn" data-act="distribute">⚡ Pool distribute</button></div></div>
       <div class="card"><div class="card-h"><h3>Run history</h3><span class="sp"></span><button class="btn sm ghost" data-act="go" data-go="automation">${ic("refresh")}</button></div><div class="card-b" style="padding:4px 16px">
-        ${(runs || []).map((r) => `<details style="padding:8px 0;border-bottom:1px solid var(--line)"><summary class="row" style="cursor:pointer;flex-wrap:nowrap"><span class="badge ${r.status === "ok" ? "good" : r.status === "running" ? "info" : "bad"}">${h(r.status)}</span><span style="flex:1">${h(dt(r.started_at))}</span><span class="mono">+${r.leads_added}L +${r.rfqs_added}R</span></summary><div class="mu" style="font-size:12px;margin-top:6px">${h(r.trigger)} · ${r.assigned} assigned</div><pre class="log">${h((r.log || []).join("\n"))}</pre></details>`).join("") || '<div class="empty">Abhi tak koi run nahi</div>'}
+        ${(runs || []).length ? (runs || []).slice(0, 5).map(runRow).join("") + ((runs || []).length > 5 ? `<details class="au-more"><summary><span class="au-more-l">${L(`Baaki ${runs.length - 5} dikhao`, `Show ${runs.length - 5} more`)}</span><span class="au-more-h">${L("Kam dikhao", "Show less")}</span><span class="au-chev" aria-hidden="true">▾</span></summary><div>${runs.slice(5).map(runRow).join("")}</div></details>` : "") : '<div class="empty">Abhi tak koi run nahi</div>'}
       </div></div>
     </div>
   </div>`;
