@@ -391,9 +391,9 @@ function renderShell() {
         ${navHtml()}
       </nav>
       <div class="side-foot">
-        <div class="me"><button type="button" class="av-btn" data-act="profile" title="${h(L("Mera profile", "My profile"))}">${AV.avatar(S.me, 34)}</button><div style="min-width:0;flex:1"><b>${h(S.me.full_name)}</b><small>${h(S.me.designation || roleLabel(S.me))}</small></div>
-          <button class="btn ghost icon" data-act="profile" title="Profile" aria-label="Profile">${ic("users")}</button>
-          <button class="btn ghost icon" data-act="logout" title="Logout" aria-label="Logout">${ic("logout")}</button></div>
+        <div class="me"><button type="button" class="me-btn" data-act="profile" title="${h(L("Mera profile", "My profile"))} — ${h(S.me.full_name)}${S.me.designation ? " · " + h(S.me.designation) : ""}">${AV.avatar(S.me, 36)}
+            <span class="me-t"><b>${h(S.me.full_name)}</b><small>${h(S.me.designation || roleLabel(S.me))}</small></span></button>
+          <button class="btn ghost icon me-out" data-act="logout" title="Logout" aria-label="Logout">${ic("logout")}</button></div>
       </div>
     </aside>
     <div class="main">
