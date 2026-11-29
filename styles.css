@@ -1244,3 +1244,31 @@ details.stg > summary::-webkit-details-marker { display: none; }
   .nav-ind, .lockbar.mine.fx-just, .lockbar.mine.fx-just::after, .badge.fx-bump, .page.enter .kpi { animation: none !important; transition: none !important; }
   .kpi:hover { transform: none; }
 }
+
+/* ---------- Automation → Autodesk section ---------- */
+.adsk .card-h h3 { display: flex; align-items: center; gap: 8px; }
+.adsk-logo { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #0696d7, #1858a8); box-shadow: 0 2px 6px -2px rgba(6,150,215,.6); }
+.adsk-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.adsk-kpis > div { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.adsk-kpis b { font-size: 22px; line-height: 1.15; } .adsk-kpis span { color: var(--mu); font-size: 12.5px; }
+.adsk-kpis .hot { background: color-mix(in srgb, var(--bad, #dc2626) 10%, var(--surface-2)); } .adsk-kpis .hot b { color: var(--bad, #dc2626); }
+.adsk-h { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--mu); margin: 14px 0 8px; }
+.adsk-next { border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px 6px; margin-top: 14px; } .adsk-next .adsk-h { margin: 8px 8px 4px; }
+.adsk-row { display: flex; width: 100%; align-items: center; gap: 10px; justify-content: space-between; text-align: left; padding: 8px; border: 0; border-radius: 9px;
+  background: none; color: inherit; font: inherit; cursor: pointer; transition: background .15s; }
+.adsk-row:hover { background: var(--hover); }
+.adsk-co { display: flex; flex-direction: column; min-width: 0; } .adsk-co small { color: var(--mu); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adsk-d { white-space: nowrap; font-size: 12.5px; color: var(--tx-2); display: flex; gap: 6px; align-items: center; }
+.adsk-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.adsk-step { display: flex; gap: 10px; align-items: flex-start; border: 1px dashed var(--line-2); border-radius: 12px; padding: 12px; background: var(--surface); }
+.adsk-step > div { flex: 1; min-width: 0; } .adsk-step b { display: block; font-size: 13.5px; } .adsk-step small { color: var(--mu); font-size: 12.5px; line-height: 1.4; }
+.adsk-i { font-size: 18px; line-height: 1; } .adsk-sw { margin: 0; opacity: .55; }
+.adsk-conn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; margin-top: 6px; }
+.adsk-ck { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 7px; }
+.adsk-ck li { display: flex; gap: 8px; align-items: center; color: var(--tx-2); font-size: 13px; }
+.adsk-ck li span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; border: 1.5px solid var(--line-2); color: var(--mu); flex: none; }
+.adsk-ck li.ok span { background: var(--good, #16a34a); border-color: var(--good, #16a34a); color: #fff; }
+.adsk-form { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; } .adsk-form .f { margin-top: 0; }
+.adsk-tip { font-size: 12.5px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .adsk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .adsk-steps, .adsk-conn { grid-template-columns: 1fr; } }
