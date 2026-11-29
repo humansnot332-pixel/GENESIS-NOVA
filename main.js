@@ -9,6 +9,7 @@ import {
   HOOK, lockOf, canWork, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail, bannerCfg, bannerHtml, bannerUrl,
 } from "./core.js";
 import * as TM from "./teams.js";
+import * as FX from "./fx.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
   requestAccess, startOutlookAutoSync, outlookForget, outlookConnect, outlookReady, openChip, gmailSetup,
@@ -328,7 +329,7 @@ const navHtml = () => NAV.map((n) => {
         }).join("");
 function tidyNav() {
   $$(".nav .nav-h").forEach((hd) => { hd.hidden = false; const nx = hd.nextElementSibling; if (!nx || nx.classList.contains("nav-h")) hd.hidden = true; });
-  $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === S.route));
+  $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === S.route)); FX.navGlide();
 }
 // my own access (role / pages / target) was changed by an Admin → pick it up without a reload
 let meAt = 0, meP = null;
@@ -366,6 +367,7 @@ addEventListener("visibilitychange", () => { if (!document.hidden) reloadMe(); }
 addEventListener("focus", () => reloadMe());
 
 function renderShell() {
+  FX.initFx();
   PAGE_CACHE.clear();
   root.innerHTML = `
   <div class="app">
@@ -412,7 +414,7 @@ async function refreshBadges(force = true) {
   badgeP = (async () => {
     const { data, error } = await sb.rpc("badge_counts");
     if (error || !data) return;
-    const set = (id, n) => { const b = $(id); if (b) { b.hidden = !n; b.textContent = n > 99 ? "99+" : n || ""; } };
+    const set = (id, n) => { const b = $(id); if (b) { b.hidden = !n; b.textContent = n > 99 ? "99+" : n || ""; FX.bump(b); } };
     set("#rfqBadge", data.rfqs); set("#dueBadge", data.due); set("#inboxBadge", data.replies); set("#bellBadge", data.notif);
     set("#reqBadge", data.requests); set("#tktBadge", data.tickets); set("#renBadge", data.renewals); set("#obfBadge", data.obf);
     const c = $("#lockChip");
@@ -448,7 +450,7 @@ function route() {
   const navItem = NAV.find((n) => n[0] === S.route);
   if (navItem?.[3] && !navItem[3]()) { location.hash = "#/" + firstPage(); return; }
   if (!canSee(S.route)) { if (S.route !== firstPage() && Date.now() - (route.warned || 0) > 2000 && (route.warned = Date.now())) toast(L("Ye page aapke liye band hai — Admin se access maango", "You don't have access to this page — ask your Admin"), true); location.hash = "#/" + firstPage(); return; }
-  $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === S.route));
+  $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === S.route)); FX.navGlide();
   $("#title").textContent = TITLES[S.route] || "";
   document.title = tr(TITLES[S.route] || APP) + " · " + APP;
   $("#side")?.classList.remove("open");
@@ -714,7 +716,7 @@ ACT.lang = (t) => {
   closeModal(); closeDrawer(); renderShell(); route(); loadAnnouncement();
   toast(v === "en" ? "Language: English" : "Language: Hinglish");
 };
-ACT.menu = () => $("#side").classList.toggle("open");
+ACT.menu = () => { $("#side").classList.toggle("open"); FX.navGlide(); };
 ACT.logout = async () => { if (await confirmBox("Logout karna hai?", "Logout")) sb.auth.signOut(); };
 async function deleteAnnouncement(id) {
   if (!(await confirmBox(L("Ye announcement sab ke liye delete karna hai?", "Delete this announcement for everyone?"), "Delete"))) return false;
@@ -1102,7 +1104,8 @@ async function openLead(id, opt = {}) {
       const now = new Date().toISOString();
       const l2 = { ...l, owner_id: S.me.id, locked_at: now, lock_until: r.until || l.lock_until };
       const h2 = [{ entity: "lead", entity_id: id, why: "claim", from_user: null, to_user: S.me.id, at: now, reason: null }, ...(lhist || [])];
-      return openLead(id, { ...opt, have: { l: l2, acts, tasks, lhist: h2, mails } });
+      const out = await openLead(id, { ...opt, have: { l: l2, acts, tasks, lhist: h2, mails } });
+      FX.lockFlash(); return out;
     }
     if (a === "release" || a === "force") {
       const why = await askRelease({ force: a === "force", holder: lk.holder, used: dropsUsed(lhist) });
@@ -1152,6 +1155,7 @@ async function openLead(id, opt = {}) {
     else if (st) upd.next_follow_up = null;
     if (value) upd.deal_value = value;
     if (Object.keys(upd).length) { const { error: e2 } = await sb.from("leads").update(upd).eq("id", id).select("id"); if (e2) throw e2; }
+    if (k === "won") FX.celebrate(b);
     toast("✔ " + lab + (hrs ? L(" · follow-up " + (hrs < 24 ? hrs + " ghante" : Math.round(hrs / 24) + " din") + " baad", " · follow-up in " + (hrs < 24 ? hrs + " hours" : Math.round(hrs / 24) + " days")) : ""));
     after();
     if (opt.queue) return nextInQueue(id);
@@ -1165,6 +1169,7 @@ async function openLead(id, opt = {}) {
     if (e1) return fail(e1);
     if (!ok?.length) { toast("Lead ab aapke paas locked nahi hai", true); return reopen(); }
     await sb.from("activities").insert({ lead_id: id, kind: "status", body: `Status → ${STATUS[v].l}` });
+    if (v === "won") FX.celebrate(e.target);
     toast("Status updated"); after(); reopen();
   });
   $("#ownSel", d)?.addEventListener("change", async (e) => {
@@ -1622,6 +1627,7 @@ VIEWS.pipeline = async (el) => {
       if (e1) return fail(e1);
       if (!upd?.length) { toast("Lock badal gaya — status update nahi hua", true); return VIEWS.pipeline(el); }
       sb.from("activities").insert({ lead_id: dragId, kind: "status", body: `Status → ${STATUS[st].l} (pipeline)${patch.deal_value ? " · " + inr(patch.deal_value) : ""}` }).then(() => {});
+      if (st === "won") FX.celebrate($(`.col[data-col="won"]`, el) || null);
       toastAction(`${l.company} → ${STATUS[st].l}`, "↩ Undo", () => doUndo().then(() => VIEWS.pipeline(el)));
       VIEWS.pipeline(el);
     });
@@ -2078,7 +2084,7 @@ async function loadProformas(el, seq) {
   $$("[data-pfs]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); (async () => {
     const p = pf(b.dataset.pfs);
     if (!(await confirmBox(L(`${p.pi_no} customer ko bhej diya? Quotation aur lead Won ho jayenge.`, `Was ${p.pi_no} sent to the customer? The quotation and the lead become Won.`), L("Haan, Won karo", "Yes, mark Won")))) return;
-    busy(b, async () => { const { error: e2 } = await sb.rpc("proforma_sent", { p_id: p.id }); if (e2) throw e2; toast(L(`🏆 Quotation ${p.pi_no} Won`, `🏆 Quotation ${p.pi_no} Won`)); softRefresh(); loadQuotes(el); });
+    busy(b, async () => { const { error: e2 } = await sb.rpc("proforma_sent", { p_id: p.id }); if (e2) throw e2; toast(L(`🏆 Quotation ${p.pi_no} Won`, `🏆 Quotation ${p.pi_no} Won`)); FX.celebrate(b); softRefresh(); loadQuotes(el); });
   })().catch(fail); });
 }
 ACT.newQuote = () => quoteEditor({ to_party: { state: "Maharashtra" }, items: [] });

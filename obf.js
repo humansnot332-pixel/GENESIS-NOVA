@@ -5,6 +5,7 @@
 //  history. The salesperson adds PO + costs and sends it; the Director checks
 //  it on the phone and approves → the order is created and billing can start.
 // =====================================================================
+import { celebrate } from "./fx.js";
 import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox } from "./core.js";
 import { L } from "./i18n.js";
 import { invoiceForm } from "./biz.js";
@@ -229,6 +230,7 @@ export async function openObf(id, done) {
     const note = $("#obNote", m).value.trim();
     if (!ok && !note) { $("#obNote", m).focus(); return toast(L("Wapas bhejne ki wajah likho", "Write why you are sending it back"), true); }
     const { data: r, error: e2 } = await sb.rpc("obf_decide", { p_id: o.id, p_approve: ok, p_note: note || null }); if (e2) throw e2;
+    if (ok) celebrate(e.target);
     toast(ok ? L(`✅ Approve — order ${r.order_no} ban gaya, team ko bata diya`, `✅ Approved — order ${r.order_no} created, the team is told`)
       + (ok && r.renewals ? L(` · 🔁 ${r.renewals} renewal apne aap set: ${r.renewal_names}`, ` · 🔁 ${r.renewals} renewal(s) set by themselves: ${r.renewal_names}`) : "")
       : L("↩️ Wapas bhej diya", "↩️ Sent back"), false, ok && r.renewals ? 9000 : 0);

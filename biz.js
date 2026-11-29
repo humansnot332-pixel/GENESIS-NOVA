@@ -12,6 +12,7 @@ import { openComposer, ensureWork } from "./comms.js";
 import { L, isEn } from "./i18n.js";
 import { filesHtml, wireFiles, loadFiles, uploadTicketFiles } from "./files.js";
 import { pushCard } from "./push.js";
+import { celebrate } from "./fx.js";
 import { loadCatalog } from "./lprod.js";
 import { dateState, dateRange, dateActive, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 const ORD_D = dateState("orders");
@@ -600,6 +601,7 @@ function paymentForm(i, done) {
     const { error } = await sb.from("payments").insert({ invoice_id: i.id, amount, paid_on: $("#pyD", m).value, mode: $("#pyM", m).value, reference: $("#pyR", m).value.trim() || null });
     if (error) throw error;
     if (i.lead_id) await sb.from("activities").insert({ lead_id: i.lead_id, kind: "system", body: `💰 ${inr(amount)} ${L("payment mila", "payment received")} — ${i.invoice_no}` }).then(() => {}, () => {});
+    if (amount >= +i.balance - 1) celebrate(e.target);          // the invoice is now fully paid
     toast(L("💰 Payment saved", "💰 Payment saved")); closeModal(); done?.();
   });
 }

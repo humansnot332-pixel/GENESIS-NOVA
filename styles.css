@@ -1209,3 +1209,38 @@ details.stg > summary::-webkit-details-marker { display: none; }
 /* phone-only bits of a table row (e.g. the date under the customer name) */
 .ph-only { display: none; }
 @media (max-width: 640px) { .ph-only { display: block; } .tbl .ph-hide { display: none; } }
+
+/* ---------- v107 · moments of motion (fx.js) ---------- */
+/* 🎉 confetti layer */
+.fx-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 400; }
+/* ▮ sidebar pill that glides to the open page */
+.nav { position: relative; }
+.nav a { position: relative; z-index: 1; }
+.nav.glide a.on { background: transparent; }
+.nav-ind { position: absolute; top: 0; left: 0; z-index: 0; border-radius: var(--r-sm); background: var(--accent-soft); pointer-events: none;
+  box-shadow: inset 3px 0 0 var(--accent); transition: transform .34s cubic-bezier(.3,1.25,.4,1), height .25s, width .25s, opacity .2s; will-change: transform; }
+/* 💧 ripple on primary buttons */
+.btn.primary, .btn.good, .chip.on { position: relative; overflow: hidden; isolation: isolate; }
+.fx-rip { position: absolute; border-radius: 50%; background: currentColor; opacity: .28; transform: scale(0); pointer-events: none; z-index: -1;
+  animation: fxRip .55s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes fxRip { to { transform: scale(1); opacity: 0; } }
+/* 🔒 lock bar: a light sweep + the lock snaps shut */
+.lockbar.mine.fx-just { position: relative; overflow: hidden; animation: fxLockGlow 1.2s ease-out; }
+.lockbar.mine.fx-just::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.55) 45%, transparent 70%); transform: translateX(-100%); animation: fxSweep .9s .05s ease-out forwards; }
+@keyframes fxSweep { to { transform: translateX(100%); } }
+@keyframes fxLockGlow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+/* 🔔 badge hop */
+.badge.fx-bump { animation: fxBump .5s cubic-bezier(.3,1.6,.5,1); }
+@keyframes fxBump { 0% { transform: scale(1); } 35% { transform: scale(1.35) translateY(-2px); } 100% { transform: scale(1); } }
+.bell:has(.badge.fx-bump) { animation: dbWiggle .6s ease; }
+/* KPI cards rise in one after another; lift a little under the mouse */
+.page.enter .kpi { animation: rowin .36s cubic-bezier(.2,.7,.2,1) both; }
+.page.enter .kpi:nth-child(2) { animation-delay: .05s; } .page.enter .kpi:nth-child(3) { animation-delay: .1s; }
+.page.enter .kpi:nth-child(4) { animation-delay: .15s; } .page.enter .kpi:nth-child(n+5) { animation-delay: .2s; }
+@media (hover: hover) { .kpi { transition: transform .18s ease, box-shadow .18s ease; } .kpi:hover { transform: translateY(-2px); box-shadow: 0 8px 22px -12px rgba(15, 23, 42, .35); } }
+@media (prefers-reduced-motion: reduce) {
+  .fx-confetti, .fx-rip { display: none !important; }
+  .nav-ind, .lockbar.mine.fx-just, .lockbar.mine.fx-just::after, .badge.fx-bump, .page.enter .kpi { animation: none !important; transition: none !important; }
+  .kpi:hover { transform: none; }
+}
