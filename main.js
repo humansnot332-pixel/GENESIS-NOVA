@@ -189,7 +189,7 @@ function renderPending() {
     <div class="logo" style="margin:auto">G</div><h1>Account activate nahi hai</h1>
     <p class="mu">Aapka login ban gaya hai, par Admin ne abhi tak access nahi diya. Admin se bolo Team page se aapko activate kare.</p>
     <button class="btn" id="lo">${ic("logout")} Logout</button></div></div>`;
-  $("#lo").onclick = () => sb.auth.signOut();
+  $("#lo").onclick = () => sb.auth.signOut({ scope: "local" });
 }
 
 // ---------------------------------------------------------------------
@@ -310,7 +310,7 @@ sb.auth.onAuthStateChange((ev, session) => {
 let idleT;
 const resetIdle = () => {
   clearTimeout(idleT);
-  idleT = setTimeout(() => { if (S.me) { sb.auth.signOut(); toast("Inactivity ki wajah se logout"); } }, (CONFIG.IDLE_LOGOUT_MIN || 30) * 60e3);
+  idleT = setTimeout(() => { if (S.me) { sb.auth.signOut({ scope: "local" }); toast("Inactivity ki wajah se logout"); } }, (CONFIG.IDLE_LOGOUT_MIN || 30) * 60e3);
 };
 ["click", "keydown", "touchstart", "scroll"].forEach((e) => addEventListener(e, resetIdle, { passive: true }));
 resetIdle();
@@ -772,7 +772,7 @@ ACT.lang = (t) => {
   toast(v === "en" ? "Language: English" : "Language: Hinglish");
 };
 ACT.menu = () => { $("#side").classList.toggle("open"); FX.navGlide(); };
-ACT.logout = async () => { if (await confirmBox("Logout karna hai?", "Logout")) sb.auth.signOut(); };
+ACT.logout = async () => { if (await confirmBox("Logout karna hai?", "Logout")) sb.auth.signOut({ scope: "local" }); };   // this device only (the library default logged out every device)
 async function deleteAnnouncement(id) {
   if (!(await confirmBox(L("Ye announcement sab ke liye delete karna hai?", "Delete this announcement for everyone?"), "Delete"))) return false;
   const { data, error } = await sb.from("announcements").delete().eq("id", id).select("id");
