@@ -741,23 +741,18 @@ const hm = (t) => t ? new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit",
 const hrs = (m) => m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : "—";
 export async function viewDaily(el) {
   const day = el.dataset.dday || today();
-  const from = addDays(day, -6);
   // manager summary + phone check start together with the report (no second wave)
   // (Promise.resolve: a supabase query runs again on every .then — resolve it once into a real promise)
   const smP = isMgr() ? Promise.resolve(sb.rpc("day_summary", { p_day: day })) : null;
   const phP = isMgr() ? Promise.resolve(sb.from("push_subs").select("id", { count: "exact", head: true }).eq("user_id", S.me.id)) : null;
-  const [{ data: rep, error }, { data: att }, { data: vis }] = await Promise.all([
+  const [{ data: rep, error }, { data: vis }] = await Promise.all([
     sb.rpc("daily_report", { p_day: day }),
-    sb.from("attendance").select("*").gte("day", from).lte("day", day),
     sb.from("visits").select("*").gte("created_at", new Date(day + "T00:00:00+05:30").toISOString()).lt("created_at", new Date(addDays(day, 1) + "T00:00:00+05:30").toISOString()).order("created_at"),
   ]);
   if (error) throw error;
   const rows = (rep || []).map((r) => ({ ...r, name: userName(r.user_id) })).sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name));
   const T = (k) => rows.reduce((a, r) => a + +(r[k] || 0), 0);
-  const days = [...Array(7)].map((_, i) => addDays(from, i));
-  const amap = new Map((att || []).map((a) => [a.user_id + "|" + a.day, a]));
   const vleads = await leadsById((vis || []).map((v) => v.lead_id));
-  const wd = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit" });
   el.innerHTML = `<div class="toolbar"><button class="btn sm" data-dd="-1">‹</button><input class="input" type="date" id="dday" value="${h(day)}" max="${h(today())}" style="width:auto"><button class="btn sm" data-dd="1" ${day >= today() ? "disabled" : ""}>›</button>
       <span class="mu">${day === today() ? L("Aaj (live)", "Today (live)") : h(dOnly(day))}</span><span class="sp" style="flex:1"></span><button class="btn" id="dexp">${ic("download")} Export</button></div>
     ${isMgr() ? `<div id="dsum"><div class="card sec"><div class="card-b"><div class="empty">📊 ${L("Din ka summary ban raha hai…", "Building the day summary…")}</div></div></div></div>` : ""}
@@ -770,10 +765,6 @@ export async function viewDaily(el) {
     <div class="card"><div class="card-h"><h3>${isMgr() ? L("Team ka din", "Team's day") : L("Mera din", "My day")}</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L("Naam", "Name")}</th><th>Login</th><th>${L("Last active", "Last active")}</th><th class="num">${L("Active time", "Active time")}</th><th class="num">Calls</th><th class="num">+ve</th><th class="num">Email</th><th class="num">WA</th><th class="num">Quotes</th><th class="num">Won</th><th class="num">₹ ${L("Mila", "Collected")}</th><th class="num">Visits</th></tr></thead><tbody>
       ${rows.map((r) => `<tr style="cursor:default"><td class="co">${h(r.name)}${r.first_seen ? "" : ` <span class="badge bad">${L("Absent", "Absent")}</span>`}</td><td>${h(hm(r.first_seen))}${r.first_seen && hm(r.first_seen) > "10:15" ? " ⏰" : ""}</td><td class="sub">${h(hm(r.last_seen))}</td><td class="num">${h(hrs(r.active_min))}</td><td class="num">${num(r.calls)}</td><td class="num">${num(r.positive)}</td><td class="num">${num(r.emails)}</td><td class="num">${num(r.whatsapp)}</td><td class="num">${num(r.quotes)}</td><td class="num">${num(r.won)}</td><td class="num">${r.payments > 0 ? inrShort(r.payments) : "—"}</td><td class="num">${num(r.visits)}</td></tr>`).join("")}
     </tbody></table></div></div>
-    <div class="card sec"><div class="card-h"><h3>🕘 ${L("Attendance — last 7 din", "Attendance — last 7 days")}</h3><span class="sp"></span><a class="btn sm" href="#/attendance">📅 ${L("Poora attendance, leave, tickets →", "Full attendance, leave, tickets →")}</a></div><div class="tbl-wrap"><table class="tbl att"><thead><tr><th>${L("Naam", "Name")}</th>${days.map((d) => `<th class="num">${h(wd(d))}</th>`).join("")}</tr></thead><tbody>
-      ${rows.map((r) => `<tr style="cursor:default"><td class="co">${h(r.name)}</td>${days.map((d) => { const a = amap.get(r.user_id + "|" + d), sun = new Date(d + "T00:00:00").getDay() === 0;
-        return `<td class="num">${a ? `<div><b>${h(hm(a.first_seen))}</b></div><div class="sub">${h(hrs(a.active_min))}</div>` : `<span class="mu">${sun ? "—" : "✖"}</span>`}</td>`; }).join("")}</tr>`).join("")}
-    </tbody></table></div><div class="card-b mu" style="font-size:12px">${h(L("Login = CRM pehli baar kab khula · Active time = jitni der CRM khula aur use hua (har minute heartbeat). ⏰ = 10:15 ke baad login.", "Login = first time the CRM was opened · Active time = time the CRM was open and in use (heartbeat every minute). ⏰ = login after 10:15."))}</div></div>
     ${(vis || []).length ? `<div class="card sec"><div class="card-h"><h3>📍 ${L("Visits", "Visits")}</h3></div><div class="card-b">${vis.map((v) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${h(hm(v.created_at))}</b><span>${h(userName(v.user_id))}</span><a href="#/leads/${v.lead_id}">${h(vleads.get(v.lead_id)?.company || "#" + v.lead_id)}</a><span class="mu">${h(v.note || "")}</span>${v.lat != null ? `<a class="right" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q=${+v.lat},${+v.lng}">🗺 Map${v.accuracy ? ` (±${v.accuracy}m)` : ""}</a>` : ""}</div>`).join("")}</div></div>` : ""}`;
   $("#dday", el).onchange = (e) => { el.dataset.dday = e.target.value || today(); viewDaily(el); };
   if (isMgr()) import("./daysum.js").then(async (m) => {
