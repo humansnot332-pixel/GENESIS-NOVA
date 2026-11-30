@@ -236,6 +236,7 @@ async function start() {
   const beat = () => sb.rpc("heartbeat").then(() => {}, () => {});
   beat();
   timers.push(setInterval(() => !document.hidden && beat(), 60e3));
+  timers.push(setInterval(() => document.hidden && sb.rpc("att_ping").then(() => {}, () => {}), 240e3));
   timers.push(setInterval(() => !document.hidden && loadTeam().then(() => { updateOnline(); AV.syncAvatars().catch(() => {}); }).catch(() => {}), 120e3));
   timers.push(setInterval(() => !document.hidden && refreshBadges(), 90e3));
   timers.push(setInterval(() => !document.hidden && reloadMe(), 120e3));      // safety net if the live signal was missed
@@ -309,6 +310,7 @@ const NAV = [
   ["reports", "Reports", "chart"],
   ["sales", "Customer sales", "rupee"],
   ["daily", "Daily report", "clock"],
+  ["attendance", "Attendance", "calendar"],
   ["Admin", () => isMgr()],
   ["team", "Team", "users", () => isAdmin()],
   ["automation", "Automation", "bot", () => isMgr()],
@@ -324,9 +326,9 @@ const TITLES = Object.fromEntries(NAV.filter((n) => n.length >= 3 && typeof n[1]
 const PAGEABLE = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && !n[3]).map((n) => n[0]);
 // default when an Admin hasn't picked pages for someone (profiles.pages is null)
 const ROLE_PAGES = {
-  telecaller: ["dashboard", "today", "leads", "tasks", "quotes", "obf", "templates", "requests", "inbox"],
-  presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests"],
-  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales"],
+  telecaller: ["dashboard", "today", "leads", "tasks", "quotes", "obf", "templates", "requests", "inbox", "daily", "attendance"],
+  presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
+  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "daily", "attendance"],
 };
 const rolePages = (role) => (["admin", "manager"].includes(role) ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE);
 function canSee(r) {
@@ -754,6 +756,7 @@ VIEWS.obf = (el) => viewObf(el);
 VIEWS.purchase = (el) => viewPurchase(el);
 VIEWS.support = (el, soft, params) => viewSupport(el, soft, params);
 VIEWS.daily = (el) => viewDaily(el);
+VIEWS.attendance = (el) => import("./attendance.js").then((m) => m.viewAttendance(el));
 VIEWS.sales = (el) => import("./sales.js").then((x) => x.viewSales(el, { barChart, openLead }));
 VIEWS.duplicates = (el) => viewDuplicates(el);
 ACT.go = (t) => { location.hash = "#/" + t.dataset.go; };
