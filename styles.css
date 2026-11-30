@@ -1499,3 +1499,32 @@ details.stg > summary::-webkit-details-marker { display: none; }
   .at-tk { display: none; } .at-late { top: 3px; right: 3px; font-size: 9px; }
   .at-chip b { font-size: 16px; } .at-chip { padding: 8px 10px; }
 }
+
+/* Tally preview card */
+.tly-logo { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #e11d48, #9f1239); }
+.tly-flow { display: flex; align-items: stretch; gap: 8px; margin-bottom: 6px; }
+.tly-node { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; background: var(--surface-2); }
+.tly-node > span { font-size: 22px; } .tly-node b { font-size: 13.5px; } .tly-node small { color: var(--mu); font-size: 12px; }
+.tly-mid { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.tly-arrow { flex: none; width: 74px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.tly-arrow i { width: 100%; height: 2px; background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 14px); background-size: 28px 2px; animation: tlyFlow 1s linear infinite; position: relative; }
+.tly-arrow i::after { content: ""; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--accent); }
+.tly-arrow small { font-size: 11px; color: var(--mu); }
+@keyframes tlyFlow { to { background-position: 28px 0; } }
+.tly-dir { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-bottom: 2px; }
+.tly-dir.out { color: #7c3aed; background: color-mix(in srgb, #7c3aed 12%, transparent); }
+.tly-live { animation: tlyPulse 2.4s ease-in-out infinite; }
+@keyframes tlyPulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--good, #16a34a) 18%, transparent); } }
+.tly-warn { margin-top: 10px; padding: 9px 12px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--warn, #d97706) 11%, var(--surface-2)); }
+.tly-un { border: 1px solid var(--line); border-radius: 12px; max-height: 330px; overflow: auto; }
+.tly-unr { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); } .tly-unr:last-child { border-bottom: 0; }
+.tly-unr .adsk-co { flex: 1; min-width: 0; } .tly-unr .num { white-space: nowrap; font-size: 13px; }
+.tly-logs { margin-top: 12px; } .tly-logs summary { cursor: pointer; color: var(--mu); font-size: 13px; padding: 4px 0; }
+.tly-log { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid var(--line); } .tly-log > .mu:first-child { min-width: 78px; }
+.tly-dl { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; } .tly-dl .btn { justify-content: flex-start; }
+.tly-ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.lp-tally { background: color-mix(in srgb, #e11d48 7%, transparent); border-radius: 8px; padding: 6px 8px !important; margin: 4px -8px; }
+@media (max-width: 560px) { .tly-unr { flex-wrap: wrap; } .tly-unr .btn { width: 100%; justify-content: center; } }
+.tly .adsk-ck li span { font-weight: 700; }
+@media (max-width: 760px) { .tly-flow { flex-direction: column; } .tly-arrow { width: 100%; height: 34px; } .tly-arrow i { width: 2px; height: 100%; background: repeating-linear-gradient(180deg, var(--accent) 0 8px, transparent 8px 14px); background-size: 2px 28px; } .tly-arrow i::after { right: -4px; top: auto; bottom: -6px; border-left-color: transparent; border-top-color: var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .tly-arrow i, .tly-live { animation: none; } }
