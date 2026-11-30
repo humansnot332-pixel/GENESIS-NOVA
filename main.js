@@ -1845,8 +1845,12 @@ VIEWS.tasks = async (el) => {
     sb.from("leads").select("id, company, next_follow_up, owner_id, status").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
       .lte("next_follow_up", new Date(Date.now() + 7 * 864e5).toISOString()).or(all ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${S.me.id}`).order("next_follow_up").limit(300)]);
   if (error) throw error;
+  // "🔁 Renewal: product — company" call tasks: show when that renewal actually ends (the task's own "Overdue" = the call is pending)
+  const rIds = [...new Set((tasks || []).filter((t) => t.lead_id && t.title?.startsWith("🔁 Renewal:")).map((t) => t.lead_id))];
+  const { data: rens } = rIds.length ? await sb.from("renewals").select("lead_id, product, end_date").in("lead_id", rIds).in("status", ["active", "unconfirmed"]) : { data: [] };
+  const renOf = (t) => t.title?.startsWith("🔁 Renewal:") && (rens || []).filter((r) => r.lead_id === t.lead_id && t.title === `🔁 Renewal: ${r.product} — ${t.leads?.company}`.slice(0, 200)).sort((a, b) => a.end_date < b.end_date ? -1 : 1)[0];
   const items = [
-    ...(tasks || []).map((t) => ({ k: "t", id: t.id, at: t.due_at, title: t.title, sub: t.leads?.company, lead: t.lead_id, who: t.assignee_id })),
+    ...(tasks || []).map((t) => ({ k: "t", id: t.id, at: t.due_at, title: t.title, sub: t.leads?.company, lead: t.lead_id, who: t.assignee_id, ren: renOf(t) || null })),
     ...(fus || []).map((l) => ({ k: "f", id: l.id, at: l.next_follow_up, title: "Follow-up call", sub: l.company, lead: l.id, who: l.owner_id })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
   const grp = { "🔴 Overdue": [], "🟡 Aaj": [], "📅 Aage": [] };
@@ -1855,10 +1859,14 @@ VIEWS.tasks = async (el) => {
     ${Object.entries(grp).map(([g, list]) => `<div class="sec-t" style="margin-top:16px">${g} (${list.length})</div><div class="card">${list.map((i) => `
       <div class="row" style="padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
         ${i.k === "t" ? `<input type="checkbox" data-tdone="${i.id}" aria-label="Done" style="width:16px;height:16px;accent-color:var(--accent)">` : `<span>📞</span>`}
-        <div style="flex:1;min-width:0"><b>${h(i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${followBadge(i.at)}</div>`).join("") || '<div class="empty" style="padding:18px">—</div>'}</div>`).join("")}`;
+        <div style="flex:1;min-width:0"><b>${h(i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${i.ren && new Date(i.at) < now ? `<span class="badge warn" title="${h(L("Renewal ki call abhi tak nahi hui (task done nahi kiya)", "The renewal call isn't done yet (task not ticked)"))}">📞 ${L("Call baaki", "Call pending")} · ${h(ago(i.at))}</span>` : followBadge(i.at)}</div>`).join("") || '<div class="empty" style="padding:18px">—</div>'}</div>`).join("")}`;
   $$("[data-ta]", el).forEach((b) => b.onclick = () => { el.dataset.all = b.dataset.ta; VIEWS.tasks(el); });
   $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); toast("Done ✔"); VIEWS.tasks(el); });
 };
+function renLine(r) {
+  const d = Math.round((new Date(r.end_date + "T00:00:00") - new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00")) / 864e5);
+  return `<div class="mu" style="font-size:12px;margin-top:2px">📅 ${L("Renewal khatam", "Renewal ends")} ${h(dOnly(r.end_date))} · <b style="color:${d < 0 ? "var(--bad,#dc2626)" : d <= 7 ? "var(--warn,#d97706)" : "inherit"}">${d < 0 ? L(`${-d} din pehle khatam`, `ended ${-d} days ago`) : d === 0 ? L("aaj", "today") : L(`${d} din baaki`, `${d} days left`)}</b> — ${L("customer ko call karke renew karwao, phir ✔ tick karo", "call the customer to renew, then tick ✔")}</div>`;
+}
 ACT.newTask = () => taskForm({});
 function taskForm(t, done) {
   const m = modal({
