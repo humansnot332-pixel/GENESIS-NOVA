@@ -1648,14 +1648,13 @@ ACT.importLeads = () => {
 //  PIPELINE (kanban, drag & drop)
 // ---------------------------------------------------------------------
 const PCOLS = ["new", "contacted", "interested", "quote_sent", "demo", "negotiation", "won"];
-// a second scroll bar ABOVE the board (stays in view at the top while the page scrolls) — moves with the one below
-function boardTopBar(el) {
-  const top = $(".board-top", el), board = $(".board", el); if (!top || !board) return;
-  const fit = () => { top.firstElementChild.style.width = board.scrollWidth + "px"; top.hidden = board.scrollWidth <= board.clientWidth + 2; };
-  let lock = false;
-  top.onscroll = () => { if (lock) return; lock = true; board.scrollLeft = top.scrollLeft; requestAnimationFrame(() => { lock = false; }); };
-  board.addEventListener("scroll", () => { if (lock) return; lock = true; top.scrollLeft = board.scrollLeft; requestAnimationFrame(() => { lock = false; }); }, { passive: true });
-  fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(board);
+// the board fills the screen height and each column scrolls on its own (like Trello) → the side scroll bar is always
+// in view at the bottom, and a side scroll moves one screen-high board instead of a 12,000 px tall page (that lagged)
+function boardFit(el) {
+  const board = $(".board", el); if (!board) return;
+  const fit = () => { if (!board.isConnected) return removeEventListener("resize", fit);
+    board.style.height = Math.max(380, innerHeight - (board.getBoundingClientRect().top + window.scrollY) - 14) + "px"; };
+  fit(); addEventListener("resize", fit, { passive: true });
 }
 VIEWS.pipeline = async (el) => {
   const mineOnly = el.dataset.mine === "1" || !isMgr();
@@ -1666,13 +1665,12 @@ VIEWS.pipeline = async (el) => {
   el.innerHTML = `
     <div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${mineOnly ? "" : "on"}" data-pm="0">Team</button><button class="chip ${mineOnly ? "on" : ""}" data-pm="1">Mine</button></div>` : ""}
       <span class="mu">Card ko drag karke status badlo · har column max 100 dikhte hain</span></div>
-    <div class="board-top" aria-hidden="true"><div></div></div>
     <div class="board">${PCOLS.map((k) => `<div class="col" data-col="${k}">
       <div class="col-h">${statusBadge(k)} <span>${by[k].length}</span><small>${inrShort(by[k].reduce((a, l) => a + Number(l.deal_value || 0), 0))}</small></div>
       ${by[k].slice(0, 100).map((l) => `<div class="card kc" draggable="${canWork(l)}" data-id="${l.id}" data-act="lead"><b>${h(l.company)}</b><div class="sub">${h(l.city || "")}${l.deal_value ? " · " + inrShort(l.deal_value) : ""}</div><div class="row" style="margin-top:6px;gap:6px">${followBadge(l.next_follow_up)}${isMgr() ? `<span class="sub">${h(userName(l.owner_id))}</span>` : ""}</div></div>`).join("")}
     </div>`).join("")}</div>`;
   $$("[data-pm]", el).forEach((b) => b.onclick = () => { el.dataset.mine = b.dataset.pm; VIEWS.pipeline(el); });
-  boardTopBar(el);
+  boardFit(el);
   let dragId = null;
   $$(".kc", el).forEach((c) => {
     c.addEventListener("dragstart", (e) => { dragId = +c.dataset.id; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
