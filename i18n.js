@@ -260,11 +260,24 @@ const D = [
   ["IndiaMART: key set nahi hai (INDIAMART_CRM_KEY) — skip", "IndiaMART: key not set (INDIAMART_CRM_KEY) — skipped"], ["(5 min mein 1 hi call allowed)", "(only 1 call allowed per 5 min)"],
   ["IndiaMART adhura", "IndiaMART incomplete"], ["nahi) — skip:", "missing) — skipped:"],
   ["Email galat hai", "Invalid email"], ["Ye details zaroori hain:", "These details are required:"], ["Save nahi hua", "Could not save"], ["Abhi backup lo", "Back up now"],
+  // ---------- bell / phone notifications ----------
+  ["📊 Aaj ka hisaab:", "📊 Today's money:"], ["📊 Aaj ka din", "📊 Your day"], ["replies bina jawab", "replies unanswered"],
+  ["🔐 Naye device se login", "🔐 Login from a new device"], ["Naye device se login", "Login from a new device"],
+  ["aap nahi the? Turant password badlo aur Mera profile → Logins se us device ko bahar karo.", "wasn't you? Change your password now and sign that device out from My profile → Logins."],
+  ["billing shuru karo", "start billing"], ["badlav chahiye", "changes needed"], ["vendor ka email daalo aur bhejo", "add the vendor's email and send it"],
+  ["vendor ko mail chala gaya", "mailed to the vendor"], ["📦 Saara maal aa gaya — ab invoice banao", "📦 All goods received — make the invoice now"],
+  ["check karke customer ko bhejo", "check it and send it to the customer"], ["📋 OBF tayyar hai — PO + cost bharke Director ko bhejo", "📋 OBF is ready — fill in PO + cost and send it to the Director"],
+  ["se jawab nahi — call / WhatsApp karo", "with no reply — call / WhatsApp them"], ["abhi tak kholi nahi", "not opened yet"],
   // ---------- small UI words ----------
   ["Kisne", "Who"], ["180 din tak rakhe jaate hain", "kept for 180 days"],
 ];
 // patterns with a changing part: [regex, replacement]
 const RX = [
+  // notifications (numbers / names inside)
+  [/OBF (\S+) approve karo:/gu, "Approve OBF $1:"], [/OBF (\S+) APPROVE ho gaya/gu, "OBF $1 APPROVED"], [/OBF (\S+) wapas aaya/gu, "OBF $1 sent back"],
+  [/Vendor PO (\S+) bana:/gu, "Vendor PO $1 created:"], [/Order (\S+) bana(?=$|[^\p{L}])/gu, "Order $1 created"], [/(\d+) vendor PO bane/gu, (m, n) => n + (n === "1" ? " vendor PO" : " vendor POs") + " created"],
+  [/Renewal quotation (\S+) bani:/gu, "Renewal quotation $1 created:"], [/(\d{1,2} \p{L}{3}) ko khatam/gu, "ends $1"],
+  [/Renewal (\d+) days:/gu, (m, n) => "Renewal in " + n + (n === "1" ? " day:" : " days:")], [/Aaj ka hisaab: baaki/gu, "Today: due"], [/(^|[^\p{L}])baaki ₹/gu, "$1due ₹"],
   [/(^|[^\p{L}])Adhura:(?=\s)/gu, "$1Incomplete:"], [/(^|[^\p{L}])(email|phone|website|address|pincode)(, (?:email|phone|website|address|pincode))* nahi(?=$|[^\p{L}])/gu, (m) => m.replace(/ nahi$/, " missing")],
   [/(\d+) din(?=$|[^\p{L}])/gu, (m, n) => n + (n === "1" ? " day" : " days")], [/(\d+) ghante(?=$|[^\p{L}])/gu, (m, n) => n + (n === "1" ? " hour" : " hours")],
   [/(\d+) lead(?= taken back)/gu, (m, n) => n + (n === "1" ? " lead" : " leads")],

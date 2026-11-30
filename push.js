@@ -33,8 +33,13 @@ async function save(sub) {
   const j = sub.toJSON();
   const { error } = await sb.rpc("push_subscribe", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_device: device() });
   if (error) throw error;
-  let key = null; try { key = localStorage.getItem("crm_dev"); } catch { /* fine */ }
-  if (key) sb.rpc("push_link", { p_endpoint: j.endpoint, p_key: key }).then(() => {}, () => {});
+  // tie it to this device (the same id the login record keeps) → "Bahar karo" on this device also stops its notifications
+  let key = null;
+  try {
+    key = localStorage.getItem("crm_dev");
+    if (!key) { key = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g, "").slice(0, 24); localStorage.setItem("crm_dev", key); }
+  } catch { /* storage blocked */ }
+  if (key) await sb.rpc("push_link", { p_endpoint: j.endpoint, p_key: key }).then(() => {}, () => {});
 }
 export async function enablePush() {
   if (!pushOk()) throw new Error(L("Is browser mein phone notification nahi chalte — Android par Chrome, iPhone par Home Screen wala app use karo",
