@@ -3286,13 +3286,14 @@ async function wireBackupCard(el) {
   const when = newest ? h(new Date(newest).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "";
   box.innerHTML = error ? `<div class="empty">${h(friendly(error))}</div>` : !files.length ? `<div class="empty">${L("Abhi koi backup nahi — upar \"Abhi backup lo\" dabao", "No backups yet — press \"Back up now\"")}</div>`
     : `${stale ? `<div class="bk-stale">⚠️ ${L(`Aakhri backup ${when} ka hai — raat ka backup nahi bana. Upar "Abhi backup lo" dabao.`, `The last backup is from ${when} — last night's backup did not run. Press "Back up now" above.`)}</div>` : ""}
-      <div class="hlist">${files.slice(0, 15).map(([base, g]) => { const [d, t, k] = base.split("_");
+      <div class="hlist">${(() => { const row = ([base, g]) => { const [d, t, k] = base.split("_");
         return `<div class="hrow"><div class="hmain"><div class="hsum">📦 ${h(new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }))} · ${h(t.slice(0, 2) + ":" + t.slice(2))}
           ${k === "manual" ? `<span class="badge">${L("haath se", "manual")}</span>` : `<span class="badge good">auto</span>`}</div><div class="mu" style="font-size:12px">${[g.x ? "Excel " + kb(g.x) : "", g.j ? "JSON " + kb(g.j) : ""].filter(Boolean).join(" · ")}</div></div>
           ${g.x ? `<button class="btn sm primary" data-bk="${h(g.x.name)}">${ic("download")} Excel</button>` : g.j ? `<button class="btn sm primary" data-bkx="${h(g.j.name)}" title="${h(L("Is backup se Excel banake download karo", "Make an Excel file from this backup and download it"))}">${ic("download")} Excel</button>` : ""}
           ${g.j ? `<button class="btn sm" data-bk="${h(g.j.name)}" title="${h(L("Poora data (restore ke liye)", "Full data (for restore)"))}">${ic("download")} JSON</button>` : ""}
-          <button class="btn sm ghost icon" data-bkdel="${h(base)}" data-bkf="${h([g.x?.name, g.j?.name].filter(Boolean).join("|"))}" title="${h(L("Ye backup delete karo", "Delete this backup"))}" aria-label="Delete backup">${ic("trash")}</button></div>`; }).join("")}</div>
-      ${files.length > 15 ? `<p class="mu" style="font-size:12px">+${files.length - 15} ${L("purane backup bhi rakhe hain", "older backups kept")}</p>` : ""}`;
+          <button class="btn sm ghost icon" data-bkdel="${h(base)}" data-bkf="${h([g.x?.name, g.j?.name].filter(Boolean).join("|"))}" title="${h(L("Ye backup delete karo", "Delete this backup"))}" aria-label="Delete backup">${ic("trash")}</button></div>`; };
+        // the newest 5 in view, the rest one click away (like Run history)
+        return files.slice(0, 5).map(row).join("") + (files.length > 5 ? `<details class="au-more"><summary><span class="au-more-l">${L(`Baaki ${files.length - 5} dikhao`, `Show ${files.length - 5} more`)}</span><span class="au-more-h">${L("Kam dikhao", "Show less")}</span><span class="au-chev" aria-hidden="true">▾</span></summary><div>${files.slice(5).map(row).join("")}</div></details>` : ""); })()}</div>`;
   $$("[data-bk]", box).forEach((b) => b.onclick = () => busy(b, async () => {
     const { data: u, error: e } = await sb.storage.from("backups").createSignedUrl(b.dataset.bk, 120, { download: b.dataset.bk });
     if (e) throw e;
