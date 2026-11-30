@@ -621,14 +621,33 @@ function onLive(table, routes, p) {
   if (routes.includes(S.route)) { if (SUMMARY.has(S.route)) lazyRefresh(); else liveRefresh(600); }
   if (BADGE_TABLES.has(table) || table === "leads") badgesSoon();
 }
+// a lead / RFQ was locked or released (by anyone, anywhere) → its badge changes on this screen at once, no reload
+function applyLock(entity, row) {
+  if (!row?.id) return;
+  const key = entity + ":" + row.id;
+  $$(`[data-lock="${key}"]`).forEach((td) => { td.innerHTML = lockBadge(row); td.classList.remove("lk-flash"); void td.offsetWidth; td.classList.add("lk-flash"); });
+  $$(`[data-lock-owner="${key}"]`).forEach((n) => { n.textContent = userName(row.owner_id); });
+  if (entity === "lead") $$(`.kc[data-id="${row.id}"]`).forEach((c) => c.setAttribute("draggable", String(canWork(row))));
+}
+// tell everyone else right away (a direct message, faster than the database echo, which follows and confirms)
+function lockSignal(entity, id, owner_id, lock_until) {
+  try { channel?.send({ type: "broadcast", event: "lock", payload: { e: entity, id, owner_id: owner_id || null, lock_until: lock_until || null } }); } catch { /* the database echo still comes */ }
+}
+const lockChanged = (p) => p.eventType === "UPDATE" && p.old && "owner_id" in p.old && (p.old.owner_id !== p.new.owner_id || p.old.lock_until !== p.new.lock_until);
 function subscribeRealtime() {
   channel = sb.channel("crm")
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "rfqs" }, (p) => {
       toast(`📨 Naya RFQ: ${p.new.company} — ${p.new.product || ""}`); badgesSoon(300);
       if (["rfqs", "dashboard"].includes(S.route)) liveRefresh(300);
     })
+    .on("broadcast", { event: "lock" }, ({ payload: x }) => {
+      if (!x || !["lead", "rfq"].includes(x.e) || !Number.isFinite(+x.id)) return;
+      applyLock(x.e, { id: +x.id, owner_id: x.owner_id || null, lock_until: x.lock_until || null });
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rfqs" }, (p) => { if (lockChanged(p)) applyLock("rfq", p.new); })
     .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, (p) => {
       const d = document.querySelector(".drawer");
+      if (lockChanged(p)) applyLock("lead", p.new);      // the badge first, at once — the rest of the page follows
       if (myEcho()) { badgesSoon(400); return; }     // my own change coming back: already on screen
       // someone else took / released the lead that is open on my screen → refresh it
       if (p.eventType === "UPDATE" && d && +d.dataset.id === p.new.id && p.old && "owner_id" in p.old && p.old.owner_id !== p.new.owner_id
@@ -1012,6 +1031,7 @@ ACT.callNext = (b) => busy(b, async () => {
   for (const id of poolIds.slice(0, 15)) {                 // grab the next free lead nobody else took — lock + load together
     const [r, bundle] = await Promise.all([claim("lead", id), leadBundle(id)]);
     if (r.ok) {
+      lockSignal("lead", id, S.me.id, r.until);
       poolIds = poolIds.filter((x) => x !== id); softRefresh();
       const [{ data: l }, { data: acts }, { data: tasks }, { data: lhist }, { data: mails }] = bundle;
       if (!l) return openLead(id, { queue: true });
@@ -1160,13 +1180,16 @@ async function openLead(id, opt = {}) {
       // at once: the bar already says it is becoming yours (the server answers in a moment)
       const bar = $(".lockbar", d);
       if (bar) { bar.className = "lockbar mine pending"; bar.innerHTML = `🔒 <div><b>${L("Aapke naam lock ho raha hai…", "Locking it to you…")}</b><small>${h(S.me.full_name)}</small></div>`; }
+      applyLock("lead", { id, owner_id: S.me.id, lock_until: new Date(Date.now() + 864e5).toISOString() });   // my screen: at once
       const r = await claim("lead", id);
       if (!r.ok) {
+        applyLock("lead", l);                                                                                  // not mine after all → back
         if (r.reason === "company" && r.lead_id) toastAction(claimFailMsg(r), L("Wo lead kholo", "Open that lead"), () => openLead(r.lead_id), 9000);
         else toast(claimFailMsg(r), true);
         return reopen();
       }
-      toast(claimOkMsg(r)); after();
+      toast(claimOkMsg(r)); after(); lockSignal("lead", id, S.me.id, r.until || l.lock_until);
+      applyLock("lead", { id, owner_id: S.me.id, lock_until: r.until || l.lock_until });
       if (a === "claimcall" && l.phone) location.href = telHref(l.phone);
       // yours now: draw the drawer straight from what is already here (number, call buttons, edit) — no reload
       const now = new Date().toISOString();
@@ -1180,9 +1203,12 @@ async function openLead(id, opt = {}) {
       if (why === false) return;
       const bar = $(".lockbar", d);
       if (bar) { bar.className = "lockbar free pending"; bar.innerHTML = `🔓 <div><b>${L("Release ho raha hai…", "Releasing…")}</b></div>`; }
+      applyLock("lead", { id, owner_id: null, lock_until: null });                                            // my screen: at once
       const { data, error: e1 } = await sb.rpc("release", { p_entity: "lead", p_id: id, p_reason: why });
+      if (e1 || !data?.ok) applyLock("lead", l);
       if (e1) { reopen(); throw e1; }
       toast(a === "force" ? (data?.ok ? L("🔓 Lock hata diya — lead pool mein hai", "🔓 Lock removed — lead is in the pool") : L("Release nahi hua", "Couldn't release")) : releasedMsg(data), !data?.ok || !!data?.banned_until); after();
+      if (data?.ok) { lockSignal("lead", id, null, null); applyLock("lead", { id, owner_id: null, lock_until: null }); }
       if (opt.queue) return nextInQueue(id);
       if (!data?.ok) return reopen();
       // free now: draw straight from what's on screen (no reload)
@@ -1536,7 +1562,7 @@ async function drawLeads(el) {
       <td><div class="co">${h(l.company)}${l.reply_count ? ` <span title="${L("Reply aaya", "Reply received")}">📩</span>` : l.email_count ? ` <span title="${L("Email bheja", "Email sent")}">📤</span>` : ""}</div><div class="sub">${h(l.contact_name || l.category)}</div></td>
       <td class="mono">${h(canWork(l) ? l.phone || "" : l.phone ? maskPhone(l.phone) : "")}</td><td>${h(l.city || "")}<div class="sub">${h(l.area || "")}</div></td>
       <td>${statusBadge(l.status)}</td><td class="num">${l.score}</td>
-      <td>${lockBadge(l)}</td>
+      <td data-lock="lead:${l.id}">${lockBadge(l)}</td>
       <td>${followBadge(l.next_follow_up) || '<span class="mu">—</span>'}</td>
       <td class="num">${l.deal_value ? inrShort(l.deal_value) : ""}</td>
       <td class="sub">${h(ago(l.created_at))}<div>${h(SOURCES[l.source] || l.source)}</div></td></tr>`).join("")}</tbody></table>`;
@@ -1667,7 +1693,7 @@ VIEWS.pipeline = async (el) => {
       <span class="mu">Card ko drag karke status badlo · har column max 100 dikhte hain</span></div>
     <div class="board">${PCOLS.map((k) => `<div class="col" data-col="${k}">
       <div class="col-h">${statusBadge(k)} <span>${by[k].length}</span><small>${inrShort(by[k].reduce((a, l) => a + Number(l.deal_value || 0), 0))}</small></div>
-      ${by[k].slice(0, 100).map((l) => `<div class="card kc" draggable="${canWork(l)}" data-id="${l.id}" data-act="lead"><b>${h(l.company)}</b><div class="sub">${h(l.city || "")}${l.deal_value ? " · " + inrShort(l.deal_value) : ""}</div><div class="row" style="margin-top:6px;gap:6px">${followBadge(l.next_follow_up)}${isMgr() ? `<span class="sub">${h(userName(l.owner_id))}</span>` : ""}</div></div>`).join("")}
+      ${by[k].slice(0, 100).map((l) => `<div class="card kc" draggable="${canWork(l)}" data-id="${l.id}" data-act="lead"><b>${h(l.company)}</b><div class="sub">${h(l.city || "")}${l.deal_value ? " · " + inrShort(l.deal_value) : ""}</div><div class="row" style="margin-top:6px;gap:6px">${followBadge(l.next_follow_up)}${isMgr() ? `<span class="sub" data-lock-owner="lead:${l.id}">${h(userName(l.owner_id))}</span>` : ""}</div></div>`).join("")}
     </div>`).join("")}</div>`;
   $$("[data-pm]", el).forEach((b) => b.onclick = () => { el.dataset.mine = b.dataset.pm; VIEWS.pipeline(el); });
   boardFit(el);
@@ -1733,7 +1759,7 @@ VIEWS.rfqs = async (el) => {
         <td><div class="co">${h(r.company)}</div><div class="sub">${h([r.contact, r.city].filter(Boolean).join(" · "))}</div></td>
         <td>${h(r.product || "")}${r.qty ? ` <span class="sub">× ${h(r.qty)}</span>` : ""}<div class="sub" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(r.details || "")}</div></td>
         <td>${dd === null ? "—" : open ? `<span class="badge ${dd < 0 ? "bad" : dd <= 2 ? "warn" : ""}">${dd < 0 ? "Overdue " + -dd + "d" : dd === 0 ? L("Aaj", "Today") : dd + L(" din", " days")}</span>` : h(dOnly(r.due_date))}</td>
-        <td>${rfqBadge(r.status)}</td><td>${lockBadge(r)}</td>
+        <td>${rfqBadge(r.status)}</td><td data-lock="rfq:${r.id}">${lockBadge(r)}</td>
         <td class="num">${r.quoted_value ? inrShort(r.quoted_value) : ""}</td><td class="sub">${h(SOURCES[r.source] || r.source)}</td></tr>`;
       }).join("")}</tbody></table>`}</div></div>`;
   $$("[data-rs]", el).forEach((b) => b.onclick = () => { RF.st = b.dataset.rs; VIEWS.rfqs(el); });
@@ -1808,11 +1834,13 @@ function rfqForm(r) {
   });
   const reload = async () => { const { data } = await sb.from("rfqs").select("*").eq("id", r.id).single(); if (data) rfqForm(data); };
   $("#rfClaim", m)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const x = await claim("rfq", r.id); if (!x.ok) toast(claimFailMsg(x), true); else toast(claimOkMsg(x, "RFQ")); refreshBadges(); reload(); if (S.route === "rfqs") softRefresh();
+    const x = await claim("rfq", r.id); if (!x.ok) toast(claimFailMsg(x), true); else { toast(claimOkMsg(x, "RFQ")); lockSignal("rfq", r.id, S.me.id, x.until); applyLock("rfq", { id: r.id, owner_id: S.me.id, lock_until: x.until }); }
+    refreshBadges(); reload(); if (S.route === "rfqs") softRefresh();
   }));
   $("#rfRel", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     const why = await askRelease({ force: !lk.mine, holder: lk.holder }); if (why === false) return;
     const { data: rd, error } = await sb.rpc("release", { p_entity: "rfq", p_id: r.id, p_reason: why }); if (error) throw error;
+    if (rd?.ok !== false) { lockSignal("rfq", r.id, null, null); applyLock("rfq", { id: r.id, owner_id: null, lock_until: null }); }
     toast(lk.mine ? releasedMsg(rd) : "🔓 Released", !!rd?.banned_until); reload(); if (S.route === "rfqs") softRefresh();
   }));
   $("#rfReq", m)?.addEventListener("click", () => requestAccess("rfq", r));
