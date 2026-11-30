@@ -11,8 +11,36 @@ const UNDO_TABLES = /\/rest\/v1\/(leads|rfqs|quotations|products|renewals|orders
 const UNDO_RPC = /\/rest\/v1\/rpc\/(merge_leads|assign_leads|undo_import)\b/;
 // look-ups sent as POST: they are not "my change", so they must not hide a teammate's live update
 const READ_RPC = /\/rest\/v1\/rpc\/(mail_status|dashboard_stats|calls_report|stale_locks|recent_changes|public_branding|product_costs|lock_bans|lead_quality|lead_cities|heartbeat|find_duplicates|dup_groups|lead_dupes|rfq_dupes|customer_sales|email_report|daily_report|banner_team_status|badge_counts)\b/;
+// server / internet trouble: a read is tried again (twice, after 1.2 s and 3 s) before it fails; a write is never
+// repeated (it could land twice). Every failure / recovery is announced ("crm:net") → the app shows a banner.
+const NET = { down: false, since: 0 };
+export const netDown = () => NET.down;
+function netState(down) {
+  if (NET.down === down) return;
+  NET.down = down; NET.since = Date.now();
+  dispatchEvent(new CustomEvent("crm:net", { detail: { down } }));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function netFetch(input, init) {
+  const url = typeof input === "string" ? input : input.url, m = String(init.method || "GET").toUpperCase();
+  const safe = m === "GET" || m === "HEAD" || READ_RPC.test(url);
+  const api = /\/(rest|auth|functions|storage)\/v1\//.test(url) && !/\/auth\/v1\/(token|logout)/.test(url);
+  for (let n = 0; ; n++) {
+    try {
+      const res = await fetch(input, init);
+      if (api && res.status >= 502 && res.status <= 504 && safe && n < 2) { await sleep(n ? 3000 : 1200); continue; }
+      if (api) netState(res.status >= 502 && res.status <= 504);
+      return res;
+    } catch (e) {
+      if (e?.name === "AbortError") throw e;
+      if (api) netState(true);
+      if (!safe || n >= 2) throw e;
+      await sleep(n ? 3000 : 1200);
+    }
+  }
+}
 async function crmFetch(input, init = {}) {
-  const res = await fetch(input, init);
+  const res = await netFetch(input, init);
   try {
     const url = typeof input === "string" ? input : input.url, m = String(init.method || "GET").toUpperCase();
     if (m !== "GET" && m !== "HEAD" && /\/rest\/v1\//.test(url) && !READ_RPC.test(url)) window.__crmWriteAt = Date.now();

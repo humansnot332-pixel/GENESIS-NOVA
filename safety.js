@@ -1,0 +1,108 @@
+// =====================================================================
+//  safety.js · crash protection + the "other way" when the server is unreachable
+//   · offline copy: the last good view of each page (and my profile / team) is kept on this device
+//     (IndexedDB). If the server / internet is down, the app opens from it — read-only, marked
+//     "Offline copy" — so phone numbers, leads, renewals stay visible. Cleared on logout.
+//   · net banner: shown while the server can't be reached; on recovery the page reloads its data.
+//   · error log: an unexpected JS error is recorded (log_client_error, migration 115) for the Admin's
+//     "App health" card instead of silently breaking a page.
+// =====================================================================
+import { sb, h, ago, L } from "./core.js";
+
+// ---------- IndexedDB (tiny key/value) ----------
+const DB = "gnova-safe", ST = "kv";
+let dbP = null;
+const db = () => dbP || (dbP = new Promise((res, rej) => {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(ST);
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+}).catch(() => null));
+async function kv(mode, fn) {
+  const d = await db(); if (!d) return null;
+  return new Promise((res) => {
+    try { const t = d.transaction(ST, mode), q = fn(t.objectStore(ST)); t.oncomplete = () => res(q?.result ?? null); t.onerror = t.onabort = () => res(null); }
+    catch { res(null); }
+  });
+}
+export const snapSave = (uid, route, html) => uid && html && html.length < 900000 && kv("readwrite", (s) => s.put({ html, at: Date.now() }, `p:${uid}:${route}`));
+export const snapGet = (uid, route) => kv("readonly", (s) => s.get(`p:${uid}:${route}`));
+export const bootSave = (uid, data) => uid && kv("readwrite", (s) => s.put({ ...data, at: Date.now() }, `b:${uid}`));
+export const bootGet = (uid) => kv("readonly", (s) => s.get(`b:${uid}`));
+export const wipe = () => kv("readwrite", (s) => s.clear());
+
+export const isNetErr = (e) => /Failed to fetch|NetworkError|Load failed|network|fetch failed|502|503|504|timeout/i.test(String(e?.message || e || ""));
+
+// the page could not load: the offline copy (when the server is unreachable) or a card with "Try again"
+export async function pageFallback(page, route, uid, err, retry) {
+  if (!page.isConnected) return;
+  const net = isNetErr(err) || !navigator.onLine;
+  const s = net ? await snapGet(uid, route) : null;
+  if (!page.isConnected) return;
+  if (s?.html) {
+    page.innerHTML = `<div class="sf-copy">📴 <span><b>${L("Offline copy", "Offline copy")}</b> · ${L(`${ago(s.at)} ki`, `from ${ago(s.at)}`)} — ${L("server abhi nahi mil raha, isliye aakhri dekha hua data dikha rahe hain (sirf dekhne ke liye). Connection aate hi apne aap taaza ho jayega.", "the server can't be reached, so this is the last data you saw (view only). It refreshes by itself once the connection is back.")}</span><button class="btn sm" data-sf-retry>↻ ${L("Dobara try", "Try again")}</button></div><div class="sf-ro">${s.html}</div>`;
+  } else {
+    page.innerHTML = `<div class="sf-err"><div class="sf-ic">${net ? "📡" : "🛠️"}</div><b>${net ? L("Server / internet se connection nahi", "Can't reach the server / internet") : L("Ye page abhi load nahi hua", "This page didn't load")}</b>
+      <p class="mu">${net ? L("Internet check karo. Connection aate hi ye page apne aap load ho jayega.", "Check the internet. This page loads by itself once the connection is back.") : L("Ek baar dobara try karo. Baar baar ho toh Admin ko batao — error record ho gaya hai.", "Try once more. If it keeps happening tell your Admin — the error was recorded.")}</p>
+      ${net ? "" : `<p class="mu sf-why">${h(String(err?.message || err || "").slice(0, 180))}</p>`}
+      <div class="row" style="gap:8px;justify-content:center"><button class="btn primary" data-sf-retry>↻ ${L("Dobara try", "Try again")}</button><a class="btn" href="#/dashboard">${L("Dashboard", "Dashboard")}</a></div></div>`;
+  }
+  page.querySelector("[data-sf-retry]")?.addEventListener("click", retry);
+}
+
+// ---------- the banner while the server can't be reached ----------
+export function watchNet(onBack) {
+  let bar = null, downAt = 0;
+  const show = (down) => {
+    if (down) {
+      if (!downAt) downAt = Date.now();
+      if (bar) return;
+      bar = document.createElement("div"); bar.className = "sf-net"; bar.setAttribute("role", "status");
+      bar.innerHTML = `<span class="sf-dot"></span><span>${!navigator.onLine ? L("Internet nahi hai", "No internet") : L("Server se connection toota", "Lost the connection to the server")} — ${L("apne aap dobara jod rahe hain… jo save nahi hua wo dobara karna padega.", "reconnecting by itself… anything not saved will need to be done again.")}</span>`;
+      document.body.appendChild(bar);
+    } else if (bar || downAt) {
+      bar?.remove(); bar = null;
+      const was = downAt; downAt = 0;
+      if (was) onBack?.(Date.now() - was);
+    }
+  };
+  addEventListener("crm:net", (e) => show(e.detail.down));
+  addEventListener("offline", () => show(true));
+  addEventListener("online", () => ping().then((ok) => show(!ok)));
+  // while down: look every 15 s whether the server is back
+  setInterval(() => { if (downAt && !document.hidden) ping().then((ok) => ok && show(false)); }, 15000);
+}
+async function ping() {
+  try { const { error } = await sb.from("settings").select("key").limit(1); return !error || !/fetch|network/i.test(error.message); } catch { return false; }
+}
+
+// ---------- unexpected errors → recorded for the Admin ----------
+const NOISE = /ResizeObserver|Script error\.?$|Non-Error promise rejection|AbortError|The user aborted|Failed to fetch|NetworkError|Load failed|cancelled|play\(\) request|chrome-extension|moz-extension/i;
+export function catchErrors(getRoute) {
+  const sent = new Map(); let n = 0;
+  const send = (msg, stack) => {
+    msg = String(msg || "").slice(0, 500); if (!msg || NOISE.test(msg) || NOISE.test(stack || "")) return;
+    const k = msg.slice(0, 120); if (sent.has(k) && Date.now() - sent.get(k) < 600e3) return;
+    if (++n > 20) return;                      // never more than 20 a session
+    sent.set(k, Date.now());
+    sb.rpc("log_client_error", { p_msg: msg, p_stack: String(stack || "").slice(0, 2000), p_route: String(getRoute() || "").slice(0, 60), p_ua: navigator.userAgent.slice(0, 200) }).then(() => {}, () => {});
+  };
+  addEventListener("error", (e) => { if (e.target && e.target !== window) return; send(e.message, e.error?.stack || `${e.filename}:${e.lineno}`); });
+  addEventListener("unhandledrejection", (e) => send(e.reason?.message || e.reason, e.reason?.stack));
+  return send;
+}
+
+// ---------- Admin: App health card ----------
+export const healthCardHtml = () => `<div class="card" style="max-width:860px" id="sfCard"><div class="card-h"><h3>🩺 ${L("App health", "App health")}</h3><span class="sp"></span><span id="sfState"></span></div>
+  <div class="card-b" id="sfBody"><div class="empty">Loading…</div></div></div>`;
+export async function wireHealthCard(el) {
+  const body = el.querySelector("#sfBody"); if (!body) return;
+  const { data, error } = await sb.from("client_errors").select("*").gte("at", new Date(Date.now() - 7 * 864e5).toISOString()).order("last_at", { ascending: false }).limit(25);
+  if (!body.isConnected) return;
+  const st = el.querySelector("#sfState");
+  if (error) { body.innerHTML = `<div class="empty">${h(error.message)}</div>`; return; }
+  const total = (data || []).reduce((s, r) => s + (r.n || 1), 0);
+  st.innerHTML = !total ? `<span class="badge good">✔ ${L("Sab theek", "All good")}</span>` : `<span class="badge ${total > 20 ? "bad" : "warn"}">${total} ${L("error (7 din)", "errors (7 days)")}</span>`;
+  body.innerHTML = `<p class="mu" style="margin-top:0;font-size:13px">${L("App kahin atka / kisi page pe error aaya toh yahan record hota hai (kaun, kis page pe, kab). Page apne aap “Dobara try” card dikhata hai — app band nahi hota. Server down ho toh sabko aakhri dekha data (Offline copy) dikhta hai.", "When the app hits an error on some page it's recorded here (who, which page, when). The page shows a “Try again” card — the app never goes blank. If the server is down, everyone sees the last data they saw (Offline copy).")}</p>
+    ${(data || []).length ? `<div class="sf-list">${data.map((r) => `<div class="sf-row"><div><b>${h(r.msg)}</b><small class="mu">${h(r.route || "—")} · ${h(r.who || "")} · ${h(ago(r.last_at))}${r.n > 1 ? ` · ${r.n}×` : ""}</small></div></div>`).join("")}</div>`
+      : `<div class="empty" style="padding:10px">${L("Pichhle 7 din mein koi error nahi 🎉", "No errors in the last 7 days 🎉")}</div>`}`;
+}

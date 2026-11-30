@@ -5,7 +5,7 @@ import {
   sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLES, ROLE, ROLE_OPTS, POSTS, postOf, roleLabel, SOURCES, OUTCOMES, OUTCOME,
   isAdmin, isMgr, h, inr, inrShort, num, initials, ago, dt, dOnly, openTab, telHref, waHref, isMobile, statusBadge, rfqBadge,
   userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy,
-  toCSV, download, parseCSV, callFn, loadTeam, assignable, toastAction, friendly,
+  toCSV, download, parseCSV, callFn, loadTeam, assignable, toastAction, friendly, netDown,
   HOOK, lockOf, canWork, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail, bannerCfg, bannerHtml, bannerUrl,
 } from "./core.js";
 import * as TM from "./teams.js";
@@ -13,6 +13,7 @@ import * as FX from "./fx.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as AD from "./autodesk.js";
+import * as SF from "./safety.js";
 import { tallyCardHtml, wireTally } from "./tally.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
@@ -204,6 +205,26 @@ function stopApp() {
   started = false; closeModal(); closeDrawer();
 }
 
+// ---- crash safety (safety.js): the net banner + the offline start
+let netOn = false;
+function netWatch(offline = false) {
+  if (netOn) return; netOn = true;
+  SF.watchNet((ms) => {
+    if (S.offline) return location.reload();               // opened from the offline copy → start properly now
+    toast(L("✔ Connection wapas aa gaya", "✔ Back online"));
+    if (ms > 3000) softRefresh(0);
+  });
+}
+function startOffline(b) {
+  S.offline = true; started = true;
+  S.me = b.me; S.team = b.team || []; S.teamById = new Map(S.team.map((u) => [u.id, u]));
+  S.teams = b.teams || []; S.teamsById = new Map(S.teams.map((t) => [t.id, t]));
+  S.settings = b.settings || {};
+  renderShell();
+  route();
+  netWatch(true);
+  dispatchEvent(new CustomEvent("crm:net", { detail: { down: true } }));
+}
 let brandP = null; // the login screen can draw twice at boot → ask for the branding once
 const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, mail_provider, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at";
 async function start() {
@@ -216,6 +237,11 @@ async function start() {
   if (!started && bootRest?.uid !== session.user.id) bootRest = { uid: session.user.id, p: teamAndSettings() };
   const { data: me, error } = await sb.from("profiles").select(ME_COLS)
     .eq("id", session.user.id).single();
+  if (error && SF.isNetErr(error)) {           // server / internet down → open from this device's offline copy
+    bootRest = null;
+    const b = await SF.bootGet(session.user.id);
+    if (b?.me) return startOffline(b);
+  }
   if (error || !me) { bootRest = null; return renderLogin("login", "Profile load nahi hua: " + (error?.message || "")); }
   if (!me.active) { bootRest = null; return renderPending(); }
   S.me = me; meAt = Date.now(); // just loaded → the focus / visibility re-check can wait
@@ -233,6 +259,8 @@ async function start() {
   accessKey = JSON.stringify((st || []).filter((r) => ["erp_access", "privacy"].includes(r.key)).sort((a, b) => a.key.localeCompare(b.key)));
   renderShell();
   route();
+  SF.bootSave(me.id, { me, team: S.team, teams: S.teams, settings: S.settings });
+  netWatch();
   loadAnnouncement();
   const beat = () => sb.rpc("heartbeat").then(() => {}, () => {});
   beat();
@@ -266,9 +294,10 @@ HOOK.newQuote = (q0) => quoteEditor(q0);
 HOOK.openTicket = (t) => ticketForm(t, (row) => row?.id && ticketView(row.id));
 HOOK.go = (link) => { if (location.hash === link) route(); else location.hash = link; };
 
+const reportErr = SF.catchErrors(() => S.route);
 sb.auth.onAuthStateChange((ev, session) => {
   if (ev === "PASSWORD_RECOVERY") return renderLogin("newpw");
-  if (ev === "SIGNED_OUT") outlookForget();
+  if (ev === "SIGNED_OUT") { outlookForget(); SF.wipe(); }
   if (ev === "SIGNED_OUT" || !session) {
     S.me = null;
     let kicked = false; try { kicked = sessionStorage.getItem("crm_kicked") === "1"; sessionStorage.removeItem("crm_kicked"); } catch { /* fine */ }
@@ -487,14 +516,23 @@ function route() {
   // a link to one lead / quotation (notification, search, bell): open it right away, the list loads behind it
   if (S.params.id && S.route === "leads") openLead(+S.params.id);
   if (S.params.id && S.route === "quotes") ACT.quote({ dataset: { id: S.params.id } });
-  Promise.resolve(VIEWS[S.route](page, false, S.params)).finally(barDone).then(() => {
+  const rt = S.route, run = () => { try { return Promise.resolve(VIEWS[rt](page, false, S.params)); } catch (e) { return Promise.reject(e); } };
+  run().finally(barDone).then(() => {
     page.classList.remove("stale");
     if (!page.isConnected) return;
     if (!cached) enterAnim(page);
+    // some pages catch their own load errors and stay half empty → while the server is unreachable show the offline copy instead
+    const offCheck = () => { if (page.isConnected && (netDown() || S.offline) && !page.querySelector(".sf-copy, .sf-err")) SF.pageFallback(page, rt, S.me?.id, new Error("Failed to fetch"), () => route()); };
+    offCheck(); setTimeout(offCheck, 5500);
+    if (!S.offline && !S.params.id) setTimeout(() => { if (page.isConnected && !netDown() && !page.querySelector(".sf-err, .sf-copy, .skel")) SF.snapSave(S.me?.id, rt, page.innerHTML); }, 3000);
     if (S.params.id && S.route === "rfqs") ACT.rfq({ dataset: { id: S.params.id } });
     if (S.params.id && S.route === "obf") openObf(+S.params.id);
     if (S.params.id && S.route === "purchase") openPo(+S.params.id);
-  }).catch((e) => { page.classList.remove("stale"); if (cached && page.isConnected) page.innerHTML = `<div class="empty">—</div>`; fail(e); });
+  }).catch((e) => {
+    page.classList.remove("stale");
+    if (!SF.isNetErr(e)) { console.error(e); reportErr(e?.message || e, e?.stack); }
+    if (page.isConnected) SF.pageFallback(page, rt, S.me?.id, e, () => route());
+  });
 }
 addEventListener("hashchange", route);
 // shown while a page loads for the first time: grey bars in the shape of a toolbar + table
@@ -3287,6 +3325,7 @@ VIEWS.company = async (el) => {
       <button class="btn sm primary" id="bkNow">${L("Abhi backup lo", "Back up now")}</button></div>
       <div class="card-b"><p class="mu" style="margin-top:0">${L("Har raat 3 baje poore CRM ka apne aap backup hota hai — <b>Excel</b> (har section ki alag sheet) + <b>JSON</b> (restore ke liye). Private, sirf Admin download kar sakta hai. 30 din ke roz ke backup + har mahine ki 1 tarikh wala 1 saal tak rakha jaata hai. Hafte mein ek baar latest backup download karke company laptop / OneDrive pe bhi rakh lo.", "The whole CRM is backed up automatically every night at 3 AM — <b>Excel</b> (one sheet per section) + <b>JSON</b> (for restore). Private, only Admins can download. Daily backups are kept for 30 days, the 1st-of-month one for a year. Once a week, download the latest one and keep a copy on a company laptop / OneDrive too.")}</p>
       <div id="bkList"><div class="empty">Loading…</div></div></div></div>` : ""}
+    ${isAdmin() ? SF.healthCardHtml() : ""}
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Ye details quotation print, customer ke online quotation page aur invoices pe aati hain. Customer ka state aapke state se alag ho toh IGST, warna CGST+SGST apne aap lagta hai.", "These details appear on printed quotations, the customer's online quotation page and invoices. IGST applies automatically when the customer's state differs from yours, otherwise CGST+SGST."))}</p>`;
   wireOutlookCard(el, m.outlook || {});
   wireBrandCard(el, m.branding || {});
@@ -3297,7 +3336,7 @@ VIEWS.company = async (el) => {
     if (error) { e.target.checked = !on; throw error; }
     toast(on ? L("✔ ERP data ab sab employees ko dikhega", "✔ ERP data is now visible to every employee") : L("ERP data ab sirf Admin / Manager ko", "ERP data is now for Admin / Manager only"));
   }));
-  if (isAdmin()) wireBackupCard(el);
+  if (isAdmin()) { wireBackupCard(el); SF.wireHealthCard(el).catch(() => {}); }
   $("#coSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = { ...c }; $$("[data-co]", el).forEach((i) => { v[i.dataset.co] = i.value.trim(); });
     if (!v.name || !v.state) return toast(L("Company naam aur State zaroori hai", "Company name and State are required"), true);
