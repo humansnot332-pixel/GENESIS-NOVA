@@ -15,6 +15,7 @@ import * as LG from "./logins.js";
 import * as AD from "./autodesk.js";
 import * as SF from "./safety.js";
 import { tallyCardHtml, wireTally } from "./tally.js";
+import { ovtCardHtml, wireOvt } from "./ovt.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
   requestAccess, startOutlookAutoSync, outlookForget, outlookConnect, outlookReady, openChip, gmailSetup,
@@ -3492,6 +3493,7 @@ VIEWS.automation = async (el) => {
     <div style="grid-column:1/-1;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><b>3 + 4. ${L("Website form + WhatsApp link", "Website form + WhatsApp link")}</b> <span class="mu" style="font-size:12.5px">${L("— customer form bharta hai → RFQ", "— the customer fills the form → RFQ")}</span>${enquiryShareHtml()}</div>
   </div></div></div>
   ${AD.autodeskCardHtml()}
+  ${ovtCardHtml()}
   ${tallyCardHtml()}
   <div class="cols">
     <div class="card"><div class="card-h"><h3>Settings</h3><span class="sp"></span>${ro ? '<span class="badge">Read-only (Admin edit karega)</span>' : ""}</div><div class="card-b"><fieldset id="af" ${ro ? "disabled" : ""} style="border:0;padding:0;margin:0">
@@ -3524,6 +3526,7 @@ VIEWS.automation = async (el) => {
   // ---- automations card
   autoCard(el);
   AD.wireAutodesk(el, { openLead }).catch(() => { const b = $("#adskCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Autodesk data abhi load nahi hua", "Couldn't load the Autodesk data")}</p>`; });
+  wireOvt(el).catch(() => { const b = $("#ovtCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Overture data abhi load nahi hua", "Couldn't load the Overture data")}</p>`; });
   wireTally(el, { openLead }).catch(() => { const b = $("#tallyCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Tally ka data abhi load nahi hua", "Couldn't load the Tally data")}</p>`; });
   // ---- RFQ sources card
   wireEnquiryShare(el);

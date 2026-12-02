@@ -78,7 +78,7 @@ export const POSTS = { director: "Director", it_head: "IT Head" };
 export const ROLE_OPTS = [...ROLES, ["director", "Director (Admin access)"], ["it_head", "IT Head (Admin access)"]];
 export const postOf = (u) => (u?.role === "admin" ? Object.keys(POSTS).find((k) => POSTS[k] === u.designation) || null : null);
 export const roleLabel = (u) => (postOf(u) ? POSTS[postOf(u)] : ROLE[u?.role] || "");
-export const SOURCES = { manual: "Manual", import: "CSV import", legacy: "Old desk", google_places: "Auto · Google", osm: "Auto · OpenStreetMap", indiamart: "IndiaMART", webform: "Website", webhook: "Webhook", website: "Website",
+export const SOURCES = { manual: "Manual", import: "CSV import", legacy: "Old desk", google_places: "Auto · Google", osm: "Auto · OpenStreetMap", overture: "Auto · Overture Maps", indiamart: "IndiaMART", webform: "Website", webhook: "Webhook", website: "Website",
   erp: "ERP (ant.myerp)", email: "Email", tradeindia: "TradeIndia", justdial: "JustDial", exportersindia: "ExportersIndia", sulekha: "Sulekha" };
 
 // call outcomes → [label, tone, new lead status | null, auto follow-up in hours | null]
