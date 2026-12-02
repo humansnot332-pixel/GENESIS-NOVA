@@ -1381,20 +1381,26 @@ function leadForm(l = {}, done) {
   const WHY = { gstin: L("GSTIN same", "Same GSTIN"), phone: L("Phone same", "Same phone"), email: L("Email same", "Same email"), name: L("Company naam same", "Same company name"),
     domain: L("Same company email domain", "Same company email domain"), similar: L("Naam milta-julta", "Similar name") };
   let dupes = [], dupT = 0, dupSeq = 0;
+  const dupCache = new Map();          // the same text again (typing back, Save) → no second question to the server
   const dupArgs = () => { const f = formData($("#lf", m)); return { p_company: f.company || null, p_phone: f.phone || null, p_email: f.email || null, p_gstin: f.gstin || null, p_exclude: l.id || null }; };
   const checkDupes = async () => {
-    const seq = ++dupSeq, a = dupArgs();
-    if (!a.p_company && !a.p_phone && !a.p_email && !a.p_gstin) { dupes = []; drawDupes(); return dupes; }
+    const seq = ++dupSeq, a = dupArgs(), key = JSON.stringify(a);
+    // nothing worth asking yet: a 1–2 letter name, a half-typed phone / email
+    const useful = (a.p_company || "").trim().length >= 3 || (a.p_phone || "").replace(/\D/g, "").length >= 10 || /@.+\./.test(a.p_email || "") || (a.p_gstin || "").length >= 15;
+    if (!useful) { dupes = []; drawDupes(); return dupes; }
+    if (dupCache.has(key)) { dupes = dupCache.get(key); drawDupes(); return dupes; }
     const { data, error } = await sb.rpc("lead_dupes", a);
-    if (seq !== dupSeq || !m.isConnected) return dupes;      // an older answer
+    if (!error) dupCache.set(key, data || []);
+    if (seq !== dupSeq || !m.isConnected) return error ? dupes : data || [];      // an older answer
     dupes = error ? [] : data || []; drawDupes(); return dupes;
   };
   const drawDupes = () => {
     const box = $("#lDup", m); if (!box) return;
     box.hidden = !dupes.length;
-    if (!dupes.length) { box.innerHTML = ""; return; }
+    if (!dupes.length) { box.innerHTML = ""; box.dataset.sig = ""; return; }
     const strong = dupes.some((d) => d.strong);
     box.className = "ldup " + (strong ? "bad" : "warn");
+    const sig = JSON.stringify(dupes); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
     box.innerHTML = `<div class="ldup-h">${strong ? "⚠️ " + L("Ye lead pehle se CRM mein hai", "This lead is already in the CRM") : "🔎 " + L("Milte-julte leads pehle se hain — check kar lo", "Similar leads already exist — please check")}</div>
       ${dupes.map((d) => `<div class="ldup-r"><div><b>${h(d.company)}</b> <span class="mu">${h([d.city, String(d.status || "").replace(/_/g, " ")].filter(Boolean).join(" · "))}</span>
         <div class="ldup-w">${(d.why || []).map((w) => `<span class="badge ${["gstin", "phone", "email", "name"].includes(w) ? "bad" : "warn"}">${h(WHY[w] || w)}</span>`).join("")}
@@ -1402,7 +1408,12 @@ function leadForm(l = {}, done) {
         <button type="button" class="btn sm" data-dopen="${d.id}">${L("Kholo", "Open")}</button></div>`).join("")}`;
     $$("[data-dopen]", box).forEach((b) => b.onclick = () => { closeModal(); openLead(+b.dataset.dopen); });
   };
-  ["company", "phone", "email", "gstin"].forEach((n) => $(`[name="${n}"]`, m)?.addEventListener("input", () => { clearTimeout(dupT); dupT = setTimeout(checkDupes, 450); }));
+  let dupAt = 0;
+  ["company", "phone", "email", "gstin"].forEach((n) => $(`[name="${n}"]`, m)?.addEventListener("input", () => {
+    clearTimeout(dupT); dupT = setTimeout(checkDupes, 220);
+    if (Date.now() - dupAt > 350) { dupAt = Date.now(); checkDupes(); }        // a match on the first letters shows while still typing
+  }));
+  ["company", "phone", "email", "gstin"].forEach((n) => $(`[name="${n}"]`, m)?.addEventListener("blur", () => { clearTimeout(dupT); checkDupes(); }));      // leaving the box → ask at once
   if (!isNew) setTimeout(checkDupes, 300);
   m.querySelector("#lsave").onclick = (e) => busy(e.target, async () => {
     const f = formData($("#lf", m));
@@ -1876,6 +1887,52 @@ function rfqForm(r) {
     foot: `${!isNew && isAdmin() ? `<button class="btn danger" id="rfDel" title="${h(L("Admin: ye RFQ hamesha ke liye hatao", "Admin: delete this RFQ for good"))}">${ic("trash")}</button>` : ""}${r.lead_id ? `<button class="btn" id="rfLead">Lead kholo</button>` : ""}${!isNew && work && r.phone ? `<a class="btn primary" id="rfCall" href="${h(telHref(r.phone))}">${ic("phone")} Call</a>` : ""}${!isNew && (work || lk.free) ? `<button class="btn" id="rfMail">${ic("mail")} Email</button><button class="btn" id="rfWa">${ic("wa")} WhatsApp</button><button class="btn" id="rfQ">${ic("file")} Quotation</button>` : ""}<span class="sp" style="flex:1"></span><button class="btn" data-close>Cancel</button>${work ? `<button class="btn primary" id="rfS">Save</button>` : ""}`,
   });
   const reload = async () => { const { data } = await sb.from("rfqs").select("*").eq("id", r.id).single(); if (data) rfqForm(data); };
+  // ---- a new RFQ: "this customer already has an open RFQ / is already a lead" — checked while typing, like Add lead
+  let rfDup = null, rfT = 0, rfSeq = 0, rfAt = 0, linkLead = null;
+  const rfCache = new Map();
+  const rfWHY = { phone: L("Phone same", "Same phone"), email: L("Email same", "Same email"), name: L("Company naam same", "Same company name"),
+    domain: L("Same company email domain", "Same company email domain"), similar: L("Naam milta-julta", "Similar name"), gstin: L("GSTIN same", "Same GSTIN") };
+  const rfArgs = () => { const f = formData($("#rf", m)); return { p_company: f.company || null, p_phone: f.phone || null, p_email: f.email || null, p_exclude: null }; };
+  const rfDraw = () => {
+    const box = $("#rfDup", m); if (!box) return;
+    const rf = rfDup?.rfqs || [], ld = rfDup?.leads || [];
+    box.hidden = !rf.length && !ld.length;
+    if (box.hidden) { box.innerHTML = ""; box.dataset.sig = ""; return; }
+    const strong = rf.some((d) => d.strong);
+    box.className = "ldup " + (strong ? "bad" : "warn");
+    const sig = JSON.stringify([rfDup, linkLead]); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+    const why = (d) => (d.why || []).map((w) => `<span class="badge ${["gstin", "phone", "email", "name"].includes(w) ? "bad" : "warn"}">${h(rfWHY[w] || w)}</span>`).join("");
+    const who = (d) => `<span class="mu">${d.mine ? L("· aapka", "· yours") : d.owner ? `· ${d.locked ? "🔒 " : ""}${h(d.owner)}` : L("· free pool", "· free pool")}</span>`;
+    box.innerHTML = `${rf.length ? `<div class="ldup-h">${strong ? "⚠️ " + L("Is customer ka RFQ pehle se khula hai", "This customer already has an open RFQ") : "🔎 " + L("Milte-julte khule RFQ — check kar lo", "Similar open RFQs — have a look")}</div>
+      ${rf.map((d) => `<div class="ldup-r"><div><b><span class="mono">${h(d.rfq_no)}</span> ${h(d.company)}</b> <span class="mu">${h([d.product, String(d.status || "").replace(/_/g, " ")].filter(Boolean).join(" · "))}</span>
+        <div class="ldup-w">${why(d)} ${who(d)}</div></div><button type="button" class="btn sm" data-rfo="${d.id}">${L("Kholo", "Open")}</button></div>`).join("")}` : ""}
+      ${ld.length ? `<div class="ldup-h" style="${rf.length ? "margin-top:10px" : ""}">👤 ${L("Ye customer pehle se lead hai", "This customer is already a lead")}</div>
+      ${ld.slice(0, 3).map((d) => `<div class="ldup-r"><div><b>${h(d.company)}</b> <span class="mu">${h([d.city, String(d.status || "").replace(/_/g, " ")].filter(Boolean).join(" · "))}</span>
+        <div class="ldup-w">${why(d)} ${who(d)}</div></div><span class="row" style="gap:6px;flex-wrap:nowrap">
+        ${linkLead === d.id ? `<span class="badge good">✓ ${L("Isse judega", "Will be linked")}</span>` : `<button type="button" class="btn sm" data-rlink="${d.id}" title="${h(L("Naya RFQ isi lead se jud jayega", "The new RFQ is linked to this lead"))}">🔗 ${L("Isi lead se jodo", "Link to this lead")}</button>`}
+        <button type="button" class="btn sm ghost" data-lopen="${d.id}">${L("Kholo", "Open")}</button></span></div>`).join("")}` : ""}`;
+    $$("[data-rfo]", box).forEach((b) => b.onclick = () => ACT.rfq({ dataset: { id: b.dataset.rfo } }));
+    $$("[data-lopen]", box).forEach((b) => b.onclick = () => { closeModal(); openLead(+b.dataset.lopen); });
+    $$("[data-rlink]", box).forEach((b) => b.onclick = () => { linkLead = +b.dataset.rlink; rfDraw(); toast(L("🔗 RFQ save hote hi is lead se jud jayega", "🔗 The RFQ will be linked to this lead when saved")); });
+  };
+  const rfCheck = async () => {
+    const seq = ++rfSeq, a = rfArgs(), key = JSON.stringify(a);
+    const useful = (a.p_company || "").trim().length >= 3 || (a.p_phone || "").replace(/\D/g, "").length >= 10 || /@.+\./.test(a.p_email || "");
+    if (!useful) { rfDup = null; rfDraw(); return rfDup; }
+    if (rfCache.has(key)) { rfDup = rfCache.get(key); rfDraw(); return rfDup; }
+    const { data, error } = await sb.rpc("rfq_check", a);
+    if (!error) rfCache.set(key, data);
+    if (seq !== rfSeq || !m.isConnected) return error ? rfDup : data;
+    rfDup = error ? null : data; rfDraw(); return rfDup;
+  };
+  if (isNew) {
+    const box = document.createElement("div"); box.id = "rfDup"; box.className = "ldup"; box.hidden = true; box.setAttribute("aria-live", "polite");
+    $("#rf", m)?.prepend(box);
+    ["company", "phone", "email"].forEach((n) => { const i = $(`#rf [name="${n}"]`, m); if (!i) return;
+      i.addEventListener("input", () => { clearTimeout(rfT); rfT = setTimeout(rfCheck, 220); if (Date.now() - rfAt > 350) { rfAt = Date.now(); rfCheck(); } });
+      i.addEventListener("blur", () => { clearTimeout(rfT); rfCheck(); }); });
+    if (r.company || r.phone || r.email) setTimeout(rfCheck, 50);
+  }
   $("#rfClaim", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     const x = await claim("rfq", r.id); if (!x.ok) toast(claimFailMsg(x), true); else { toast(claimOkMsg(x, "RFQ")); lockSignal("rfq", r.id, S.me.id, x.until); applyLock("rfq", { id: r.id, owner_id: S.me.id, lock_until: x.until }); }
     refreshBadges(); reload(); if (S.route === "rfqs") softRefresh();
@@ -1917,22 +1974,18 @@ function rfqForm(r) {
     if (!f.company || !f.product) return toast("Company aur product zaroori", true);
     f.quoted_value = f.quoted_value ? Number(f.quoted_value) : null;
     if (!isMgr()) delete f.owner_id; else if (!f.owner_id) f.owner_id = null;
-    // same customer already has an open RFQ? show it once; a second press saves anyway
-    if (isNew && !m.dataset.dupOk) {
-      const { data: dd } = await sb.rpc("rfq_dupes", { p_phone: f.phone || null, p_email: f.email || null, p_company: f.company || null });
-      if (dd?.length) {
-        m.dataset.dupOk = "1";
-        const box = document.createElement("div"); box.id = "rfDup"; box.className = "banner warn"; box.style.margin = "0 0 12px";
-        box.innerHTML = `⚠️ <div><b>${L("Is customer ka RFQ pehle se khula hai", "This customer already has an open RFQ")}</b>
-          ${dd.map((x) => `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap"><span class="mono">${h(x.rfq_no)}</span> ${h(x.company)} · ${h(x.product || "")} · ${h(x.owner_id ? userName(x.owner_id) : L("koi nahi", "nobody"))} · ${h(ago(x.created_at))} <button type="button" class="btn sm" data-rfo="${x.id}">${L("Kholo", "Open")}</button></div>`).join("")}
-          <small class="mu">${L("Naya tabhi banao jab ye alag requirement ho.", "Make a new one only if this is a different requirement.")}</small></div>`;
-        $(".modal-b", m).prepend(box);
-        $$("[data-rfo]", box).forEach((b) => b.onclick = () => ACT.rfq({ dataset: { id: b.dataset.rfo } }));
-        const btn = e.target; setTimeout(() => { btn.textContent = L("Phir bhi naya banao", "Create anyway"); }, 0);
-        return;
+    // same customer already has an open RFQ (same phone / email / name)? said in the form; a second Save makes it anyway
+    if (isNew) {
+      const dd = (await rfCheck())?.rfqs?.filter((d) => d.strong) || [], dupKey = JSON.stringify(dd.map((d) => d.id));
+      if (dd.length && m.dataset.dupOk !== dupKey) {
+        m.dataset.dupOk = dupKey;
+        $("#rfDup", m)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        e.target.dataset.l = "⚠️ " + L("Haan, phir bhi naya banao", "Yes, create it anyway");
+        return toast(L(`${dd[0].rfq_no} (${dd[0].company}) pehle se khula hai — upar "Kholo" dabao, ya alag requirement hai toh Save dobara dabao`,
+          `${dd[0].rfq_no} (${dd[0].company}) is already open — press "Open" above, or press Save again if it's a different requirement`), true, 8000);
       }
     }
-    const res = isNew ? await sb.from("rfqs").insert({ ...f, lead_id: r.lead_id || null, source: "manual" }).select("id")
+    const res = isNew ? await sb.from("rfqs").insert({ ...f, lead_id: linkLead || r.lead_id || null, source: "manual" }).select("id")
       : await sb.from("rfqs").update(f).eq("id", r.id).select("id");
     if (res.error) throw res.error;
     if (!res.data?.length) return toast("Save nahi hua — RFQ ab aapke paas locked nahi hai", true);
