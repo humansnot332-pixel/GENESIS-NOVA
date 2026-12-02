@@ -289,6 +289,10 @@ const D = [
   ["Har mahine 0 se 5 din (0.5 ke step mein)", "0 to 5 days a month (in steps of 0.5)"], ["Carry rule sahi chuno", "Pick a valid carry rule"],
   ["Comp-off validity 0–730 din", "Comp-off validity: 0–730 days"], ["Din 0.5 se 30 tak (0.5 ke step mein)", "Days: 0.5 to 30 (in steps of 0.5)"],
   ["Kaam wala din pichhle 1 saal ke andar ka chuno", "Pick a worked day within the last year"], ["Ye user active nahi hai", "This user isn't active"],
+  ["⏰ Late ka rule — din kata", "⏰ Late rule — a day deducted"], ["⏰ Aaj late aaye", "⏰ Late today"], ["Is mahine late:", "Late this month:"], ["agla late =", "next late ="],
+  ["⏰ Aaj CRM abhi tak nahi khola", "⏰ You haven't opened the CRM yet today"], ["🕙 Abhi tak nahi aaye", "🕙 Not in yet"],
+  ["Office aa gaye ho toh CRM khol lo — attendance ussi se lagti hai. Chhutti pe ho toh leave apply karo.", "If you're at the office, open the CRM — that's what marks your attendance. On leave? Apply for it."],
+  ["Sirf Admin / Director / IT Head", "Only an Admin / Director / IT Head"],
 ];
 // patterns with a changing part: [regex, replacement]
 const RX = [

@@ -263,7 +263,19 @@ async function start() {
   SF.bootSave(me.id, { me, team: S.team, teams: S.teams, settings: S.settings });
   netWatch();
   loadAnnouncement();
-  const beat = () => sb.rpc("heartbeat").then(() => {}, () => {});
+  // heartbeat: "I'm here" every minute. With the office location check on (migration 121) and an office GPS spot set,
+  // a phone that isn't marked "in the office" yet today also sends its GPS fix (at most every 5 min; never again after a "no")
+  let attLoc = null, gpsAt = 0, gpsNo = false;
+  const gpsFix = () => new Promise((res) => {
+    if (!navigator.geolocation) return res({});
+    navigator.geolocation.getCurrentPosition((p) => res({ p_lat: p.coords.latitude, p_lng: p.coords.longitude, p_acc: p.coords.accuracy }),
+      (e) => { if (e.code === 1) gpsNo = true; res({}); }, { enableHighAccuracy: true, timeout: 10e3, maximumAge: 120e3 });
+  });
+  const beat = async () => {
+    let a = {};
+    if (attLoc?.loc && attLoc.gps && !attLoc.in_office && !gpsNo && Date.now() - gpsAt > 300e3) { gpsAt = Date.now(); a = await gpsFix(); }
+    try { const { data } = await sb.rpc("heartbeat", a); if (data) { const first = !attLoc; attLoc = data; if (first && data.loc && data.gps && !data.in_office) setTimeout(beat, 1500); } } catch { /* next minute */ }
+  };
   beat();
   timers.push(setInterval(() => !document.hidden && beat(), 60e3));
   timers.push(setInterval(() => document.hidden && sb.rpc("att_ping").then(() => {}, () => {}), 240e3));
@@ -933,6 +945,7 @@ VIEWS.dashboard = async (el) => {
   <div class="row" style="margin-bottom:16px"><div><h2 style="margin:0;font-size:20px">${L("Namaste", "Hello")}, ${h(S.me.full_name.split(" ")[0])} 👋</h2><div class="mu">${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div></div>
     <div class="right row">${isMgr() ? `<button class="btn" data-act="announce">📢 Announcement</button>` : ""}<a class="btn primary" href="#/today">${ic("phone")} Calling shuru karo</a></div></div>
   ${bdayHtml()}
+  <div id="dashAtt"></div>
   <div class="kpis">
     <div class="card kpi" data-act="go" data-go="today"><div class="l">Meri calls aaj</div><div class="v">${num(mine)}<span class="mu" style="font-size:15px;font-weight:500"> / ${target}</span></div><div class="meter"><i style="width:${Math.min(100, (mine / Math.max(1, target)) * 100)}%"></i></div></div>
     ${isMgr() ? `<div class="card kpi"><div class="l">Team calls aaj</div><div class="v">${num(s.team_calls_today)}</div><div class="s">${S.team.filter(online).length} log online</div></div>` : ""}
@@ -970,6 +983,7 @@ VIEWS.dashboard = async (el) => {
     </div>
   </div>`;
   wireDateBar(el, "dash", DD, () => VIEWS.dashboard(el));
+  import("./attendance.js").then((m) => m.dashCard($("#dashAtt", el))).catch(() => {});     // "Aaj office": who's off / not in / late
 };
 ACT.announce = () => {
   const m = modal({ title: "📢 Sab ko announcement", body: `<label class="f">Message (500 chars)</label><textarea class="input" id="annT" maxlength="500"></textarea>

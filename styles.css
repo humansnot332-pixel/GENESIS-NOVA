@@ -1581,3 +1581,26 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .lb-sug > b { width: 100%; } .lb-sc { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .lb-foot { padding: 10px 14px; font-size: 12.5px; } .lb-pol { margin-top: 8px; } .lb-pol summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: 4px 0; } .lb-pol .grid2 { margin-top: 8px; }
 @media (max-width: 760px) { .lb-tiles { grid-template-columns: 1fr; } .lb-ic { width: 40px; height: 40px; font-size: 22px; } }
+
+/* ---------- attendance plus (121): outside, late line, salary sheet, rules, dashboard card ---------- */
+.at-day.out, .at-dot.out, .at-lg.out i { --c: #db2777; } .at-pill.out { --c: #db2777; }
+.at-loc { font-size: 12.5px; padding: 6px 10px; border-radius: 10px; margin: 0; } .at-loc.ok { background: color-mix(in srgb, #16a34a 10%, transparent); color: #15803d; }
+.at-loc.bad { background: color-mix(in srgb, #db2777 10%, transparent); color: #be185d; }
+.at-lateln { margin: -4px 0 14px; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: var(--surface-2); }
+.at-lateln.warn { background: color-mix(in srgb, #d97706 12%, transparent); color: #b45309; } .at-lateln.bad { background: color-mix(in srgb, #dc2626 10%, transparent); color: #b91c1c; }
+.at-pay { margin-top: 14px; } .at-pay-note { margin: 0; padding: 8px 14px; font-size: 12.5px; color: #b45309; background: color-mix(in srgb, #d97706 9%, var(--surface)); border-bottom: 1px solid var(--line); }
+.pay-tbl th.num, .pay-tbl td.num { text-align: right; } .pay-sub { display: block; font-size: 10.5px; color: var(--mu); } .pay-cut { color: #dc2626; }
+.at-pay-rule { padding: 8px 14px 12px; margin: 0; font-size: 12px; }
+.cf-sec { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 6px; } .cf-sec > b { font-size: 13.5px; }
+.cf-loc { display: flex; flex-direction: column; gap: 6px; } .cf-ips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cf-x { border: 0; background: none; color: inherit; cursor: pointer; margin-left: 4px; padding: 0 2px; font-size: 11px; }
+.dash-att { margin-bottom: 16px; }
+.da-k { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.da-k > div { --c: var(--tx); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; background: color-mix(in srgb, var(--c) 6%, var(--surface)); }
+.da-k > .ok { --c: #16a34a; } .da-k > .warn { --c: #d97706; } .da-k > .lv { --c: #2563eb; } .da-k > .bad { --c: #dc2626; } .da-k > .out { --c: #db2777; }
+.da-k b { font-size: 20px; color: var(--c); } .da-k b small { font-size: 13px; color: var(--mu); font-weight: 500; } .da-k span { font-size: 12px; color: var(--mu); }
+.da-r { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; } .da-r:first-of-type { border-top: 0; }
+.da-r > b { flex: none; width: 170px; padding-top: 4px; } .da-r > div { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.da-c { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.da-c small { color: var(--mu); font-size: 11.5px; }
+@media (max-width: 640px) { .da-r { flex-direction: column; gap: 6px; } .da-r > b { width: auto; padding: 0; } }
