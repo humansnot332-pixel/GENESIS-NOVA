@@ -270,9 +270,30 @@ const D = [
   ["se jawab nahi — call / WhatsApp karo", "with no reply — call / WhatsApp them"], ["abhi tak kholi nahi", "not opened yet"],
   // ---------- small UI words ----------
   ["Kisne", "Who"], ["180 din tak rakhe jaate hain", "kept for 180 days"],
+  // ---------- leave / attendance (notifications + server messages) ----------
+  ["✅ Leave approve ho gayi", "✅ Leave approved"], ["❌ Leave reject hui", "❌ Leave rejected"],
+  ["✅ Attendance theek ho gayi", "✅ Attendance corrected"], ["❌ Attendance ticket reject", "❌ Attendance ticket rejected"],
+  ["🌴 Is mahine ki casual leave mili", "🌴 This month's casual leave added"], ["🎁 Comp-off mila", "🎁 Comp-off granted"],
+  ["🌴 Casual leave balance badla", "🌴 Casual leave balance changed"], ["ab balance:", "balance now:"],
+  ["Sirf Admin / Director / IT Head approve kar sakte hain", "Only an Admin / Director / IT Head can approve"],
+  ["Sirf Admin / Director / IT Head decide kar sakte hain", "Only an Admin / Director / IT Head can decide"],
+  ["Sirf Admin / Director / IT Head de sakte hain", "Only an Admin / Director / IT Head can give this"],
+  ["Sirf Admin / Director / IT Head badal sakte hain", "Only an Admin / Director / IT Head can change this"],
+  ["In dates ki leave pehle se apply / approve hai", "Leave for these dates is already applied / approved"],
+  ["Itni purani leave apply nahi ho sakti (30 din tak)", "Leave can't be applied that far back (30 days max)"],
+  ["Is din ka ticket pehle se pending hai", "A ticket for this day is already pending"], ["Pichhle 45 din ke andar ka din chuno", "Pick a day within the last 45 days"],
+  ["Is din ka comp-off pehle se diya hai", "Comp-off for this day was already given"],
+  ["Itna kam nahi ho sakta — balance minus mein chala jayega", "Can't remove that much — the balance would go below zero"],
+  ["Comp-off sirf diya ja sakta hai — galti se diya toh history se wapas lo", "Comp-off can only be given — if it was a mistake, take it back from the history"],
+  ["Is comp-off mein se leave li ja chuki hai — wapas nahi ho sakta", "Leave was already taken from this comp-off — it can't be taken back"],
+  ["Har mahine 0 se 5 din (0.5 ke step mein)", "0 to 5 days a month (in steps of 0.5)"], ["Carry rule sahi chuno", "Pick a valid carry rule"],
+  ["Comp-off validity 0–730 din", "Comp-off validity: 0–730 days"], ["Din 0.5 se 30 tak (0.5 ke step mein)", "Days: 0.5 to 30 (in steps of 0.5)"],
+  ["Kaam wala din pichhle 1 saal ke andar ka chuno", "Pick a worked day within the last year"], ["Ye user active nahi hai", "This user isn't active"],
 ];
 // patterns with a changing part: [regex, replacement]
 const RX = [
+  [/Balance kam hai — (Casual leave|Comp-off): ([\d.]+) din bacha \(pending mila ke\)/gu, (m, k, n) => `Not enough balance — ${k}: ${n} ${n === "1" ? "day" : "days"} left (counting pending ones)`],
+  [/valid (\d{1,2} \p{L}{3}) tak/gu, "valid till $1"],
   // notifications (numbers / names inside)
   [/OBF (\S+) approve karo:/gu, "Approve OBF $1:"], [/OBF (\S+) APPROVE ho gaya/gu, "OBF $1 APPROVED"], [/OBF (\S+) wapas aaya/gu, "OBF $1 sent back"],
   [/Vendor PO (\S+) bana:/gu, "Vendor PO $1 created:"], [/Order (\S+) bana(?=$|[^\p{L}])/gu, "Order $1 created"], [/(\d+) vendor PO bane/gu, (m, n) => n + (n === "1" ? " vendor PO" : " vendor POs") + " created"],

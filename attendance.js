@@ -3,13 +3,15 @@
 //   Me:   today (live hours vs 8h30), the month as a calendar (click a day), leave, attendance tickets
 //   Team: (Admin / Director / IT Head; a team Manager his team) approvals, the team's month grid,
 //         holidays and the office rules
+//   Leave balance (migration 120): casual leave every month + comp-off (reward) — own card for everyone,
+//         everyone's balances + policy + give comp-off for Admins
 // =====================================================================
 import { sb, S, h, toast, modal, closeModal, confirmBox, busy, isAdmin, userName, num } from "./core.js";
 import { L } from "./i18n.js";
 import { avatar } from "./avatars.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const A = { m: null, user: null, tab: "me" };
+const A = { m: null, user: null, tab: "me", lv: null };
 const IST = "Asia/Kolkata";
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: IST });
 const monthOf = (d) => d.slice(0, 7) + "-01";
@@ -36,7 +38,7 @@ export const ST = {
   not_yet:    ["…", L("Aaj abhi login nahi", "Not in yet today"), "none"],
   upcoming:   ["", "", "none"],
 };
-const KIND = { casual: L("Casual leave", "Casual leave"), sick: L("Sick leave", "Sick leave"), earned: L("Earned / Paid leave", "Earned / paid leave"), unpaid: L("Bina salary (LWP)", "Unpaid (LWP)"), wfh: L("Work from home", "Work from home") };
+const KIND = { casual: L("Casual leave", "Casual leave"), compoff: L("Comp-off (reward)", "Comp-off (reward)"), sick: L("Sick leave", "Sick leave"), earned: L("Earned / Paid leave", "Earned / paid leave"), unpaid: L("Bina salary (LWP)", "Unpaid (LWP)"), wfh: L("Work from home", "Work from home") };
 const ISSUE = {
   left_early: L("Jaldi nikla par kaam kiya (bahar / ghar se)", "Left early but worked (outside / from home)"),
   forgot_logout: L("CRM band nahi kiya / late tak kaam kiya", "Worked late — CRM wasn't open till the end"),
@@ -46,6 +48,123 @@ const ISSUE = {
 };
 const pill = (s) => { const x = ST[s] || ["", s, "none"]; return `<span class="at-pill ${x[2]}">${x[0]} ${h(x[1])}</span>`; };
 const reqPill = (s) => `<span class="badge ${s === "approved" ? "good" : s === "rejected" ? "bad" : s === "pending" ? "warn" : ""}">${h({ pending: L("Pending", "Pending"), approved: L("Approved", "Approved"), rejected: L("Rejected", "Rejected"), cancelled: L("Cancel", "Cancelled") }[s] || s)}</span>`;
+
+// ---------------------------------------------------------------- leave balance (casual every month + comp-off)
+const dn = (x) => String(Math.round((+x || 0) * 10) / 10);
+const dayW = (x) => L("din", Math.abs(+x) === 1 ? "day" : "days");
+const CARRY = {
+  month: L("Mahine ke end tak — bachi hui lapse", "Until month end — unused lapses"),
+  year: L("Saal ke end (31 Dec) tak carry", "Carries until 31 Dec"),
+  always: L("Hamesha carry — kabhi lapse nahi", "Always carries — never lapses"),
+};
+const avail = (b, k) => k === "casual" ? (+b.casual || 0) - (+b.pending_casual || 0) : k === "compoff" ? (+b.compoff || 0) - (+b.pending_compoff || 0) : null;
+const short = (d) => dLabel(d, { day: "numeric", month: "short" });
+
+function balCard(lv, own) {
+  const b = lv.bal || {}, c = lv.cfg || {};
+  const exp = b.next_expiry ? L(`${dn(b.next_expiry_days)} din ${short(b.next_expiry)} ko expire hoga`, `${dn(b.next_expiry_days)} ${+b.next_expiry_days === 1 ? "day expires" : "days expire"} on ${short(b.next_expiry)}`)
+    : +b.compoff ? L("Expire nahi hoga", "Doesn't expire") : L("Admin reward mein deta hai", "An Admin gives it as a reward");
+  const pend = (+b.pending_casual || 0) + (+b.pending_compoff || 0);
+  return `<div class="card at-bal"><div class="card-h"><h3>🌴 ${own ? L("Meri chhuttiyan — balance", "My leave balance") : L("Leave balance", "Leave balance")}</h3><span class="sp"></span>
+      ${!own && isAdmin() ? `<button class="btn sm" data-give="${A.user}:casual">± ${L("Casual badlo", "Adjust casual")}</button><button class="btn sm primary" data-give="${A.user}:compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}
+      <button class="btn sm ghost" id="lbHist" aria-expanded="false">📜 ${L("History", "History")}</button></div>
+    <div class="card-b"><div class="lb-tiles">
+      <div class="lb-t cas"><span class="lb-ic">🌴</span><div class="lb-v"><b>${dn(b.casual)}</b><small>${dayW(b.casual)}</small></div><span class="lb-l">${L("Casual leave bachi", "Casual leave left")}</span><span class="lb-s">+${dn(c.casual_per_month)} ${L("har mahine", "every month")} · ${h(CARRY[c.carry] || "")}</span></div>
+      <div class="lb-t co"><span class="lb-ic">🎁</span><div class="lb-v"><b>${dn(b.compoff)}</b><small>${dayW(b.compoff)}</small></div><span class="lb-l">${L("Comp-off bacha", "Comp-off left")}</span><span class="lb-s">${h(exp)}</span></div>
+      <div class="lb-t used"><span class="lb-ic">📅</span><div class="lb-v"><b>${dn(+b.used_casual + +b.used_compoff)}</b><small>${dayW(+b.used_casual + +b.used_compoff)}</small></div><span class="lb-l">${L("Is saal li", "Taken this year")}</span><span class="lb-s">Casual ${dn(b.used_casual)} · Comp-off ${dn(b.used_compoff)}</span></div></div>
+      ${pend ? `<p class="lb-pend">⏳ ${h([+b.pending_casual ? `Casual ${dn(b.pending_casual)}` : "", +b.pending_compoff ? `Comp-off ${dn(b.pending_compoff)}` : ""].filter(Boolean).join(" · "))} ${h(L("din pending — approve hote hi balance se katega", "pending — taken from the balance when approved"))}</p>` : ""}
+      <div class="lb-hist" id="lbList" hidden>${ledgerList(lv.ledger, !own && isAdmin())}</div></div></div>`;
+}
+function ledgerList(rows, admin) {
+  if (!rows?.length) return `<div class="mu" style="padding:8px 0">${L("Abhi kuch nahi", "Nothing yet")}</div>`;
+  const td = todayIso();
+  return rows.map((r) => {
+    let ic = "🌴", t = "";
+    if (r.src === "monthly") t = L("Mahine ki casual leave", "Monthly casual leave") + " · " + mLabel(r.for_month);
+    else if (r.src === "lapse") { ic = "⌛"; t = L("Bachi hui casual leave lapse", "Unused casual leave lapsed"); }
+    else if (r.src === "adjust") { ic = "✏️"; t = L("Admin ne casual leave badli", "Casual leave adjusted by an Admin"); }
+    else if (r.src === "grant") { ic = "🎁"; t = "Comp-off" + (r.work_day ? " · " + L("chhutti pe kaam", "worked on a day off") + " " + short(r.work_day) : "")
+      + (r.expires_on ? " · " + (r.expires_on < td && +r.left_ > 0 ? L("expire ho gaya", "expired") + " " + short(r.expires_on) : L("valid", "valid till") + " " + short(r.expires_on)) : "")
+      + (r.left_ != null && +r.left_ !== +r.days ? " · " + L(`${dn(r.left_)} bacha`, `${dn(r.left_)} left`) : ""); }
+    else if (r.src === "leave") { ic = "🗓"; t = (r.kind === "compoff" ? "Comp-off" : "Casual") + " " + L("leave li", "leave taken") + (r.from_day ? " · " + short(r.from_day) + (r.to_day > r.from_day ? " – " + short(r.to_day) : "") + (r.half ? " (½)" : "") : ""); }
+    const back = admin && ["grant", "adjust"].includes(r.src) && !(r.src === "grant" && +r.left_ !== +r.days);
+    return `<div class="lb-row"><span class="lb-ri">${ic}</span><div class="lb-rm"><b>${h(t)}</b>${r.note ? `<div class="mu">“${h(r.note)}”${r.created_by ? " — " + h(userName(r.created_by)) : ""}</div>` : r.created_by && r.src !== "leave" ? `<div class="mu">${h(userName(r.created_by))}</div>` : ""}</div>
+      <span class="mu lb-rd">${h(short(String(r.created_at).slice(0, 10)))}</span><span class="lb-n ${+r.days > 0 ? "pos" : "neg"}">${+r.days > 0 ? "+" : ""}${dn(r.days)}</span>
+      ${back ? `<button class="btn sm ghost icon" data-back="${r.id}" title="${h(L("Wapas lo (galti se diya)", "Take back (given by mistake)"))}" aria-label="Take back">↩</button>` : ""}</div>`; }).join("");
+}
+function wireBal(box, el) {
+  const btn = $("#lbHist", box), list = $("#lbList", box);
+  btn?.addEventListener("click", () => { list.hidden = !list.hidden; btn.setAttribute("aria-expanded", String(!list.hidden)); });
+  $$("[data-back]", box).forEach((b) => b.onclick = () => busy(b, async () => {
+    if (!(await confirmBox(L("Ye entry wapas leni hai? Balance se hat jayegi.", "Take this entry back? It comes off the balance."), L("Haan, wapas lo", "Yes, take back"), { danger: true }))) return;
+    const { data, error } = await sb.rpc("leave_take_back", { p_id: +b.dataset.back }); if (error) throw error;
+    toast(data?.ok ? L("↩ Wapas le liya", "↩ Taken back") : L("Ho nahi paaya", "Couldn't do it"), !data?.ok); viewAttendance(el);
+  }));
+  $$("[data-give]", box).forEach((b) => b.onclick = () => { const [u, k, wd] = b.dataset.give.split(":"); giveForm({ user: u, kind: k, work_day: wd }, el); });
+}
+
+// Admin: give comp-off / adjust casual leave
+function giveForm(pre, el) {
+  const people = [...(S.team || [])].filter((u) => u.active !== false).sort((a, b) => (a.full_name || "").localeCompare(b.full_name || ""));
+  const m = modal({ title: pre.kind === "casual" ? `± ${L("Casual leave badlo", "Adjust casual leave")}` : `🎁 ${L("Comp-off do", "Give comp-off")}`, body: `
+    <label class="f">${L("Kisko", "Who")}</label><select class="input" id="gvU">${people.map((u) => `<option value="${u.id}" ${u.id === pre.user ? "selected" : ""}>${h(u.full_name || u.email || "")}</option>`).join("")}</select>
+    <label class="f">${L("Kya", "What")}</label><div class="chips" id="gvK"><label class="chip ${pre.kind !== "casual" ? "on" : ""}"><input type="radio" class="sr" name="gvk" value="compoff" ${pre.kind !== "casual" ? "checked" : ""}>🎁 Comp-off</label><label class="chip ${pre.kind === "casual" ? "on" : ""}"><input type="radio" class="sr" name="gvk" value="casual" ${pre.kind === "casual" ? "checked" : ""}>🌴 Casual leave</label></div>
+    <div class="grid2"><div><label class="f">${L("Kitne din", "How many days")}</label><input class="input" type="number" id="gvD" step="0.5" min="0.5" max="30" value="1"></div>
+      <div id="gvSignW"><label class="f">${L("Badhao ya ghatao", "Add or remove")}</label><div class="chips" id="gvS"><label class="chip on"><input type="radio" class="sr" name="gvs" value="1" checked>＋ ${L("Badhao", "Add")}</label><label class="chip"><input type="radio" class="sr" name="gvs" value="-1">－ ${L("Ghatao", "Remove")}</label></div></div>
+      <div id="gvWdW"><label class="f">${L("Chhutti pe kaam kiya tha (optional)", "Worked on a day off (optional)")}</label><input class="input" type="date" id="gvW" value="${h(pre.work_day || "")}" max="${h(todayIso())}"></div></div>
+    <label class="f">${L("Wajah (usko dikhega)", "Reason (they'll see it)")}</label><textarea class="input" id="gvN" rows="2" maxlength="300" placeholder="${h(L("jaise: Sunday expo pe kaam, target poora kiya…", "e.g. worked the Sunday expo, hit the target…"))}">${h(pre.work_day ? L(`Chhutti pe kaam — ${short(pre.work_day)}`, `Worked on a day off — ${short(pre.work_day)}`) : "")}</textarea>
+    <p class="mu" id="gvHint" style="font-size:12px;margin:8px 0 0"></p>`,
+    foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="gvGo">${L("Save karo", "Save")}</button>` });
+  const kind = () => $("[name=gvk]:checked", m).value;
+  const upd = () => {
+    $$("#gvK .chip, #gvS .chip", m).forEach((c) => c.classList.toggle("on", c.querySelector("input").checked));
+    const co = kind() === "compoff", cd = +(A.lv?.cfg?.compoff_days ?? 90);
+    $("#gvSignW", m).hidden = co; $("#gvWdW", m).hidden = !co;
+    $("#gvHint", m).textContent = co ? (cd ? L(`Comp-off ${cd} din tak valid rahega, phir expire.`, `Comp-off stays valid for ${cd} days, then expires.`) : L("Comp-off kabhi expire nahi hoga.", "Comp-off never expires."))
+      : L("Casual leave ka balance seedha badlega (jaise purana balance daalna).", "Changes the casual leave balance directly (e.g. to enter an opening balance).");
+  };
+  $$("#gvK input, #gvS input", m).forEach((x) => x.onchange = upd); upd();
+  $("#gvGo", m).onclick = (e) => busy(e.target, async () => {
+    const d = Math.round(+$("#gvD", m).value * 2) / 2;
+    if (!(d > 0 && d <= 30)) { $("#gvD", m).focus(); return toast(L("Din 0.5 se 30 tak", "Days: 0.5 to 30"), true); }
+    const co = kind() === "compoff";
+    const { error } = await sb.rpc("leave_give", { p_user: $("#gvU", m).value, p_kind: kind(), p_days: co ? d : d * +$("[name=gvs]:checked", m).value,
+      p_note: $("#gvN", m).value.trim() || null, p_work_day: co ? $("#gvW", m).value || null : null });
+    if (error) throw error;
+    closeModal(); toast(co ? L("🎁 Comp-off de diya — usko bata diya", "🎁 Comp-off given — they've been told") : L("✔ Balance badal diya — usko bata diya", "✔ Balance changed — they've been told")); viewAttendance(el);
+  });
+}
+
+// everyone's balances (Admins: + give / adjust, + comp-off for days off they worked, + the policy)
+function teamBalCard(lt, att) {
+  const td = todayIso(), c = lt.cfg || {}, adm = isAdmin();
+  const worked = new Map((lt.people || []).map((p) => [p.id, new Set(p.worked || [])]));
+  const sug = adm ? (att.people || []).flatMap((p) => p.days.filter((d) => d.s === "off_worked" && d.d <= td && !worked.get(p.id)?.has(d.d)).map((d) => ({ id: p.id, d: d.d }))) : [];
+  return `<div class="card sec at-lbt"><div class="card-h"><h3>🌴 Leave balance — ${L("sabka", "everyone")}</h3><span class="sp"></span>${adm ? `<button class="btn sm primary" data-give=":compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}</div>
+    ${sug.length ? `<div class="lb-sug"><b>💪 ${L("Chhutti pe kaam kiya — comp-off dena hai?", "Worked on a day off — give comp-off?")}</b>${sug.map((x) => `<span class="lb-sc">${avatar(S.teamById.get(x.id), 22)}${h(userName(x.id))} · ${h(dLabel(x.d))}<button class="btn sm" data-give="${x.id}:compoff:${x.d}">🎁 ${L("Do", "Give")}</button></span>`).join("")}</div>` : ""}
+    <div class="tbl-wrap"><table class="tbl lb-tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">${L("Casual bachi", "Casual left")}</th><th class="num">${L("Comp-off bacha", "Comp-off left")}</th><th class="num">${L("Pending", "Pending")}</th><th class="num">${L("Is saal li", "Taken this year")}</th>${adm ? "<th></th>" : ""}</tr></thead><tbody>
+      ${(lt.people || []).map((p) => { const u = S.teamById.get(p.id), b = p.bal || {}, pend = (+b.pending_casual || 0) + (+b.pending_compoff || 0);
+        return `<tr><td><button type="button" class="at-person" data-person="${p.id}">${avatar(u, 26)}<span>${h(u?.full_name || "—")}</span></button></td>
+          <td class="num"><b>${dn(b.casual)}</b></td><td class="num"><b>${dn(b.compoff)}</b>${b.next_expiry ? `<small class="mu lb-ex">⌛ ${h(short(b.next_expiry))}</small>` : ""}</td>
+          <td class="num">${pend ? `<span class="badge warn">${dn(pend)}</span>` : ""}</td><td class="num">${dn(+b.used_casual + +b.used_compoff) === "0" ? "" : dn(+b.used_casual + +b.used_compoff)}</td>
+          ${adm ? `<td class="lb-act"><button class="btn sm ghost" data-give="${p.id}:casual" title="${h(L("Casual leave badlo", "Adjust casual leave"))}">±</button><button class="btn sm" data-give="${p.id}:compoff">🎁</button></td>` : ""}</tr>`; }).join("")}
+    </tbody></table></div>
+    <div class="lb-foot"><span class="mu">🌴 +${dn(c.casual_per_month)} ${L("casual leave har mahine ki 1 tarikh ko", "casual leave on the 1st of every month")} · ${h(CARRY[c.carry] || "")} · 🎁 Comp-off ${+c.compoff_days ? L(`${c.compoff_days} din valid`, `valid ${c.compoff_days} days`) : L("kabhi expire nahi", "never expires")}</span>
+      ${adm ? `<details class="lb-pol"><summary>⚙️ ${L("Leave rules badlo", "Change leave rules")}</summary><div class="grid2">
+        <div><label class="f">${L("Casual leave har mahine (din)", "Casual leave per month (days)")}</label><input class="input" type="number" id="lpPer" min="0" max="5" step="0.5" value="${h(c.casual_per_month)}"></div>
+        <div><label class="f">${L("Bachi hui casual leave", "Unused casual leave")}</label><select class="input" id="lpCarry">${Object.entries(CARRY).map(([k, v]) => `<option value="${k}" ${c.carry === k ? "selected" : ""}>${h(v)}</option>`).join("")}</select></div>
+        <div><label class="f">${L("Comp-off kitne din valid (0 = hamesha)", "Comp-off valid for (days, 0 = forever)")}</label><input class="input" type="number" id="lpCo" min="0" max="730" step="1" value="${h(c.compoff_days)}"></div></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="lpSave">Save</button></div></details>` : ""}</div></div>`;
+}
+function wireTeamBal(box, el) {
+  $$("[data-give]", box).forEach((b) => b.onclick = () => { const [u, k, wd] = b.dataset.give.split(":"); giveForm({ user: u || null, kind: k, work_day: wd }, el); });
+  $("#lpSave", box)?.addEventListener("click", (e) => busy(e.target, async () => {
+    const v = { casual_per_month: Math.round(+$("#lpPer", box).value * 2) / 2, carry: $("#lpCarry", box).value, compoff_days: Math.round(+$("#lpCo", box).value) };
+    if (!(await confirmBox(L("Naye leave rules sab pe lagu honge (agle mahine ki 1 tarikh se credit naye hisaab se). Save karna hai?", "The new leave rules apply to everyone (credits from the 1st of next month follow them). Save?"), L("Haan, save", "Yes, save")))) return;
+    const { error } = await sb.rpc("leave_policy_save", { p: v }); if (error) throw error;
+    toast(L("✔ Leave rules save", "✔ Leave rules saved")); viewAttendance(el);
+  }));
+}
 
 // working days between two dates (for the leave form) — Sundays, 2nd / 4th Saturdays, holidays don't count
 function workingDays(from, to, cfg, hol) {
@@ -78,8 +197,9 @@ export async function viewAttendance(el) {
 
 // ---------------------------------------------------------------- me (or the person an Admin opened)
 async function drawMe(el) {
-  const { data, error } = await sb.rpc("attendance_month", { p_user: A.user, p_month: A.m });
+  const [{ data, error }, { data: lv }] = await Promise.all([sb.rpc("attendance_month", { p_user: A.user, p_month: A.m }), sb.rpc("my_leave", { p_user: A.user })]);
   if (error) throw error;
+  if (lv && (!A.user || A.user === S.me.id)) A.lv = lv;
   const box = $("#atBody", el); if (!box) return;
   const cfg = data.cfg, days = data.days || [], td = todayIso(), who = A.user && A.user !== S.me.id ? S.teamById.get(A.user) : S.me;
   const T = days.find((d) => d.day === td);
@@ -100,6 +220,7 @@ async function drawMe(el) {
       <div class="at-chip"><b>${num(past.filter((d) => d.late).length)}</b><span>⏰ ${L("Late", "Late")}</span></div>
       <div class="at-chip"><b>${avgIn != null ? `${String(Math.floor(avgIn / 60) % 12 || 12).padStart(2, "0")}:${String(avgIn % 60).padStart(2, "0")}` : "—"}</b><span>${L("Avg login", "Avg login")}</span></div>
       <div class="at-chip" title="${h(hm(totalMin))}"><b>${num(Math.round(totalMin / 60))}h</b><span>${L("Office mein kul", "Total in office")}</span></div></div>
+    ${lv ? balCard(lv, !A.user || A.user === S.me.id) : ""}
     <div class="card at-cal"><div class="at-wk">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span>${d}</span>`).join("")}</div>
       <div class="at-grid">${'<span class="at-pad"></span>'.repeat(startPad)}${days.map((d) => { const x = ST[d.status] || ST.upcoming, n = +d.day.slice(8);
         return `<button type="button" class="at-day ${x[2]} ${d.day === td ? "is-today" : ""}" data-day="${d.day}" title="${h(dLabel(d.day) + " · " + (x[1] || ""))}">
@@ -114,7 +235,7 @@ async function drawMe(el) {
       `Office ${cfg.start}–${cfg.end} · a full day = ${hm(full)} in office (first CRM open → last seen) · after ${cfg.start} + ${cfg.grace_min} min = late · under ${hm(cfg.half_min)} = half day · in between = “Short” (not a half day) — raise a ticket and an Admin decides. Every Sunday + ${(cfg.sat_off || []).map((n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th")).join(" & ")} Saturday off.`))}</p>`;
   $("#atBack", box)?.addEventListener("click", () => { A.user = null; A.tab = "team"; viewAttendance(el); });
   $$("[data-day]", box).forEach((b) => b.onclick = () => dayModal(days.find((d) => d.day === b.dataset.day), data, el));
-  wireReqs(box, el);
+  wireReqs(box, el); wireBal(box, el);
   $$("[data-at]", el).forEach((b) => b.onclick = () => b.dataset.at === "leave" ? leaveForm(data, el) : ticketForm(null, data, el));
   if (T && !A.user && T.first_seen) liveTick(box, T, cfg);
   if (canTeam()) sb.rpc("attendance_team", { p_month: A.m }).then(({ data: t }) => { const n = (t?.pending?.leaves?.length || 0) + (t?.pending?.tickets?.length || 0); const b = $("#atPend", el); if (b && n) { b.textContent = n; b.classList.add("on"); } }, () => {});
@@ -177,7 +298,8 @@ function dayModal(d, data, el) {
 function leaveForm(data, el, day) {
   const td = todayIso(), cfg = data.cfg;
   const m = modal({ title: `🌴 ${L("Leave apply karo", "Apply for leave")}`, body: `
-    <label class="f">${L("Kis tarah ki", "Type")}</label><select class="input" id="lvK">${Object.entries(KIND).map(([k, v]) => `<option value="${k}">${h(v)}</option>`).join("")}</select>
+    <label class="f">${L("Kis tarah ki", "Type")}</label><select class="input" id="lvK">${Object.entries(KIND).map(([k, v]) => { const a = A.lv ? avail(A.lv.bal || {}, k) : null;
+      return `<option value="${k}">${h(v)}${a != null ? ` — ${h(L(`${dn(Math.max(0, a))} din bacha`, `${dn(Math.max(0, a))} day(s) left`))}` : ""}</option>`; }).join("")}</select>
     <div class="grid2"><div><label class="f">${L("Se", "From")}</label><input class="input" type="date" id="lvF" value="${h(day || td)}" min="${h(new Date(Date.now() - 30 * 864e5).toLocaleDateString("en-CA"))}"></div>
       <div><label class="f">${L("Tak", "To")}</label><input class="input" type="date" id="lvT" value="${h(day || td)}"></div></div>
     <div id="lvHalfW"><label class="f">${L("Poora din ya aadha?", "Full or half day?")}</label><div class="chips" id="lvHalf">
@@ -191,9 +313,12 @@ function leaveForm(data, el, day) {
     if (T.value < F.value) T.value = F.value;
     const one = F.value === T.value; $("#lvHalfW", m).hidden = !one;
     const n = workingDays(F.value, T.value, cfg, data.holidays), half = one && $("[name=lvh]:checked", m)?.value;
-    $("#lvCnt", m).innerHTML = n ? `🗓 <b>${half ? "½" : n}</b> ${L("working din", "working day(s)")}${!half && n < (new Date(T.value) - new Date(F.value)) / 864e5 + 1 ? ` <span class="mu">(${L("chhutti / holiday nahi gine", "offs / holidays not counted")})</span>` : ""}` : `<span class="mu">${L("In dates mein koi working din nahi", "No working day in these dates")}</span>`;
+    const k = $("#lvK", m).value, a = A.lv ? avail(A.lv.bal || {}, k) : null, need = half ? 0.5 : n, short_ = a != null && need > a;
+    $("#lvCnt", m).innerHTML = (n ? `🗓 <b>${half ? "½" : n}</b> ${L("working din", "working day(s)")}${!half && n < (new Date(T.value) - new Date(F.value)) / 864e5 + 1 ? ` <span class="mu">(${L("chhutti / holiday nahi gine", "offs / holidays not counted")})</span>` : ""}` : `<span class="mu">${L("In dates mein koi working din nahi", "No working day in these dates")}</span>`)
+      + (short_ ? `<div class="lb-warn">⚠️ ${h(L(`${KIND[k]}: sirf ${dn(Math.max(0, a))} din bacha hai. Kam din chuno, ya baaki ke liye "Bina salary (LWP)" chuno.`, `${KIND[k]}: only ${dn(Math.max(0, a))} day(s) left. Pick fewer days, or "Unpaid (LWP)" for the rest.`))}</div>` : "");
+    $("#lvGo", m).disabled = !!short_;
   };
-  [F, T].forEach((x) => x.onchange = upd);
+  [F, T, $("#lvK", m)].forEach((x) => x.onchange = upd);
   $$("#lvHalf input", m).forEach((x) => x.onchange = () => { $$("#lvHalf .chip", m).forEach((c) => c.classList.toggle("on", c.querySelector("input").checked)); upd(); });
   upd();
   $("#lvGo", m).onclick = (e) => busy(e.target, async () => {
@@ -227,8 +352,8 @@ function ticketForm(d, data, el) {
 
 // ---------------------------------------------------------------- team
 async function drawTeam(el) {
-  const [{ data, error }, { data: hol }, { data: st }] = await Promise.all([
-    sb.rpc("attendance_team", { p_month: A.m }), sb.from("holidays").select("*").gte("day", A.m.slice(0, 4) + "-01-01").order("day"),
+  const [{ data, error }, { data: lt }, { data: hol }, { data: st }] = await Promise.all([
+    sb.rpc("attendance_team", { p_month: A.m }), sb.rpc("leave_team").then((r) => r, () => ({ data: null })), sb.from("holidays").select("*").gte("day", A.m.slice(0, 4) + "-01-01").order("day"),
     sb.from("settings").select("value").eq("key", "attendance").maybeSingle()]);
   if (error) throw error;
   const box = $("#atBody", el); if (!box) return;
@@ -253,6 +378,7 @@ async function drawTeam(el) {
           ${p.days.map((d) => `<td><span class="at-dot ${(ST[d.s] || ST.upcoming)[2]} ${d.late ? "late" : ""}" title="${h(dLabel(d.d) + " · " + ((ST[d.s] || [])[1] || "") + (d.in ? " · " + tm(d.in) + " · " + hm(d.span) : ""))}"></span></td>`).join("")}
           <td class="num"><b>${t.P}</b></td><td class="num">${t.S || ""}</td><td class="num">${t.H || ""}</td><td class="num at-a">${t.A || ""}</td><td class="num">${t.L || ""}</td><td class="num">${t.late || ""}</td></tr>`; }).join("")}
     </tbody></table></div><div class="at-leg">${["present", "short", "half_day", "absent", "leave", "off", "holiday", "off_worked"].map((k) => `<span class="at-lg ${ST[k][2]}"><i></i>${h(ST[k][1])}</span>`).join("")}<span class="at-lg"><i class="late"></i>⏰ Late</span></div></div>
+    ${lt ? teamBalCard(lt, data) : ""}
     ${isAdmin() ? `<div class="cols">
       <div class="card"><div class="card-h"><h3>🎉 ${L("Holidays", "Holidays")} ${h(A.m.slice(0, 4))}</h3></div><div class="card-b">
         <div class="row" style="gap:8px;flex-wrap:nowrap"><input class="input" type="date" id="hoD" style="max-width:170px"><input class="input" id="hoN" maxlength="80" placeholder="${h(L("jaise Diwali", "e.g. Diwali"))}"><button class="btn primary" id="hoAdd">+</button></div>
@@ -267,6 +393,9 @@ async function drawTeam(el) {
         <label class="check" style="margin-top:8px"><input type="checkbox" id="cfSun" ${cfg.sun_off !== false ? "checked" : ""}> ${L("Har Sunday chhutti", "Every Sunday off")}</label>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="cfSave">Save</button></div></div></div></div>` : ""}`;
   $$("[data-person]", box).forEach((b) => b.onclick = () => { A.user = b.dataset.person; A.tab = "me"; viewAttendance(el); });
+  if (lt) { A.lv = { ...(A.lv || {}), cfg: lt.cfg }; wireTeamBal(box, el); }
+  // "Apply for leave" / "Attendance ticket" on the Team tab → open them on my own page
+  $$("[data-at]", el).forEach((b) => b.onclick = () => { A.tab = "me"; A.user = null; viewAttendance(el).then(() => $(`[data-at="${b.dataset.at}"]`, el)?.click()); });
   $$("[data-dec]", box).forEach((b) => b.onclick = () => decide(b.dataset.dec, el));
   $$("[data-sat]", box).forEach((x) => x.onchange = () => x.parentElement.classList.toggle("on", x.checked));
   $("#hoAdd", box)?.addEventListener("click", (e) => busy(e.target, async () => {
