@@ -889,8 +889,8 @@ export async function viewInbox(el, params = {}) {
       <td>${r.sent_state === "draft" ? `<span class="badge" title="${h(L("CRM ne mail kholi thi — Send hua ya nahi, aap batao", "The CRM opened the mail — tell us whether it was sent"))}">📝 ${L("Draft — bheja?", "Draft — sent?")}</span>`
         : `${openChip(r)}${r.replied ? '<span class="badge good">✅ Reply aaya</span>' : r.age >= 3 ? `<span class="badge warn">⏳ ${Math.floor(r.age)} din, no reply</span>` : '<span class="badge">Waiting</span>'}`}</td>
       ${team ? `<td class="sub">${h(userName(r.user_id))}</td>` : ""}
-      <td>${r.sent_state === "draft" ? (r.user_id === S.me.id ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-snt="${r.id}">✓ ${L("Bhej diya", "Sent")}</button><button class="btn sm ghost" data-sdel="${r.id}" title="${h(L("Nahi bheja — list se hatao", "Not sent — remove it"))}">✕ ${L("Nahi bheja", "Not sent")}</button></span>` : "")
-        : r.lead_id && !r.replied ? `<button class="btn sm" data-fu="${r.lead_id}">Follow-up bhejo</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">${IB.tab === "due" ? "Koi pending follow-up nahi 🎉" : IB.tab === "opened" ? L("Abhi kisi customer ne CRM mail nahi khola (ya tracking wale mail abhi gaye nahi)", "No customer has opened a CRM mail yet (or no tracked mail has gone out yet)") : "Abhi tak CRM se koi email nahi gaya"}</td></tr>`}
+      <td>${r.sent_state === "draft" ? (r.user_id === S.me.id || isAdmin() ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-snt="${r.id}">✓ ${L("Bhej diya", "Sent")}</button><button class="btn sm ghost" data-sdel="${r.id}" title="${h(L("Nahi bheja — list se hatao", "Not sent — remove it"))}">✕ ${L("Nahi bheja", "Not sent")}</button></span>` : "")
+        : `<span class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end">${r.lead_id && !r.replied ? `<button class="btn sm" data-fu="${r.lead_id}">Follow-up bhejo</button>` : ""}${isAdmin() ? `<button class="btn sm ghost icon danger" data-mdel="${r.id}" title="${h(L("CRM se hatao (Gmail / Outlook mein rahega)", "Remove from the CRM (stays in Gmail / Outlook)"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</span>`}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">${IB.tab === "due" ? "Koi pending follow-up nahi 🎉" : IB.tab === "opened" ? L("Abhi kisi customer ne CRM mail nahi khola (ya tracking wale mail abhi gaye nahi)", "No customer has opened a CRM mail yet (or no tracked mail has gone out yet)") : "Abhi tak CRM se koi email nahi gaya"}</td></tr>`}
     </tbody></table></div></div>`}`;
 
   $$("[data-ibt]", el).forEach((b) => b.onclick = () => { IB.tab = b.dataset.ibt; viewInbox(el); });
@@ -905,6 +905,13 @@ export async function viewInbox(el, params = {}) {
     if (!(await confirmBox(L(`${ids.length} draft list se hatane hain? (Ye bheji nahi gayi thi)`, `Remove ${ids.length} draft(s) from the list? (They were not sent)`), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
     const { error } = await sb.from("email_messages").delete().in("id", ids).eq("sent_state", "draft"); if (error) throw error;
     toast(L("Hata diye", "Removed")); viewInbox(el); }));
+  $$("[data-mdel]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
+    const r = sentRows.find((x) => x.id === +b.dataset.mdel);
+    const who = r ? (r.leads?.company || r.rfqs?.company || r.counterpart) : "";
+    if (!(await confirmBox(L(`“${r?.subject || "(no subject)"}” — ${who} wali ye mail CRM se hatani hai? Gmail / Outlook mein bheji hui mail waise hi rahegi. Galti ho toh ↩ Undo se wapas aa jayegi.`,
+      `Remove “${r?.subject || "(no subject)"}” to ${who} from the CRM? The mail itself stays in Gmail / Outlook. If it's a mistake, ↩ Undo brings it back.`), L("Haan, hatao", "Yes, remove"), { danger: true, title: L("Sent mail hatani hai?", "Remove this sent mail?") }))) return;
+    const { error } = await sb.from("email_messages").delete().eq("id", +b.dataset.mdel); if (error) throw error;
+    toast(L("🗑 Mail CRM se hata di", "🗑 Mail removed from the CRM")); viewInbox(el); }); });
   $$("[data-snt]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => { await markSent([+b.dataset.snt]); viewInbox(el); }); });
   $$("[data-sdel]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
     const { error } = await sb.from("email_messages").delete().eq("id", +b.dataset.sdel).eq("sent_state", "draft"); if (error) throw error;
