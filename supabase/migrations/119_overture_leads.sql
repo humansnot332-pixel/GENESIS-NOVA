@@ -160,3 +160,6 @@ grant execute on function public.cand_tick(integer) to authenticated, service_ro
 
 do $$ begin perform cron.unschedule('crm-overture') where exists (select 1 from cron.job where jobname = 'crm-overture'); end $$;
 select cron.schedule('crm-overture', '*/20 3-13 * * 1-6', $$ select public.overture_drip(); $$);     -- 8:30–19:30 IST, Mon–Sat
+
+-- the website check opens 16 sites every 3 min (was 8) so ~200 Overture leads a day fit next to OpenStreetMap
+select cron.alter_job((select jobid from cron.job where jobname = 'crm-verify-leads'), command := ' select public.cand_tick(16); ');
