@@ -804,7 +804,7 @@ function templateEditor(t, done) {
 // ---------------------------------------------------------------------
 //  INBOX (replies) + SENT + FOLLOW-UP DUE
 // ---------------------------------------------------------------------
-const IB = { tab: "replies", f: "open", team: false, q: "", sf: "sent" };
+const IB = { tab: "replies", f: "open", team: false, q: "" };
 // 👁 opened 2× · 3 h ago (✔ = Outlook read receipt, 🔗 = clicked a link)
 export function openChip(r) {
   if (!r.track_token && !r.opened_at) return "";
@@ -816,7 +816,10 @@ export function openChip(r) {
 export async function viewInbox(el, params = {}) {
   const team = IB.team && isMgr();
   const msP = Promise.resolve(sb.rpc("mail_status"));          // runs while the list loads
-  let rows = [], sentRows = [], draftN = 0;
+  let dq = sb.from("email_messages").select("id", { count: "exact", head: true }).eq("direction", "out").eq("sent_state", "draft");
+  if (!team) dq = dq.eq("user_id", S.me.id);
+  const dnP = Promise.resolve(dq).then((r) => r.count || 0, () => 0);
+  let rows = [], sentRows = [];
   if (IB.tab === "replies") {
     let q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, counterpart_name, subject, snippet, intent, is_read, archived, created_at, thread_url, provider, files, leads(company, status, owner_id)")
       .eq("direction", "in").order("created_at", { ascending: false }).limit(300);
@@ -836,9 +839,7 @@ export async function viewInbox(el, params = {}) {
     const { data, error } = await q; if (error) throw error;
     const { data: ins } = await sb.from("email_messages").select("counterpart, created_at").eq("direction", "in").gte("created_at", new Date(Date.now() - 120 * 864e5).toISOString()).limit(2000);
     const lastIn = {}; (ins || []).forEach((r) => { const k = r.counterpart; if (!lastIn[k] || r.created_at > lastIn[k]) lastIn[k] = r.created_at; const d = k.split("@")[1]; if (d && (!lastIn["@" + d] || r.created_at > lastIn["@" + d])) lastIn["@" + d] = r.created_at; });
-    const all = data || [];
-    draftN = all.filter((r) => r.sent_state === "draft").length;
-    sentRows = all.filter((r) => IB.tab === "sent" && IB.sf === "draft" ? r.sent_state === "draft" : r.sent_state !== "draft").map((r) => {
+    sentRows = (data || []).filter((r) => IB.tab === "confirm" ? r.sent_state === "draft" : r.sent_state !== "draft").map((r) => {
       const first = r.counterpart.split(/[,;\s]+/)[0], d = first.split("@")[1];
       const rep = [lastIn[first], lastIn["@" + d]].filter((x) => x && x > r.created_at).sort()[0];
       return { ...r, replied: rep, age: (Date.now() - new Date(r.created_at)) / 864e5 };
@@ -850,25 +851,28 @@ export async function viewInbox(el, params = {}) {
   }
   const s = IB.q.toLowerCase();
   if (s) { rows = rows.filter((r) => [r.counterpart, r.counterpart_name, r.subject, r.snippet, r.leads?.company].join(" ").toLowerCase().includes(s)); sentRows = sentRows.filter((r) => [r.counterpart, r.subject, r.leads?.company, r.rfqs?.company, r.rfqs?.rfq_no].join(" ").toLowerCase().includes(s)); }
-  const { data: ms } = await msP;
+  const [{ data: ms }, draftN] = await Promise.all([msP, dnP]);
+  if (IB.tab === "confirm" && !draftN) IB.tab = "sent";
   const msOk = ms?.connected, olReady = outlookReady();
+  const stale = msOk && ms.last_sync && Date.now() - new Date(ms.last_sync) > 15 * 60e3;
+  const TABS = [["replies", "📩", "Replies"], ["sent", "📤", L("Sent", "Sent")], ...(draftN || IB.tab === "confirm" ? [["confirm", "📝", L("Confirm karo", "To confirm"), draftN]] : []),
+    ["opened", "👁", L("Khole gaye", "Opened")], ["due", "⏰", "Follow-up"]];
   el.innerHTML = `
-  <div class="card" style="padding:12px 16px;margin-bottom:14px"><div class="row">
-    <b>📬 Reply sync</b>
-    ${(() => { const stale = msOk && ms.last_sync && Date.now() - new Date(ms.last_sync) > 15 * 60e3;
-      return `<span class="badge ${msOk ? (stale ? "warn" : "good") : ""}" ${stale ? `title="${h(L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code"))}"` : ""}>Gmail: ${msOk ? (stale ? "⚠️ " + L("sync ruka hua", "sync stopped") : "connected") + (ms.last_sync ? " · " + h(ago(ms.last_sync)) : " · " + L("pehli sync baaki", "waiting for first sync")) : "setup nahi"}</span>`; })()}
-    ${olReady ? `<span class="badge ${outlookConnected() ? "good" : ""}">Outlook: ${outlookConnected() ? "connected" : "connect nahi"}</span>` : ""}
-    <span class="sp" style="flex:1"></span>
-    <button class="btn sm" id="ibGmail">${msOk ? L("⚙️ Gmail setup", "⚙️ Gmail setup") : "🔗 Gmail connect"}</button>
-    ${olReady ? `<button class="btn sm" id="ibOutlook">${outlookConnected() ? "🔄 Outlook sync" : "🔗 Outlook connect"}</button>` : `<button class="btn sm ghost" id="ibOutHelp">Outlook?</button>`}
-  </div></div>
+  <div class="ib-head">
+    <div class="qtabs ib-tabs" role="tablist">${TABS.map(([k, i, l, n]) => `<button class="qtab ${IB.tab === k ? "on" : ""}" data-ibt="${k}" role="tab" aria-selected="${IB.tab === k}"><span class="ib-ic" aria-hidden="true">${i}</span>${l}${n ? `<span class="qtab-n on">${n}</span>` : ""}</button>`).join("")}</div>
+    <div class="ib-sync">
+      <span class="ib-dot ${msOk ? (stale ? "warn" : "ok") : ""}" aria-hidden="true"></span>
+      <span title="${h(stale ? L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code") : "")}">Gmail ${msOk ? (stale ? "· " + L("sync ruka hua", "sync stopped") : ms.last_sync ? "· " + h(ago(ms.last_sync)) : "· " + L("pehli sync baaki", "waiting for first sync")) : "· " + L("connect nahi", "not connected")}</span>
+      ${olReady && outlookConnected() ? `<span class="mu">· Outlook ✓</span>` : ""}
+      <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button>
+      ${olReady ? `<button class="btn sm ghost" id="ibOutlook">${outlookConnected() ? "🔄 Outlook" : "🔗 Outlook"}</button>` : `<button class="btn sm ghost" id="ibOutHelp">Outlook?</button>`}
+    </div>
+  </div>
   ${msOk && (ms.script_v || 1) < 5 ? `<div class="banner" style="margin:0 0 14px">📎 <div><b>${L("Naya: quotation PDF Gmail draft mein apne aap + mail ki photos / files CRM mein", "New: the quotation PDF attaches itself to Gmail drafts + mail pictures / files come into the CRM")}</b> — <span>${L("Quotation Email karte hi PDF draft mein lagi milegi. Customer ki photo / screenshot / PDF yahan dikhegi aur ticket ke saath engineer tak jaayegi. Gmail code ek baar update karo: <b>Naya code banao</b> → Apps Script mein paste → Save → <b>setup</b> Run.", "When you email a quotation, its PDF is already in the draft. Customers' photos / screenshots / PDFs show here and go with the ticket to the engineer. Update your Gmail code once: <b>Make a new code</b> → paste in Apps Script → Save → Run <b>setup</b>.")}</span></div><button class="btn sm primary right" id="ibUpd">${L("Update", "Update")}</button></div>` : ""}
-  <div class="toolbar">
-    <div class="chips">${[["replies", "📩 Replies"], ["sent", "📤 Sent"], ["opened", L("👁 Khole gaye", "👁 Opened")], ["due", "⏰ Follow-up due"]].map(([k, l]) => `<button class="chip ${IB.tab === k ? "on" : ""}" data-ibt="${k}">${l}</button>`).join("")}</div>
-    ${IB.tab === "sent" ? `<div class="chips"><button class="chip ${IB.sf !== "draft" ? "on" : ""}" data-ibs="sent">✅ ${L("Bheje gaye", "Sent")}</button><button class="chip ${IB.sf === "draft" ? "on" : ""}" data-ibs="draft" title="${h(L("CRM ne Gmail / Outlook khola tha, par Send hua ya nahi pata nahi", "The CRM opened Gmail / Outlook, but it doesn't know whether Send was pressed"))}">📝 ${L("Confirm karo", "To confirm")}${draftN ? ` <b class="ib-n">${draftN}</b>` : ""}</button></div>` : ""}
-    ${isMgr() ? `<div class="chips"><button class="chip ${team ? "" : "on"}" data-ibm="0">Mere</button><button class="chip ${team ? "on" : ""}" data-ibm="1">Team</button></div>` : ""}
+  <div class="toolbar ib-bar">
+    <input class="input grow" id="ibQ" placeholder="${h(L("Company, email, subject dhoondo…", "Search company, email, subject…"))}" value="${h(IB.q)}">
     ${IB.tab === "replies" ? `<select class="input" id="ibF" style="width:auto">${[["open", "Saare replies"], ["unread", "Unread"], ["action", "Interested / Quote"], ["no", "Not interested"], ["auto", "Auto-reply / Bounce"], ["archived", "Archived"]].map(([k, l]) => `<option value="${k}" ${IB.f === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
-    <input class="input grow" id="ibQ" placeholder="Search company, email, subject…" value="${h(IB.q)}">
+    ${isMgr() ? `<div class="seg-sm" role="group" aria-label="Whose mails"><button class="${team ? "" : "on"}" data-ibm="0">${L("Mere", "Mine")}</button><button class="${team ? "on" : ""}" data-ibm="1">Team</button></div>` : ""}
   </div>
   ${IB.tab === "replies" ? `<div class="inbox"><div class="card ib-list" id="ibList">${rows.map((r) => `
       <div class="ib-item ${r.is_read ? "" : "unread"} ${String(r.id) === String(params.id) ? "on" : ""}" data-ib="${r.id}">
@@ -878,7 +882,7 @@ export async function viewInbox(el, params = {}) {
         <div class="row" style="gap:6px;margin-top:4px">${intentBadge(r.intent)}${team ? `<span class="mu" style="font-size:12px">${h(userName(r.user_id))}</span>` : ""}</div>
       </div>`).join("") || `<div class="empty"><b>Abhi koi reply nahi</b>${msOk || outlookConnected() ? "Jin companies ko CRM se mail kiya hai, unke reply yahan aayenge." : "Pehle upar se Gmail / Outlook connect karo."}</div>`}</div>
     <div class="card ib-read" id="ibRead"><div class="empty">← Koi reply select karo</div></div></div>`
-  : `${IB.tab === "sent" && IB.sf === "draft" && sentRows.some((r) => r.user_id === S.me.id) ? `<div class="banner" style="margin:0 0 12px;align-items:center">📝 <div style="flex:1">${h(L("Ye mails CRM ne Gmail / Outlook mein kholi thi — Send hua ya nahi, CRM ko pata nahi. Customer ne khola ya reply aaya toh apne aap “Bheje gaye” mein chali jayengi.", "The CRM opened these in Gmail / Outlook — it can't tell whether Send was pressed. If the customer opens one or replies, it moves to “Sent” by itself."))}</div>
+  : `${IB.tab === "confirm" && sentRows.some((r) => r.user_id === S.me.id) ? `<div class="banner" style="margin:0 0 12px;align-items:center">📝 <div style="flex:1">${h(L("Ye mails CRM ne Gmail / Outlook mein kholi thi — Send hua ya nahi, CRM ko pata nahi. Customer ne khola ya reply aaya toh apne aap “Bheje gaye” mein chali jayengi.", "The CRM opened these in Gmail / Outlook — it can't tell whether Send was pressed. If the customer opens one or replies, it moves to “Sent” by itself."))}</div>
       <button class="btn sm" id="ibAllSent">✓ ${L("Meri sab bheji thi", "All mine were sent")}</button><button class="btn sm ghost" id="ibAllDel">✕ ${L("Meri sab hatao", "Remove all mine")}</button></div>` : ""}
     <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Company</th><th>To</th><th>Subject</th><th>Bheja</th><th>Status</th>${team ? "<th>By</th>" : ""}<th></th></tr></thead><tbody>
     ${sentRows.map((r) => `<tr data-lid="${r.lead_id || ""}" data-rid="${r.rfq_id || ""}"><td class="co">${h(r.leads?.company || r.rfqs?.company || "—")}${r.rfqs?.rfq_no ? ` <span class="badge info">${h(r.rfqs.rfq_no)}</span>` : ""}${r.bulk ? ' <span class="badge">bulk</span>' : ""}</td><td class="sub">${h(r.counterpart)}</td><td>${h(r.subject || "")}</td><td class="sub">${h(ago(r.created_at))}</td>
@@ -891,7 +895,6 @@ export async function viewInbox(el, params = {}) {
 
   $$("[data-ibt]", el).forEach((b) => b.onclick = () => { IB.tab = b.dataset.ibt; viewInbox(el); });
   $$("[data-ibm]", el).forEach((b) => b.onclick = () => { IB.team = b.dataset.ibm === "1"; viewInbox(el); });
-  $$("[data-ibs]", el).forEach((b) => b.onclick = () => { IB.sf = b.dataset.ibs; viewInbox(el); });
   const myDrafts = () => sentRows.filter((r) => r.sent_state === "draft" && r.user_id === S.me.id).map((r) => r.id);
   $("#ibAllSent", el)?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
     const ids = myDrafts(); if (!ids.length) return;
