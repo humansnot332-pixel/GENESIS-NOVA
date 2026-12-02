@@ -319,9 +319,17 @@ const FRAG = D.filter(([a]) => /\s/.test(a.trim()) && a.trim().length >= 6)
 
 /** translate one piece of UI text (no-op in Hinglish mode) */
 // the same UI strings repeat on every render → remember each answer (the regex pass is the slow part)
-const MEMO = new Map();
+const MEMO = new Map(), RAW = new Map();     // RAW: the exact text as it came → its answer (skips the trim / regex work)
 export function tr(text) {
-  if (LANG !== "en" || !text || !/[a-z]/i.test(text)) return text;
+  if (LANG !== "en" || !text) return text;
+  const hit = RAW.get(text); if (hit !== undefined) return hit;
+  const res = tr0(text);
+  if (RAW.size > 30000) RAW.clear();
+  RAW.set(text, res);
+  return res;
+}
+function tr0(text) {
+  if (!/[a-z]/i.test(text)) return text;
   const lead = text.match(/^\s*/)[0], tail = text.match(/\s*$/)[0], core = text.trim().replace(/\s+/g, " ");
   let out = MEMO.get(core);
   if (out === undefined) {
@@ -340,11 +348,20 @@ export function tr(text) {
 
 // ---------- DOM translator ----------
 const SKIP = "script,style,textarea,pre,code,[data-raw],.co,.ib-co,.ib-sub,.ib-body,.ib-snip,#cPreview,.qdoc";
+// the same test as el.matches(SKIP), without the selector engine (it runs for every element on every render)
+const SKIP_TAG = new Set(["SCRIPT", "STYLE", "TEXTAREA", "PRE", "CODE"]), SKIP_CLS = ["co", "ib-co", "ib-sub", "ib-body", "ib-snip", "qdoc"];
+const isSkip = (e) => {
+  if (SKIP_TAG.has(e.tagName) || e.id === "cPreview" || e.hasAttribute("data-raw")) return true;
+  const c = e.classList; if (!c.length) return false;
+  for (const k of SKIP_CLS) if (c.contains(k)) return true;
+  return false;
+};
+const inSkip = (e) => { for (; e; e = e.parentElement) if (isSkip(e)) return true; return false; };
 const ATTRS = ["placeholder", "title", "aria-label", "label"];
 function translateNode(n) {
   if (n.nodeType === 3) {
     const p = n.parentElement;
-    if (!p || p.closest(SKIP)) return;
+    if (!p || inSkip(p)) return;
     const t = tr(n.nodeValue);
     if (t !== n.nodeValue) n.nodeValue = t;
     return;
@@ -352,15 +369,15 @@ function translateNode(n) {
   if (n.nodeType !== 1) return;
   // a text box's typed value is never touched, but its placeholder / tooltip is UI text
   const attrs = (e) => { for (const a of ATTRS) if (e.hasAttribute(a)) { const v = e.getAttribute(a), t = tr(v); if (t !== v) e.setAttribute(a, t); } };
-  if (n.matches(SKIP)) { if (n.matches("textarea, input, select") && !n.closest("[data-raw]")) attrs(n); n.querySelectorAll?.("textarea").forEach((x) => !x.closest("[data-raw]") && attrs(x)); return; }
+  if (isSkip(n)) { if (n.matches("textarea, input, select") && !n.closest("[data-raw]")) attrs(n); n.querySelectorAll?.("textarea").forEach((x) => !x.closest("[data-raw]") && attrs(x)); return; }
   attrs(n);
   const w = document.createTreeWalker(n, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-    acceptNode: (x) => (x.nodeType === 1 && x.matches(SKIP) ? (x.matches("textarea") && !x.closest("[data-raw]") && attrs(x), NodeFilter.FILTER_REJECT) : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (x) => (x.nodeType === 1 && isSkip(x) ? (x.tagName === "TEXTAREA" && !x.closest("[data-raw]") && attrs(x), NodeFilter.FILTER_REJECT) : NodeFilter.FILTER_ACCEPT),
   });
   let x;
   while ((x = w.nextNode())) {
     if (x.nodeType === 3) { const t = tr(x.nodeValue); if (t !== x.nodeValue) x.nodeValue = t; }
-    else for (const a of ATTRS) if (x.hasAttribute(a)) { const v = x.getAttribute(a), t = tr(v); if (t !== v) x.setAttribute(a, t); }
+    else if (x.hasAttributes()) for (const a of ATTRS) { const v = x.getAttribute(a); if (v) { const t = tr(v); if (t !== v) x.setAttribute(a, t); } }
   }
 }
 let obs = null;

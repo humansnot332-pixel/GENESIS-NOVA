@@ -65,9 +65,9 @@ function lateLine(past, cfg) {
 }
 
 // ---------------------------------------------------------------- dashboard: "Aaj office" — who's off / not in / late
-export async function dashCard(box) {
+export async function dashCard(box, pre) {
   if (!box) return;
-  const { data: t, error } = await sb.rpc("att_today");
+  const { data: t, error } = await (pre || sb.rpc("att_today"));
   if (error || !t || !box.isConnected) return;
   const chip = (id, extra = "") => `<span class="da-c">${avatar(S.teamById.get(id), 22)}<span>${h(userName(id))}</span>${extra ? `<small>${extra}</small>` : ""}</span>`;
   const kindL = (x) => x.kind ? (x.kind === "wfh" ? "WFH" : KIND[x.kind]?.replace(/ \(.*\)/, "") || x.kind) : "";

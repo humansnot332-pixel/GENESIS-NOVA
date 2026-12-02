@@ -12,10 +12,7 @@ import * as TM from "./teams.js";
 import * as FX from "./fx.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
-import * as AD from "./autodesk.js";
 import * as SF from "./safety.js";
-import { tallyCardHtml, wireTally } from "./tally.js";
-import { ovtCardHtml, wireOvt } from "./ovt.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
   requestAccess, startOutlookAutoSync, outlookForget, outlookConnect, outlookReady, openChip, gmailSetup,
@@ -199,6 +196,16 @@ function renderPending() {
 let timers = [], channel = null, started = false;
 let bootRest = null;   // team + settings, asked for together with my profile (one round trip instead of three)
 const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e), sb.from("settings").select("key, value")]);
+// page code that loads on first use → fetched + compiled in the background once the app is idle (not run)
+let warmed = false;
+function warmPages() {
+  if (warmed) return; warmed = true;
+  const go = () => ["attendance.js", "sales.js", "proforma.js", "daysum.js", "teams.js", ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
+    if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
+    const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
+  }, i * 120));
+  (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(go, { timeout: 6000 });
+}
 function stopApp() {
   bootRest = null;
   timers.forEach(clearInterval); timers = [];
@@ -236,6 +243,7 @@ async function start() {
   // my profile, the team and the settings in one round trip (they used to load one after the other);
   // a second start() running at the same time shares the same request
   if (!started && bootRest?.uid !== session.user.id) bootRest = { uid: session.user.id, p: teamAndSettings() };
+  if (!started && (!/^#\/?[a-z]/.test(location.hash) || /^#\/?dashboard\b/.test(location.hash))) { try { dashPrefetch(session.user.id); } catch { /* the page asks itself */ } }
   const { data: me, error } = await sb.from("profiles").select(ME_COLS)
     .eq("id", session.user.id).single();
   if (error && SF.isNetErr(error)) {           // server / internet down → open from this device's offline copy
@@ -246,6 +254,7 @@ async function start() {
   if (error || !me) { bootRest = null; return renderLogin("login", "Profile load nahi hua: " + (error?.message || "")); }
   if (!me.active) { bootRest = null; return renderPending(); }
   S.me = me; meAt = Date.now(); // just loaded → the focus / visibility re-check can wait
+  try { localStorage.setItem("crm_role_" + me.id, me.role); } catch { /* fine */ }
   // language: an explicit choice on this device wins (and is saved); otherwise follow the profile
   let chosen = null; try { chosen = localStorage.getItem("crm_lang"); } catch { /* ignore */ }
   if (chosen && chosen !== me.lang) { me.lang = getLang(); sb.from("profiles").update({ lang: me.lang }).eq("id", me.id).then(() => {}, () => {}); }
@@ -285,6 +294,7 @@ async function start() {
   subscribeRealtime();
   startOutlookAutoSync();
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
+  warmPages();
   AV.syncAvatars().catch(() => {});
   LG.logLogin();
   LG.watchSession(async () => {          // this device was signed out (Mera profile → Logins / an Admin)
@@ -911,6 +921,22 @@ function callSeries(calls, from, to) {
   return series;
 }
 const DD = dateState("dash", "month");
+// the dashboard is the page most people land on → its data is asked for together with the profile at app start
+// (one round trip saved); used only if it's fresh and for the same dates
+let dashEarly = null;
+function dashPrefetch(uid) {
+  if (dashEarly && Date.now() - dashEarly.at < 8000) return;                 // start() can run twice at boot → ask once
+  const { from, to } = dateRange(DD);
+  // the follow-ups list depends on the role → use the role this person had last time (checked again when used)
+  let role = null; try { role = localStorage.getItem("crm_role_" + uid); } catch { /* fine */ }
+  const mgr = role === "admin" || role === "manager";
+  dashEarly = { at: Date.now(), key: from + "|" + to, uid, mgr: role ? mgr : null, p: [sb.rpc("dashboard_stats"), sb.rpc("calls_report_range", { p_from: from, p_to: to }),
+    role ? sb.from("leads").select("id, company, next_follow_up, status, owner_id").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
+      .or(mgr ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${uid}`).order("next_follow_up").limit(8) : null,
+    applyDates(sb.from("rfqs").select("id, rfq_no, company, product, status, due_date, created_at").order("created_at", { ascending: false }).limit(6), "created_at", DD, true),
+    sb.rpc("dashboard_range", { p_from: from, p_to: to }), sb.rpc("att_today")].map((q) => q && Promise.resolve(q)) };
+}
+const dashTake = (from, to) => { const e = dashEarly; dashEarly = null; return e && Date.now() - e.at < 8000 && e.key === from + "|" + to && e.uid === S.me?.id ? e : null; };
 // 🎂 birthdays on the dashboard — today (with a WhatsApp wish) and tomorrow; my own birthday gets confetti once
 function bdayHtml() {
   const { today, tomorrow } = AV.birthdays(); if (!today.length && !tomorrow.length) return "";
@@ -924,13 +950,15 @@ function bdayHtml() {
 }
 VIEWS.dashboard = async (el) => {
   const { from, to, label } = dateRange(DD), isToday = DD.p === "today";
+  const E = dashTake(from, to), early = E?.p;
+  const attP = import("./attendance.js").then((m) => m).catch(() => null), attD = early ? early[5] : Promise.resolve(sb.rpc("att_today"));   // the "Aaj office" card loads alongside
   const [{ data: st }, { data: calls }, { data: fu }, { data: rf }, { data: rg }] = await Promise.all([
-    sb.rpc("dashboard_stats"),
-    sb.rpc("calls_report_range", { p_from: from, p_to: to }),
-    sb.from("leads").select("id, company, next_follow_up, status, owner_id").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
+    early ? early[0] : sb.rpc("dashboard_stats"),
+    early ? early[1] : sb.rpc("calls_report_range", { p_from: from, p_to: to }),
+    early?.[2] && E.mgr === isMgr() ? early[2] : sb.from("leads").select("id, company, next_follow_up, status, owner_id").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
       .or(isMgr() ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${S.me.id}`).order("next_follow_up").limit(8),
-    applyDates(sb.from("rfqs").select("id, rfq_no, company, product, status, due_date, created_at").order("created_at", { ascending: false }).limit(6), "created_at", DD, true),
-    sb.rpc("dashboard_range", { p_from: from, p_to: to }),
+    early ? early[3] : applyDates(sb.from("rfqs").select("id, rfq_no, company, product, status, due_date, created_at").order("created_at", { ascending: false }).limit(6), "created_at", DD, true),
+    early ? early[4] : sb.rpc("dashboard_range", { p_from: from, p_to: to }),
   ]);
   const s = st || {}, r = rg || {}, target = S.me.daily_target || 40, mine = s.my_calls_today || 0;
 
@@ -983,7 +1011,7 @@ VIEWS.dashboard = async (el) => {
     </div>
   </div>`;
   wireDateBar(el, "dash", DD, () => VIEWS.dashboard(el));
-  import("./attendance.js").then((m) => m.dashCard($("#dashAtt", el))).catch(() => {});     // "Aaj office": who's off / not in / late
+  attP.then((m) => m?.dashCard($("#dashAtt", el), attD)).catch(() => {});     // "Aaj office": who's off / not in / late
 };
 ACT.announce = () => {
   const m = modal({ title: "📢 Sab ko announcement", body: `<label class="f">Message (500 chars)</label><textarea class="input" id="annT" maxlength="500"></textarea>
@@ -3462,12 +3490,14 @@ async function autoCard(root) {
 // one auto-lead run (Automation → Run history); the numbers never get cut off on a narrow card
 const runRow = (r) => `<details class="run-row"><summary class="row"><span class="badge ${r.status === "ok" ? "good" : r.status === "running" ? "info" : "bad"}">${h(r.status)}</span><span class="run-d">${h(dt(r.started_at))}</span><span class="mono run-n">+${r.leads_added}L +${r.rfqs_added}R</span></summary><div class="mu" style="font-size:12px;margin-top:6px">${h(r.trigger)} · ${r.assigned} assigned</div><pre class="log">${h((r.log || []).join("\n"))}</pre></details>`;
 VIEWS.automation = async (el) => {
-  const [{ data: s }, { data: runs }, { data: lq }, { data: pv }] = await Promise.all([
+  // Autodesk / Overture / Tally cards: their code loads only with this page (not at every app start)
+  const [AD, { ovtCardHtml, wireOvt }, { tallyCardHtml, wireTally }, [{ data: s }, { data: runs }, { data: lq }, { data: pv }]] = await Promise.all([
+    import("./autodesk.js"), import("./ovt.js"), import("./tally.js"), Promise.all([
     sb.from("settings").select("value").eq("key", "ingest").single(),
     sb.from("ingest_runs").select("*").order("started_at", { ascending: false }).limit(20),
     sb.rpc("lead_quality"),
     sb.from("settings").select("value").eq("key", "privacy").maybeSingle(),
-  ]);
+  ])]);
   const c = s?.value || {}, ro = !isAdmin(), ownOnly = !!pv?.value?.own_only;
   const nextRun = (() => { for (let i = 0; i < 8; i++) { const d = new Date(); d.setDate(d.getDate() + i); d.setHours(9, 0, 0, 0); if (d > new Date() && (c.days || []).includes(d.getDay())) return d; } return null; })();
   el.innerHTML = `
