@@ -3891,6 +3891,8 @@ async function goFeature(f) {
       return els.find((e) => e.tagName === "H3" && words.some((w) => e.textContent.toLowerCase().includes(w)))
         || els.find((e) => words.some((w) => e.textContent.toLowerCase().includes(w)));
     });
+    const fold = hit?.closest("details");
+    if (fold && !fold.open) fold.open = true; // a folded card (e.g. Office rules) opens
     flash(hit);
   }
 }
