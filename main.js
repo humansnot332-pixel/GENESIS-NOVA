@@ -34,6 +34,7 @@ import { dateState, dateRange, dateActive, dateBarHtml, wireDateBar, applyDates 
 import { fmtIN, fmtRound, amountWords } from "./qpick.js";
 import { pushCard, pushResync } from "./push.js";
 import { productPicker } from "./lprod.js";
+import { findFeatures } from "./find.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 // ---------- brand ----------
@@ -456,7 +457,7 @@ function renderShell() {
       <header class="top">
         <button class="btn ghost icon menu-btn" data-act="menu" aria-label="Menu">${ic("menu")}</button>
         <h1 id="title"></h1><div class="sp"></div>
-        <button class="search-btn" data-act="palette">${ic("search")}<span>Search leads…</span><kbd>Ctrl K</kbd></button>
+        <button class="search-btn" data-act="palette">${ic("search")}<span>${L("Lead ya feature dhoondo…", "Search leads & features…")}</span><kbd>Ctrl K</kbd></button>
         <a class="lockchip" id="lockChip" href="#/requests" hidden title="${h(L("Mere active locks / limit", "My active locks / limit"))}">🔒 <b>0</b><span>/150</span><em hidden></em></a>
         <button class="btn ghost icon" data-act="history" title="${L("Undo / Recent changes (Ctrl+Z)", "Undo / Recent changes (Ctrl+Z)")}" aria-label="Undo and recent changes">${ic("history")}</button>
         <button class="btn ghost icon bell" id="bellBtn" data-act="bell" aria-label="Notifications">🔔<span class="badge bad" id="bellBadge" hidden></span></button>
@@ -3848,26 +3849,92 @@ ACT.profile = () => {
 // ---------------------------------------------------------------------
 //  COMMAND PALETTE (Ctrl+K)
 // ---------------------------------------------------------------------
+// open a feature found in the palette: go to its page, then click its button or scroll to its card
+const navIcon = (r) => NAV.find((n) => n[0] === r)?.[2] || "search";
+async function waitFor(fn, ms = 6000) {
+  for (let t = 0; t < ms; t += 120) { const x = fn(); if (x) return x; await new Promise((r) => setTimeout(r, 120)); }
+  return null;
+}
+function flash(el) {
+  if (!el) return;
+  const box = el.closest(".card, .modal-b > div, label") || el;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+  box.classList.remove("pal-flash"); void box.offsetWidth; box.classList.add("pal-flash");
+  setTimeout(() => box.classList.remove("pal-flash"), 2200);
+}
+async function goFeature(f) {
+  const o = f.opts || {};
+  if (o.fn === "theme") return ACT.theme();
+  if (o.fn === "gmail") return gmailSetup();
+  if (o.fn === "profile") {
+    ACT.profile();
+    if (o.focus) flash(await waitFor(() => document.querySelector(`.modal ${o.focus}`), 3000));
+    return;
+  }
+  const before = $("#page")?.firstElementChild, moving = S.route !== f.route || location.hash.split("/").length > 2;
+  if (moving) location.hash = "#/" + f.route;
+  // wait until the new page has drawn (its content replaced), so we never click the old page
+  await waitFor(() => S.route === f.route && $("#page")?.firstElementChild && (!moving || $("#page").firstElementChild !== before));
+  if (o.pre) {
+    const tab = await waitFor(() => $(`#page ${o.pre}`), 2500);
+    if (tab && !tab.classList.contains("on")) { tab.click(); await new Promise((r) => setTimeout(r, 500)); }
+  }
+  if (o.click) {
+    const b = await waitFor(() => $(`#page ${o.click}`) || document.querySelector(o.click));
+    if (b) { b.scrollIntoView({ block: "center" }); b.click(); }
+    return;
+  }
+  if (o.find) {
+    const words = [].concat(o.find).map((w) => w.toLowerCase());
+    const hit = await waitFor(() => {
+      const els = $$("#page h3, #page h4, #page .card-h, #page button, #page .chip, #page label.f");
+      return els.find((e) => e.tagName === "H3" && words.some((w) => e.textContent.toLowerCase().includes(w)))
+        || els.find((e) => words.some((w) => e.textContent.toLowerCase().includes(w)));
+    });
+    flash(hit);
+  }
+}
+
 ACT.palette = () => {
-  const m = modal({ title: "Search", body: `<input class="input" id="pq" placeholder="Company, phone, RFQ… ya page ka naam" autocomplete="off"><div class="pal-list" id="pl"></div>` });
+  const m = modal({ title: "Search", body: `<input class="input" id="pq" placeholder="${h(L("Company, phone, RFQ… ya koi feature (jaise backup, leave, outlook)", "Company, phone, RFQ… or any feature (e.g. backup, leave, outlook)"))}" autocomplete="off" aria-label="${h(L("Dhoondo", "Search"))}"><div class="pal-list" id="pl" role="listbox"></div>` });
   m.classList.add("palette"); m.querySelector(".modal-h").hidden = true; m.querySelector(".modal-b").style.padding = "0";
-  const inp = $("#pq", m), list = $("#pl", m); let items = [], sel = 0, t;
-  const navItems = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && (!n[3] || n[3]())).map((n) => ({ l: n[1], s: "Page", go: () => { location.hash = "#/" + n[0]; } }));
-  const draw = () => { list.innerHTML = items.map((it, i) => `<div class="pal-item ${i === sel ? "on" : ""}" data-i="${i}">${h(it.l)}<small>${h(it.s)}</small></div>`).join("") || '<div class="empty">Kuch nahi mila</div>'; };
+  const inp = $("#pq", m), list = $("#pl", m); let items = [], sel = 0, t, seq = 0;
+  const pages = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && (!n[3] || n[3]()) && canSee(n[0])).map((n) => ({ route: n[0], title: n[1] }));
+  const okFeature = (route, o = {}) => {
+    if ((o.admin && !isAdmin()) || (o.mgr && !isMgr())) return false;
+    if (route.startsWith("@")) return true;
+    return pages.some((p) => p.route === route);
+  };
+  const where = (r) => (r === "@me" ? L("Mera profile", "My profile") : r === "@app" ? "App" : TITLES[r] || r);
+  const navItems = pages.map((p) => ({ l: p.title, s: L("Page", "Page"), i: navIcon(p.route), go: () => { location.hash = "#/" + p.route; } }));
+  const draw = () => {
+    list.innerHTML = items.map((it, i) => `${it.head ? `<div class="pal-head">${h(it.head)}</div>` : ""}<div class="pal-item ${i === sel ? "on" : ""}" data-i="${i}" role="option" aria-selected="${i === sel}">${it.i ? `<span class="pal-ic">${ic(it.i)}</span>` : ""}<span class="pal-l">${h(it.l)}</span><small>${h(it.s)}</small></div>`).join("")
+      || `<div class="empty">${L("Kuch nahi mila — dusra shabd try karo", "Nothing found — try another word")}</div>`;
+    list.querySelector(".pal-item.on")?.scrollIntoView({ block: "nearest" });
+  };
   const run = async () => {
-    const s = inp.value.trim().replace(/[%,()*"\\]/g, " "), w = srchPat(s);
-    items = navItems.filter((n) => !s || n.l.toLowerCase().includes(s.toLowerCase()));
+    const my = ++seq;
+    const raw = inp.value.trim(), s = raw.replace(/[%,()*"\\]/g, " "), w = srchPat(s);
+    if (!raw) { items = navItems; sel = 0; return draw(); }
+    const feats = findFeatures(raw, { pages, ok: okFeature, lang: getLang() }).map((f) => f.kind === "page"
+      ? { l: f.l, s: L("Page", "Page"), i: navIcon(f.route), go: () => { location.hash = "#/" + f.route; } }
+      : { l: f.l, s: where(f.route), i: f.route === "@me" ? "users" : f.route === "@app" ? "moon" : navIcon(f.route), go: () => goFeature(f) });
+    if (feats.length) feats[0].head = L("Features aur pages", "Features & pages");
+    items = feats; sel = 0; draw();
     if (s.length >= 2 && w) {
       const d = s.replace(/\D/g, "");
       const [{ data: ls }, { data: rs }] = await Promise.all([
         sb.from("leads").select("id, company, city, status").eq("hidden", false).or(`company.ilike.${w},contact_name.ilike.${w}` + (d.length >= 4 ? `,phone_norm.like.*${d}*` : "")).limit(8),
         sb.from("rfqs").select("id, rfq_no, company").or(`company.ilike.${w},rfq_no.ilike.${w}`).limit(4),
       ]);
-      items = [...(ls || []).map((l) => ({ l: l.company, s: [l.city, STATUS[l.status]?.l].filter(Boolean).join(" · "), go: () => openLead(l.id) })), ...(rs || []).map((r) => ({ l: `${r.rfq_no} · ${r.company}`, s: "RFQ", go: () => ACT.rfq({ dataset: { id: r.id } }) })), ...items];
+      if (my !== seq) return; // a newer search already ran
+      const recs = [...(ls || []).map((l) => ({ l: l.company, s: [l.city, STATUS[l.status]?.l].filter(Boolean).join(" · "), i: "list", go: () => openLead(l.id) })), ...(rs || []).map((r) => ({ l: `${r.rfq_no} · ${r.company}`, s: "RFQ", i: "inbox", go: () => ACT.rfq({ dataset: { id: r.id } }) }))];
+      if (recs.length) recs[0].head = L("Leads aur RFQs", "Leads & RFQs");
+      const cur = items[sel];
+      items = [...feats, ...recs]; sel = Math.max(0, items.indexOf(cur)); draw();
     }
-    sel = 0; draw();
   };
-  inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 200); };
+  inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 160); };
   inp.onkeydown = (e) => {
     if (e.key === "ArrowDown") { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault(); }
     if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
