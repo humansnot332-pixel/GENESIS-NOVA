@@ -3351,10 +3351,11 @@ function outlookCard(o, ro) {
       <div><label class="f">Application (client) ID</label><input class="input mono" id="olId" value="${h(o.client_id || "")}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" maxlength="36"></div>
       <div><label class="f">Directory (tenant) ID</label><input class="input mono" id="olTen" value="${h(o.tenant_id || "")}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" maxlength="36"></div></div>
       <div class="row" style="margin-top:12px">${ro ? "" : `<button class="btn primary" id="olSave">Save</button>`}${ok ? `<button class="btn" id="olTest">🔗 ${L("Mera Outlook connect karke test karo", "Connect my Outlook & test")}</button>` : ""}</div></fieldset>
-    ${ok && !ro ? `<div class="olsrv">
+    ${!ro ? `<div class="olsrv">
       <div class="row" style="gap:8px"><h4 style="margin:0">⚡ ${L("Server sync — CRM band ho tab bhi replies + attachments", "Server sync — replies + attachments even while the CRM is closed")}</h4><span class="sp" style="flex:1"></span>
         <span class="badge ${o.server ? "good" : ""}" id="olSrvOn">${o.server ? L("Chalu · har 5 min", "On · every 5 min") : L("Band", "Off")}</span></div>
       <ol class="steps">
+        ${ok ? "" : `<li>${L("Pehle upar wale steps karke Client ID + Tenant ID <b>Save</b> karo", "First do the steps above and <b>Save</b> the Client ID + Tenant ID")} — <b style="color:var(--bad)">${L("abhi baaki", "not done yet")}</b></li>`}
         <li>${L("Usi app mein", "In the same app")}: <b>API permissions → Add a permission → Microsoft Graph → Application permissions → Mail.Read</b> → Add → <b>Grant admin consent</b></li>
         <li><b>Certificates &amp; secrets → New client secret</b> (24 months) → ${L("uski <b>Value</b> copy karke neeche daalo", "copy its <b>Value</b> and paste it below")}</li>
         <li>${L("Directory (tenant) ID upar bhara hona chahiye", "The Directory (tenant) ID above must be filled")}${o.tenant_id ? " ✔" : ` — <b style="color:var(--bad)">${L("abhi khaali hai", "empty right now")}</b>`}</li>
@@ -3362,7 +3363,7 @@ function outlookCard(o, ro) {
       <div class="row" style="gap:8px;align-items:flex-end">
         <div style="flex:1;min-width:220px"><label class="f">Client secret (Value)</label><input class="input mono" id="olSec" type="password" autocomplete="off" maxlength="300" placeholder="${L("yahan paste karo — save ke baad dikhta nahi", "paste here — hidden once saved")}"></div>
         <button class="btn" id="olSecSave">${L("Secret save karo", "Save secret")}</button>
-        <button class="btn primary" id="olSrvTest">${L("Server sync test karo", "Test server sync")}</button></div>
+        <button class="btn primary" id="olSrvTest"${ok ? "" : " disabled"}>${L("Server sync test karo", "Test server sync")}</button></div>
       <div id="olSrvSt" class="mu" style="font-size:12.5px;margin-top:8px"></div>
       <div id="olSrvRes"></div>
       <p class="mu" style="font-size:12px;margin:8px 0 0">${h(L("Application permission se app company ke mailboxes padh sakta hai; CRM sirf un logon ke inbox dekhta hai jinka mail app Outlook hai, aur unmein se sirf customers ke replies + enquiry mails rakhta hai. Chaho toh Exchange mein ApplicationAccessPolicy se ise sirf CRM users tak limit kar do.", "With an application permission the app can read the company's mailboxes; the CRM only looks at the inboxes of people whose mail app is Outlook, and keeps only customers' replies + enquiry mails. You can limit it to CRM users with an Exchange ApplicationAccessPolicy."))}</p>
