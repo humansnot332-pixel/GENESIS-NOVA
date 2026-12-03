@@ -94,6 +94,9 @@ export function wireDateBar(root, key, st, onChange) {
     pop.style.left = "0px";
     const r = pop.getBoundingClientRect();
     if (r.right > innerWidth - 8) pop.style.left = Math.min(0, innerWidth - 8 - r.right) + "px";
+    // a bar low on the screen: scroll so the whole panel shows (measured from the button: the panel itself is still mid-animation)
+    const need = btn.getBoundingClientRect().bottom + 8 + pop.offsetHeight + 12 - innerHeight;
+    if (need > 0) scrollBy({ top: need, behavior: "smooth" });
     document.addEventListener("pointerdown", outside, true); document.addEventListener("keydown", esc, true);
     (bar.querySelector(".db-opt.on") || bar.querySelector(".db-opt"))?.focus({ preventScroll: true });
   }

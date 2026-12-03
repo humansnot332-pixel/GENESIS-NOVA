@@ -1618,3 +1618,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
 @media (max-width: 640px) { .ib-sync { margin-left: 0; width: 100%; } .ib-tabs .qtab { padding: 8px 6px; font-size: 12.5px; } }
 .ib-tabs .qtab { padding: 7px 12px; font-size: 13.5px; } .ib-sync > span { white-space: nowrap; }
 @media (max-width: 640px) { .ib-tabs .ib-ic { display: none; } .ib-tabs .qtab { padding: 8px 4px; font-size: 12.5px; gap: 4px; } .ib-sync { font-size: 12px; gap: 6px; } }
+
+/* v141 · a date panel or search list opened while the page is still animating in stays on top
+   (the page's entrance animation makes each block its own layer, so a later table used to paint over the panel) */
+.page > :has(.datebar.open, .qcs-list, .cclist), .page > .datebar.open { position: relative; z-index: 45; }
