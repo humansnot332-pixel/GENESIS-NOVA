@@ -601,8 +601,7 @@ function doneCard(rows) {
   const chip = (g, v, t) => `<button type="button" class="chip ${D[g] === v ? "on" : ""}" data-dn="${g}:${v}">${t}</button>`;
   return `<div class="card sec at-done"><div class="card-h"><h3>✅ ${L("Approve / reject kiye hue", "Approved & rejected")} <span class="badge">${rows.length}</span></h3><span class="sp"></span>
       <label class="srch at-dq"><input class="input" id="dnQ" type="search" placeholder="${h(L("Naam se dhoondo…", "Search by name…"))}" value="${h(D.q)}"></label></div>
-    <div class="card-b"><div class="at-dnf"><div class="chips">${chip("k", "", L("Sab", "All"))}${chip("k", "leave", "🌴 " + L("Leaves", "Leaves"))}${chip("k", "ticket", "🎫 " + L("Tickets", "Tickets"))}</div>
-      <div class="chips">${chip("s", "", L("Sab", "All"))}${chip("s", "approved", "✓ " + L("Approved", "Approved"))}${chip("s", "rejected", "✕ " + L("Rejected", "Rejected"))}${chip("s", "cancelled", L("Baad mein cancel", "Cancelled later"))}</div></div>
+    <div class="card-b"><div class="chips at-dnf"><button type="button" class="chip ${!D.k && !D.s ? "on" : ""}" data-dn="all">${L("Sab", "All")}</button><span class="at-dsep"></span>${chip("k", "leave", "🌴 " + L("Leaves", "Leaves"))}${chip("k", "ticket", "🎫 " + L("Tickets", "Tickets"))}<span class="at-dsep"></span>${chip("s", "approved", "✓ " + L("Approved", "Approved"))}${chip("s", "rejected", "✕ " + L("Rejected", "Rejected"))}${chip("s", "cancelled", L("Baad mein cancel", "Cancelled later"))}</div>
       <div id="dnList"></div></div></div>`;
 }
 function doneList(rows) {
@@ -621,8 +620,10 @@ function doneList(rows) {
 function wireDone(box, rows) {
   const card = $(".at-done", box); if (!card) return;
   const draw = () => { $("#dnList", card).innerHTML = doneList(rows); $("#dnMore", card)?.addEventListener("click", () => { D.n += 20; draw(); }); };
-  $$("[data-dn]", card).forEach((b) => b.onclick = () => { const [g, v] = b.dataset.dn.split(":"); D[g] = v; D.n = 12;
-    $$(`[data-dn^="${g}:"]`, card).forEach((x) => x.classList.toggle("on", x === b)); draw(); });
+  // one "All"; Leaves / Tickets and Approved / Rejected / Cancelled combine — click an on chip again to turn it off
+  $$("[data-dn]", card).forEach((b) => b.onclick = () => {
+    if (b.dataset.dn === "all") { D.k = ""; D.s = ""; } else { const [g, v] = b.dataset.dn.split(":"); D[g] = D[g] === v ? "" : v; }
+    D.n = 12; $$("[data-dn]", card).forEach((x) => { const [g, v] = x.dataset.dn.split(":"); x.classList.toggle("on", g === "all" ? !D.k && !D.s : D[g] === v); }); draw(); });
   $("#dnQ", card).oninput = (e) => { D.q = e.target.value; D.n = 12; draw(); };
   draw();
 }
