@@ -1635,3 +1635,10 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .btn.tm-dist svg { color: var(--warn); fill: var(--warn-soft); }
 .btn.tm-dist:hover { border-color: var(--warn); }
 .btn.primary { font-weight: 600; box-shadow: 0 1px 2px rgba(15,118,110,.25); }
+
+/* search box with an icon inside (Renewals) */
+.srch { position: relative; display: inline-flex; align-items: center; flex: 0 1 320px; min-width: 220px; }
+.srch svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--mu, #6b7280); pointer-events: none; }
+.srch .input { width: 100%; padding-left: 34px; }
+.toolbar:has(+ .ren-filters) { margin-bottom: 8px; }
+@media (max-width: 600px) { .ren-filters .srch, .ren-filters select.input { flex: 1 1 100%; max-width: none !important; } }
