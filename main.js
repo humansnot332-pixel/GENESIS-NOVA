@@ -3005,7 +3005,7 @@ VIEWS.reports = async (el) => {
     </div>
     <div class="card"><div class="card-h"><h3>Calls per day</h3></div><div class="card-b">${barChart(series, { height: 210, label: "Calls per day", hiLast: series.endsToday })}</div></div>
     <div class="cols sec">
-      <div class="card"><div class="card-h"><h3>${isMgr() ? "Team performance" : "Meri performance"}</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th class="num">Calls</th><th class="num">Avg / din</th><th class="num">Positive</th><th class="num">Conversion</th></tr></thead><tbody>
+      <div class="card rp-team"><div class="card-h"><h3>${isMgr() ? "Team performance" : L("Meri performance", "My performance")}</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th class="num">Calls</th><th class="num">Avg / din</th><th class="num">Positive</th><th class="num">Conversion</th></tr></thead><tbody>
         ${rows.map((r) => `<tr style="cursor:default"><td class="co">${h(r.name)}</td><td class="num">${num(r.calls)}</td><td class="num">${r.avg.toFixed(1)}</td><td class="num">${num(r.pos)}</td><td class="num">${r.conv.toFixed(1)}%</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Is period mein koi call nahi</td></tr>`}</tbody></table></div></div>
       <div class="stack"><div class="card"><div class="card-h"><h3>Funnel</h3></div><div class="card-b">${hbars(STATUSES.map(([k, l]) => ({ l, v: bs[k] || 0 })))}</div></div>
         <div class="card"><div class="card-h"><h3>Lead sources</h3></div><div class="card-b">${hbars(Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: SOURCES[k] || k, v })))}</div></div></div>
@@ -3379,7 +3379,7 @@ async function olSrvStatus(el) {
   if (!s) return;
   const ago = (t) => t ? dOnly(t) + " " + new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
   box.innerHTML = `${s.secret ? `🔑 ${L("Secret saved", "Secret saved")} ••••${h(s.secret_tail || "")}` : `🔑 ${L("Secret abhi nahi daala", "No secret yet")}`}
-    ${(s.users || []).length ? `<div class="olsrv-u">${s.users.map((u) => `<div class="row" style="gap:8px;flex-wrap:nowrap"><b>${h(u.name)}</b><span class="mono">${h(u.email)}</span><span class="sp" style="flex:1"></span>
+    ${(s.users || []).length ? `<div class="olsrv-u">${s.users.map((u) => `<div class="row" style="gap:4px 8px;flex-wrap:wrap"><b>${h(u.name)}</b><span class="mono" style="overflow-wrap:anywhere">${h(u.email)}</span><span class="sp" style="flex:1"></span>
       ${u.run_at ? `<span class="badge ${u.ok ? "good" : "bad"}">${u.ok ? "✔ " + ago(u.run_at) : "✖ " + h(u.error || "")}</span>` : `<span class="badge">${L("abhi chala nahi", "not run yet")}</span>`}</div>`).join("")}</div>`
       : `<div>${L("Kisi user ka mail app Outlook nahi hai — har Outlook user apne naam pe click → Mera profile → Email kholne ke liye → Outlook (web) → Save.", "Nobody's mail app is Outlook — each Outlook user clicks their name → My profile → Open emails in → Outlook (web) → Save.")}</div>`}`;
 }

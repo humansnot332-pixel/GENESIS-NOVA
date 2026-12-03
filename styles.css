@@ -159,7 +159,7 @@ label.f { display: block; font-size: 12px; font-weight: 600; color: var(--tx-2);
 .card-h h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .card-h .sp { flex: 1; }
 .card-b { padding: 16px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .kpi { padding: 14px 16px; cursor: default; }
 .kpi[data-go] { cursor: pointer; }
 .kpi[data-go]:hover { border-color: var(--line-2); }
@@ -1674,3 +1674,13 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .at-rc > .cf-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .at-rsave { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 @media (max-width: 980px) { .at-rgrid { grid-template-columns: 1fr; } .at-rc + .at-rc { border-left: 0; padding-left: 0; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); } }
+
+/* v151 UI sweep */
+@media (max-width: 1300px) and (min-width: 641px) { .kpis:has(> :nth-child(8):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.rp-team { align-self: start; }
+.check:has(> b) { display: block; } .check:has(> b) > input { vertical-align: -2px; margin-right: 6px; }
+.row > .badge { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; max-width: 100%; }
+.ib-sync { flex-wrap: wrap; row-gap: 6px; }
+.banner > .btn { flex: none; }
+.card-h > .btn { flex: none; }
+@media (max-width: 640px) { .card-h { flex-wrap: wrap; } }
