@@ -1628,3 +1628,10 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .olsrv h4 { font-size: 14px; }
 .olsrv-u { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .olsrv-u .row { padding: 4px 0; border-bottom: 1px solid var(--line); }
+
+/* Team page buttons: one primary, soft accent for secondary create, amber bolt for distribute */
+.btn.soft { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+.btn.soft:hover { background: var(--accent); color: var(--on-accent); }
+.btn.tm-dist svg { color: var(--warn); fill: var(--warn-soft); }
+.btn.tm-dist:hover { border-color: var(--warn); }
+.btn.primary { font-weight: 600; box-shadow: 0 1px 2px rgba(15,118,110,.25); }

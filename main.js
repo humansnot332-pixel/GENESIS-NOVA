@@ -3033,7 +3033,7 @@ VIEWS.team = async (el) => {
   const cnt = cnt0 || {};
   const phones = {}; (subs || []).forEach((x) => { phones[x.user_id] = (phones[x.user_id] || 0) + 1; });
   el.innerHTML = `<div class="toolbar"><span class="mu">${S.team.filter((u) => u.active).length} active users · ${S.team.filter(online).length} online</span><span class="sp" style="flex:1"></span>
-    <button class="btn" data-act="distribute">⚡ Pool auto-distribute</button><button class="btn primary" data-act="addUser">${ic("plus")} User</button></div>
+    <span class="tb-acts"><button class="btn tm-dist" data-act="distribute" title="${h(L("Free pool ke leads team mein baanto (har user ko max 250)", "Share the free-pool leads across the team (up to 250 each)"))}">${ic("zap")} ${L("Pool auto-distribute", "Auto-distribute pool")}</button><button class="btn primary" data-act="addUser">${ic("userPlus")} ${L("Naya user", "Add user")}</button></span></div>
   ${isAdmin() ? tm.teamsCardHtml() : ""}
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th>Role</th><th>${L("Pages", "Pages")}</th><th>Categories</th><th class="num">Target</th><th class="num">Open leads</th><th>Last seen</th><th>Status</th><th></th></tr></thead><tbody>
   ${S.team.map((u) => `<tr style="cursor:default"><td><div class="tm-person"><span class="av-w">${AV.avatar(u, 40)}<span class="dot ${online(u) ? "on" : ""}" title="${online(u) ? "Online" : "Offline"}"></span></span>
@@ -3664,7 +3664,7 @@ VIEWS.automation = async (el) => {
         ${lq.recent_rejected?.length ? `<details style="margin-top:10px"><summary class="mu" style="cursor:pointer">${L("Haal ke reject (kyun)", "Recent rejections (why)")}</summary>
           <div style="margin-top:6px">${lq.recent_rejected.map((x) => `<div class="mu" style="font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line)"><b style="color:var(--tx)">${h(x.company)}</b>${x.city ? " · " + h(x.city) : ""} — ${h(x.reason || "")}</div>`).join("")}</div></details>` : ""}
       </div></div>` : ""}
-      <div class="card"><div class="card-h"><h3>Abhi chalao</h3></div><div class="card-b"><p class="mu" style="margin-top:0">Schedule ka wait kiye bina abhi naye leads/RFQs lao.</p><button class="btn primary" data-act="runIngest">${ic("play")} Run now</button> <button class="btn" data-act="distribute">⚡ Pool distribute</button></div></div>
+      <div class="card"><div class="card-h"><h3>Abhi chalao</h3></div><div class="card-b"><p class="mu" style="margin-top:0">Schedule ka wait kiye bina abhi naye leads/RFQs lao.</p><button class="btn primary" data-act="runIngest">${ic("play")} Run now</button> <button class="btn tm-dist" data-act="distribute">${ic("zap")} ${L("Pool distribute", "Distribute pool")}</button></div></div>
       <div class="card"><div class="card-h"><h3>Run history</h3><span class="sp"></span><button class="btn sm ghost" data-act="go" data-go="automation">${ic("refresh")}</button></div><div class="card-b" style="padding:4px 16px">
         ${(runs || []).length ? (runs || []).slice(0, 5).map(runRow).join("") + ((runs || []).length > 5 ? `<details class="au-more"><summary><span class="au-more-l">${L(`Baaki ${runs.length - 5} dikhao`, `Show ${runs.length - 5} more`)}</span><span class="au-more-h">${L("Kam dikhao", "Show less")}</span><span class="au-chev" aria-hidden="true">▾</span></summary><div>${runs.slice(5).map(runRow).join("")}</div></details>` : "") : '<div class="empty">Abhi tak koi run nahi</div>'}
       </div></div>
