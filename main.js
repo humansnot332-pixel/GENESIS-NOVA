@@ -3351,10 +3351,60 @@ function outlookCard(o, ro) {
       <div><label class="f">Application (client) ID</label><input class="input mono" id="olId" value="${h(o.client_id || "")}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" maxlength="36"></div>
       <div><label class="f">Directory (tenant) ID</label><input class="input mono" id="olTen" value="${h(o.tenant_id || "")}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" maxlength="36"></div></div>
       <div class="row" style="margin-top:12px">${ro ? "" : `<button class="btn primary" id="olSave">Save</button>`}${ok ? `<button class="btn" id="olTest">🔗 ${L("Mera Outlook connect karke test karo", "Connect my Outlook & test")}</button>` : ""}</div></fieldset>
+    ${ok && !ro ? `<div class="olsrv">
+      <div class="row" style="gap:8px"><h4 style="margin:0">⚡ ${L("Server sync — CRM band ho tab bhi replies + attachments", "Server sync — replies + attachments even while the CRM is closed")}</h4><span class="sp" style="flex:1"></span>
+        <span class="badge ${o.server ? "good" : ""}" id="olSrvOn">${o.server ? L("Chalu · har 5 min", "On · every 5 min") : L("Band", "Off")}</span></div>
+      <ol class="steps">
+        <li>${L("Usi app mein", "In the same app")}: <b>API permissions → Add a permission → Microsoft Graph → Application permissions → Mail.Read</b> → Add → <b>Grant admin consent</b></li>
+        <li><b>Certificates &amp; secrets → New client secret</b> (24 months) → ${L("uski <b>Value</b> copy karke neeche daalo", "copy its <b>Value</b> and paste it below")}</li>
+        <li>${L("Directory (tenant) ID upar bhara hona chahiye", "The Directory (tenant) ID above must be filled")}${o.tenant_id ? " ✔" : ` — <b style="color:var(--bad)">${L("abhi khaali hai", "empty right now")}</b>`}</li>
+        <li><b>${L("Server sync test karo", "Test server sync")}</b> — ${L("pass hote hi har 5 min apne aap chalega", "once it passes it runs every 5 min by itself")}</li></ol>
+      <div class="row" style="gap:8px;align-items:flex-end">
+        <div style="flex:1;min-width:220px"><label class="f">Client secret (Value)</label><input class="input mono" id="olSec" type="password" autocomplete="off" maxlength="300" placeholder="${L("yahan paste karo — save ke baad dikhta nahi", "paste here — hidden once saved")}"></div>
+        <button class="btn" id="olSecSave">${L("Secret save karo", "Save secret")}</button>
+        <button class="btn primary" id="olSrvTest">${L("Server sync test karo", "Test server sync")}</button></div>
+      <div id="olSrvSt" class="mu" style="font-size:12.5px;margin-top:8px"></div>
+      <div id="olSrvRes"></div>
+      <p class="mu" style="font-size:12px;margin:8px 0 0">${h(L("Application permission se app company ke mailboxes padh sakta hai; CRM sirf un logon ke inbox dekhta hai jinka mail app Outlook hai, aur unmein se sirf customers ke replies + enquiry mails rakhta hai. Chaho toh Exchange mein ApplicationAccessPolicy se ise sirf CRM users tak limit kar do.", "With an application permission the app can read the company's mailboxes; the CRM only looks at the inboxes of people whose mail app is Outlook, and keeps only customers' replies + enquiry mails. You can limit it to CRM users with an Exchange ApplicationAccessPolicy."))}</p>
+    </div>` : ""}
     <p class="mu" style="font-size:12.5px;margin-bottom:0">${h(L("Save ke baad har Outlook user ko CRM ke upar “Outlook connect karo” ka 1-click button dikhega. Ek baar connect kiya toh browser band karne ke baad bhi connected rehta hai (logout karne pe hat jata hai).", "After saving, every Outlook user sees a 1-click “Connect Outlook” button at the top of the CRM. Once connected it stays connected after the browser is closed (logging out disconnects it)."))}</p>
   </div></div>`;
 }
+// server sync status: secret saved? + each Outlook user's last run
+async function olSrvStatus(el) {
+  const box = $("#olSrvSt", el); if (!box) return;
+  const { data: s } = await sb.rpc("outlook_server_status");
+  if (!s) return;
+  const ago = (t) => t ? dOnly(t) + " " + new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
+  box.innerHTML = `${s.secret ? `🔑 ${L("Secret saved", "Secret saved")} ••••${h(s.secret_tail || "")}` : `🔑 ${L("Secret abhi nahi daala", "No secret yet")}`}
+    ${(s.users || []).length ? `<div class="olsrv-u">${s.users.map((u) => `<div class="row" style="gap:8px;flex-wrap:nowrap"><b>${h(u.name)}</b><span class="mono">${h(u.email)}</span><span class="sp" style="flex:1"></span>
+      ${u.run_at ? `<span class="badge ${u.ok ? "good" : "bad"}">${u.ok ? "✔ " + ago(u.run_at) : "✖ " + h(u.error || "")}</span>` : `<span class="badge">${L("abhi chala nahi", "not run yet")}</span>`}</div>`).join("")}</div>`
+      : `<div>${L("Kisi user ka mail app Outlook nahi hai (Team → user → Email kholne ke liye).", "Nobody's mail app is Outlook (Team → user → Open emails in).")}</div>`}`;
+}
 function wireOutlookCard(el, o) {
+  olSrvStatus(el).catch(() => {});
+  $("#olSecSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
+    const v = $("#olSec", el).value.trim(); if (!v) return toast(L("Pehle secret ki Value paste karo", "Paste the secret's Value first"), true);
+    const { error } = await sb.rpc("set_integration_key", { p_name: "ms_client_secret", p_value: v }); if (error) throw error;
+    $("#olSec", el).value = ""; toast(L("Secret vault mein save ✔ — ab test karo", "Secret saved in the vault ✔ — now test it")); olSrvStatus(el);
+  }));
+  $("#olSrvTest", el)?.addEventListener("click", (e) => busy(e.target, async () => {
+    const out = $("#olSrvRes", el);
+    const { data, error } = await sb.functions.invoke("outlook-sync", { body: { action: "test" } });
+    let d = data;
+    if (error) { try { d = await error.context.json(); } catch { d = { ok: false, error: error.message }; } }
+    if (d?.error) { out.innerHTML = `<div class="banner" style="margin-top:10px;background:var(--bad-soft);border-color:transparent"><div>✖ ${h(d.error)}</div></div>`; olSrvStatus(el); return; }
+    const us = d?.users || [];
+    out.innerHTML = `<div class="banner" style="margin-top:10px"><div>${us.length ? us.map((u) => u.ok
+      ? `✔ <b>${h(u.email)}</b> — ${u.replies} ${L("naye replies", "new replies")}, ${u.files} files, ${u.receipts} read receipts, ${u.rfqs} RFQs`
+      : `✖ <b>${h(u.email)}</b> — ${h(u.error)}`).join("<br>") : L("Kisi user ka mail app Outlook nahi hai", "Nobody's mail app is Outlook")}</div></div>`;
+    if (us.some((u) => u.ok)) {
+      S.settings.outlook = { ...(S.settings.outlook || {}), server: true };
+      const b = $("#olSrvOn", el); if (b) { b.className = "badge good"; b.textContent = L("Chalu · har 5 min", "On · every 5 min"); }
+      startOutlookAutoSync(); toast(L("✅ Server sync chalu — ab CRM band ho tab bhi Outlook replies aayenge", "✅ Server sync is on — Outlook replies now come in even while the CRM is closed"));
+    }
+    olSrvStatus(el);
+  }));
   $$("[data-copy]", el).forEach((b) => b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copy).then(() => toast(L("Copied ✔", "Copied ✔")), () => prompt("Copy", b.dataset.copy)); });
   $("#olTest", el)?.addEventListener("click", (e) => busy(e.target, outlookConnect));
   $("#olSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {

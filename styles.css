@@ -1622,3 +1622,9 @@ details.stg > summary::-webkit-details-marker { display: none; }
 /* v141 · a date panel or search list opened while the page is still animating in stays on top
    (the page's entrance animation makes each block its own layer, so a later table used to paint over the panel) */
 .page > :has(.datebar.open, .qcs-list, .cclist), .page > .datebar.open { position: relative; z-index: 45; }
+
+/* v142 · Outlook server sync section (Company settings) */
+.olsrv { margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--line-2); border-radius: 12px; background: var(--surface-2, var(--surface)); }
+.olsrv h4 { font-size: 14px; }
+.olsrv-u { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.olsrv-u .row { padding: 4px 0; border-bottom: 1px solid var(--line); }

@@ -863,7 +863,7 @@ export async function viewInbox(el, params = {}) {
     <div class="ib-sync">
       <span class="ib-dot ${msOk ? (stale ? "warn" : "ok") : ""}" aria-hidden="true"></span>
       <span title="${h(stale ? L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code") : "")}">Gmail ${msOk ? (stale ? "· " + L("sync ruka hua", "sync stopped") : ms.last_sync ? "· " + h(ago(ms.last_sync)) : "· " + L("pehli sync baaki", "waiting for first sync")) : "· " + L("connect nahi", "not connected")}</span>
-      ${olReady && outlookConnected() ? `<span class="mu">· Outlook ✓</span>` : ""}
+      ${olReady && (outlookConnected() || outlookServer()) ? `<span class="mu">· Outlook ✓${outlookServer() ? " " + L("(auto)", "(auto)") : ""}</span>` : ""}
       <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button>
       ${olReady ? `<button class="btn sm ghost" id="ibOutlook">${outlookConnected() ? "🔄 Outlook" : "🔗 Outlook"}</button>` : `<button class="btn sm ghost" id="ibOutHelp">Outlook?</button>`}
     </div>
@@ -880,7 +880,7 @@ export async function viewInbox(el, params = {}) {
         <div class="ib-sub">${r.files > 0 ? `<span title="${h(L(r.files + " photo / file", r.files + " picture(s) / file(s)"))}">📎 </span>` : ""}${h(r.subject || "(no subject)")}</div>
         <div class="ib-snip">${h(onlyReply(r.snippet || ""))}</div>
         <div class="row" style="gap:6px;margin-top:4px">${intentBadge(r.intent)}${team ? `<span class="mu" style="font-size:12px">${h(userName(r.user_id))}</span>` : ""}</div>
-      </div>`).join("") || `<div class="empty"><b>Abhi koi reply nahi</b>${msOk || outlookConnected() ? "Jin companies ko CRM se mail kiya hai, unke reply yahan aayenge." : "Pehle upar se Gmail / Outlook connect karo."}</div>`}</div>
+      </div>`).join("") || `<div class="empty"><b>Abhi koi reply nahi</b>${msOk || outlookConnected() || outlookServer() ? "Jin companies ko CRM se mail kiya hai, unke reply yahan aayenge." : "Pehle upar se Gmail / Outlook connect karo."}</div>`}</div>
     <div class="card ib-read" id="ibRead"><div class="empty">← Koi reply select karo</div></div></div>`
   : `${IB.tab === "confirm" && sentRows.some((r) => r.user_id === S.me.id) ? `<div class="banner" style="margin:0 0 12px;align-items:center">📝 <div style="flex:1">${h(L("Ye mails CRM ne Gmail / Outlook mein kholi thi — Send hua ya nahi, CRM ko pata nahi. Customer ne khola ya reply aaya toh apne aap “Bheje gaye” mein chali jayengi.", "The CRM opened these in Gmail / Outlook — it can't tell whether Send was pressed. If the customer opens one or replies, it moves to “Sent” by itself."))}</div>
       <button class="btn sm" id="ibAllSent">✓ ${L("Meri sab bheji thi", "All mine were sent")}</button><button class="btn sm ghost" id="ibAllDel">✕ ${L("Meri sab hatao", "Remove all mine")}</button></div>` : ""}
@@ -1464,9 +1464,10 @@ export async function outlookConnect() {
   startOutlookAutoSync(); HOOK.refreshBadges();
   return n;
 }
+const outlookServer = () => S.settings?.outlook?.server === true;   // the server reads Outlook every 5 min (migration 124)
 export function startOutlookAutoSync() {
   clearInterval(outlookTimer);
-  if (!outlookReady()) return;
+  if (!outlookReady() || outlookServer()) return;
   if (!outlookConnected()) return outlookBanner();
   const run = () => { if (!document.hidden) outlookSync(false).then((n) => { if (n) { toast(L(`📩 ${n} naye Outlook replies`, `📩 ${n} new Outlook replies`)); HOOK.refreshBadges(); } }).catch(() => {}); };
   run();
@@ -1475,7 +1476,7 @@ export function startOutlookAutoSync() {
 // top-of-page reminder for Outlook users who haven't connected on this device yet
 function outlookBanner() {
   const el = document.getElementById("olBanner");
-  if (!el || !outlookReady() || outlookConnected() || (S.me?.mail_provider || "outlook") !== "outlook") return;
+  if (!el || !outlookReady() || outlookConnected() || outlookServer() || (S.me?.mail_provider || "outlook") !== "outlook") return;
   try { if (sessionStorage.getItem("crm_ol_skip")) return; } catch { /* ignore */ }
   el.innerHTML = `<div class="banner">📩 <div><b>${h(L("Outlook connect karo", "Connect Outlook"))}</b> — <span>${h(L("customers ke replies apne aap CRM Inbox mein aayenge (1 click, office account se login).", "customer replies will arrive in the CRM Inbox automatically (1 click, sign in with your office account)."))}</span></div>
     <button class="btn sm primary right" id="olGo">🔗 ${h(L("Connect", "Connect"))}</button><button class="btn ghost sm" id="olSkip">${h(L("Baad mein", "Later"))}</button></div>`;
