@@ -3380,7 +3380,7 @@ async function olSrvStatus(el) {
   box.innerHTML = `${s.secret ? `🔑 ${L("Secret saved", "Secret saved")} ••••${h(s.secret_tail || "")}` : `🔑 ${L("Secret abhi nahi daala", "No secret yet")}`}
     ${(s.users || []).length ? `<div class="olsrv-u">${s.users.map((u) => `<div class="row" style="gap:8px;flex-wrap:nowrap"><b>${h(u.name)}</b><span class="mono">${h(u.email)}</span><span class="sp" style="flex:1"></span>
       ${u.run_at ? `<span class="badge ${u.ok ? "good" : "bad"}">${u.ok ? "✔ " + ago(u.run_at) : "✖ " + h(u.error || "")}</span>` : `<span class="badge">${L("abhi chala nahi", "not run yet")}</span>`}</div>`).join("")}</div>`
-      : `<div>${L("Kisi user ka mail app Outlook nahi hai (Team → user → Email kholne ke liye).", "Nobody's mail app is Outlook (Team → user → Open emails in).")}</div>`}`;
+      : `<div>${L("Kisi user ka mail app Outlook nahi hai — har Outlook user apne naam pe click → Mera profile → Email kholne ke liye → Outlook (web) → Save.", "Nobody's mail app is Outlook — each Outlook user clicks their name → My profile → Open emails in → Outlook (web) → Save.")}</div>`}`;
 }
 function wireOutlookCard(el, o) {
   olSrvStatus(el).catch(() => {});
