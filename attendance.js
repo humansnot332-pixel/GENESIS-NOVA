@@ -479,10 +479,10 @@ function ticketForm(d, data, el) {
 
 // ---------------------------------------------------------------- team
 async function drawTeam(el) {
-  const [{ data, error }, { data: lt }, { data: pay }, { data: hol }, { data: st }] = await Promise.all([
+  const [{ data, error }, { data: lt }, { data: pay }, { data: hol }, { data: st }, done] = await Promise.all([
     sb.rpc("attendance_team", { p_month: A.m }), sb.rpc("leave_team").then((r) => r, () => ({ data: null })),
     isAdmin() ? sb.rpc("att_payroll", { p_month: A.m }).then((r) => r, () => ({ data: null })) : Promise.resolve({ data: null }), sb.from("holidays").select("*").gte("day", A.m.slice(0, 4) + "-01-01").order("day"),
-    sb.from("settings").select("value").eq("key", "attendance").maybeSingle()]);
+    sb.from("settings").select("value").eq("key", "attendance").maybeSingle(), doneLoad()]);
   if (error) throw error;
   const box = $("#atBody", el); if (!box) return;
   const td = todayIso(), people = data.people || [], P = data.pending || {}, cfg = data.cfg;
@@ -508,6 +508,7 @@ async function drawTeam(el) {
     </tbody></table></div><div class="at-leg">${["present", "short", "half_day", "absent", "leave", "off", "holiday", "off_worked", ...(cfg.loc?.on ? ["outside"] : [])].map((k) => `<span class="at-lg ${ST[k][2]}"><i></i>${h(ST[k][1])}</span>`).join("")}<span class="at-lg"><i class="late"></i>⏰ Late</span></div></div>
     ${pay ? payCard(pay) : ""}
     ${lt ? teamBalCard(lt, data) : ""}
+    ${doneCard(done)}
     ${isAdmin() ? `<div class="cols">
       <div class="card"><div class="card-h"><h3>🎉 ${L("Holidays", "Holidays")} ${h(A.m.slice(0, 4))}</h3></div><div class="card-b">
         <div class="row" style="gap:8px;flex-wrap:nowrap"><input class="input" type="date" id="hoD" style="max-width:170px"><input class="input" id="hoN" maxlength="80" placeholder="${h(L("jaise Diwali", "e.g. Diwali"))}"><button class="btn primary" id="hoAdd">+</button></div>
@@ -542,6 +543,7 @@ async function drawTeam(el) {
   // "Apply for leave" / "Attendance ticket" on the Team tab → open them on my own page
   $$("[data-at]", el).forEach((b) => b.onclick = () => { A.tab = "me"; A.user = null; viewAttendance(el).then(() => $(`[data-at="${b.dataset.at}"]`, el)?.click()); });
   $$("[data-dec]", box).forEach((b) => b.onclick = () => decide(b.dataset.dec, el));
+  wireDone(box, done);
   $$("[data-sat]", box).forEach((x) => x.onchange = () => x.parentElement.classList.toggle("on", x.checked));
   // office location check: IP list + GPS spot (saved with the rules)
   const LOC = { ips: [...(cfg.loc?.ips || [])], lat: cfg.loc?.lat ?? null, lng: cfg.loc?.lng ?? null };
@@ -584,6 +586,45 @@ async function drawTeam(el) {
     const { error: er } = await sb.from("settings").upsert({ key: "attendance", value: v, updated_by: S.me.id, updated_at: new Date().toISOString() }); if (er) throw er;
     toast(L("✔ Rules save", "✔ Rules saved")); viewAttendance(el);
   }));
+}
+// ---------------------------------------------------------------- decided leaves + tickets (history for Admins / team Managers)
+async function doneLoad() {
+  const pick = "id,user_id,status,decided_by,decided_at,note,reason,created_at";
+  const [lv, tk] = await Promise.all([
+    sb.from("leave_requests").select(pick + ",from_day,to_day,kind,half").not("decided_at", "is", null).order("decided_at", { ascending: false }).limit(150),
+    sb.from("att_requests").select(pick + ",day,issue,want,in_time,out_time").not("decided_at", "is", null).order("decided_at", { ascending: false }).limit(150)]);
+  return [...(lv.data || []).map((r) => ({ ...r, k: "leave" })), ...(tk.data || []).map((r) => ({ ...r, k: "ticket" }))]
+    .sort((a, b) => (b.decided_at || "").localeCompare(a.decided_at || ""));
+}
+const D = { k: "", s: "", q: "", n: 12 };
+function doneCard(rows) {
+  const chip = (g, v, t) => `<button type="button" class="chip ${D[g] === v ? "on" : ""}" data-dn="${g}:${v}">${t}</button>`;
+  return `<div class="card sec at-done"><div class="card-h"><h3>✅ ${L("Approve / reject kiye hue", "Approved & rejected")} <span class="badge">${rows.length}</span></h3><span class="sp"></span>
+      <label class="srch at-dq"><input class="input" id="dnQ" type="search" placeholder="${h(L("Naam se dhoondo…", "Search by name…"))}" value="${h(D.q)}"></label></div>
+    <div class="card-b"><div class="at-dnf"><div class="chips">${chip("k", "", L("Sab", "All"))}${chip("k", "leave", "🌴 " + L("Leaves", "Leaves"))}${chip("k", "ticket", "🎫 " + L("Tickets", "Tickets"))}</div>
+      <div class="chips">${chip("s", "", L("Sab", "All"))}${chip("s", "approved", "✓ " + L("Approved", "Approved"))}${chip("s", "rejected", "✕ " + L("Rejected", "Rejected"))}${chip("s", "cancelled", L("Baad mein cancel", "Cancelled later"))}</div></div>
+      <div id="dnList"></div></div></div>`;
+}
+function doneList(rows) {
+  const q = D.q.trim().toLowerCase();
+  const f = rows.filter((r) => (!D.k || r.k === D.k) && (!D.s || r.status === D.s) && (!q || userName(r.user_id).toLowerCase().includes(q) || userName(r.decided_by).toLowerCase().includes(q)));
+  if (!f.length) return `<div class="mu" style="padding:10px 0">${rows.length ? L("Is filter mein kuch nahi", "Nothing matches this filter") : L("Abhi tak kuch approve / reject nahi hua", "Nothing approved or rejected yet")}</div>`;
+  const when = (t) => new Date(t).toLocaleString("en-IN", { timeZone: IST, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return f.slice(0, D.n).map((r) => `<div class="at-dn">${avatar(S.teamById.get(r.user_id), 28)}<div class="at-apm">
+      <div class="at-dn1"><b>${h(userName(r.user_id))}</b> · ${r.k === "leave"
+        ? `🌴 ${h(KIND[r.kind] || r.kind)} · ${h(dLabel(r.from_day))}${r.to_day > r.from_day ? " – " + h(dLabel(r.to_day)) : ""}${r.half ? ` (${r.half === "first" ? L("pehla half", "first half") : L("doosra half", "second half")})` : ""}`
+        : `🎫 ${h(dLabel(r.day))} · ${h(ISSUE[r.issue] || r.issue)}${r.in_time ? ` · ${h(r.in_time.slice(0, 5))}` : ""}${r.out_time ? `–${h(r.out_time.slice(0, 5))}` : ""} · ${r.want === "half_day" ? "🌓 Half day" : L("Poora din", "Full day")}`}</div>
+      <div class="mu at-dn2">${r.reason ? `“${h(r.reason)}” · ` : ""}${r.note ? `💬 ${h(r.note)} · ` : ""}${r.status === "rejected" ? L("Reject:", "Rejected by") : L("Approve:", "Approved by")} <b>${h(userName(r.decided_by) || "—")}</b>, ${h(when(r.decided_at))}</div></div>
+      <div class="at-rqa">${reqPill(r.status)}</div></div>`).join("")
+    + (f.length > D.n ? `<button type="button" class="btn sm ghost at-more" id="dnMore">${L(`Aur dikhao (${f.length - D.n})`, `Show more (${f.length - D.n})`)}</button>` : "");
+}
+function wireDone(box, rows) {
+  const card = $(".at-done", box); if (!card) return;
+  const draw = () => { $("#dnList", card).innerHTML = doneList(rows); $("#dnMore", card)?.addEventListener("click", () => { D.n += 20; draw(); }); };
+  $$("[data-dn]", card).forEach((b) => b.onclick = () => { const [g, v] = b.dataset.dn.split(":"); D[g] = v; D.n = 12;
+    $$(`[data-dn^="${g}:"]`, card).forEach((x) => x.classList.toggle("on", x === b)); draw(); });
+  $("#dnQ", card).oninput = (e) => { D.q = e.target.value; D.n = 12; draw(); };
+  draw();
 }
 function decide(spec, el) {
   const [k, id, yes] = spec.split(":"), ok = yes === "1";

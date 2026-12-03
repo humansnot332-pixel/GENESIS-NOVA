@@ -49,6 +49,7 @@ export const FEATURES = [
   ["attendance", "Leave balance", "Leave balance", "leave balance casual comp-off chhutti", { find: "balance", pre: '[data-at-tab="me"]' }],
   ["attendance", "Leave ki request", "Ask for leave", "leave request apply chhutti holiday off", { find: ["Meri leaves", "My leaves"], pre: '[data-at-tab="me"]' }],
   ["attendance", "Attendance tickets", "Attendance tickets", "attendance ticket late correction missed punch", { find: "Attendance tickets", pre: '[data-at-tab="me"]' }],
+  ["attendance", "Approve / reject kiye hue", "Approved & rejected (leave / tickets)", "approved rejected history decided leave ticket kisne approve kiya", { find: ["Approve / reject kiye hue", "Approved & rejected"], pre: '[data-at-tab="team"]', mgr: true }],
   ["attendance", "Holidays", "Holidays", "holiday list chhutti festival", { find: "Holidays", pre: '[data-at-tab="team"]', admin: true }],
   ["attendance", "Office ke rules (timing, late mark)", "Office rules (timing, late mark)", "office rules timing late mark location", { find: ["Office ke rules", "Office rules"], pre: '[data-at-tab="team"]', admin: true }],
   ["attendance", "Salary sheet", "Salary sheet", "salary payroll sheet month export", { find: "Salary sheet", pre: '[data-at-tab="team"]', mgr: true }],
