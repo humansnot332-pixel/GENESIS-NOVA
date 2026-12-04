@@ -235,7 +235,7 @@ function startOffline(b) {
   dispatchEvent(new CustomEvent("crm:net", { detail: { down: true } }));
 }
 let brandP = null; // the login screen can draw twice at boot → ask for the branding once
-const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, mail_provider, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at";
+const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at";
 async function start() {
   fx?.stop(); fx = null;
   const { data: { session } } = await sb.auth.getSession();
@@ -3383,9 +3383,19 @@ async function olSrvStatus(el) {
   if (!s) return;
   const ago = (t) => t ? dOnly(t) + " " + new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
   box.innerHTML = `${s.secret ? `🔑 ${L("Secret saved", "Secret saved")} ••••${h(s.secret_tail || "")}` : `🔑 ${L("Secret abhi nahi daala", "No secret yet")}`}
+    <div class="mu" style="font-size:12.5px;margin-top:6px">${L("Server sirf unka mailbox padhta hai jinhone CRM se Outlook login kiya hai (Inbox → Outlook → Connect).", "The server reads only the mailboxes of people who logged in to Outlook from the CRM (Inbox → Outlook → Connect).")}</div>
     ${(s.users || []).length ? `<div class="olsrv-u">${s.users.map((u) => `<div class="row" style="gap:4px 8px;flex-wrap:wrap"><b>${h(u.name)}</b><span class="mono" style="overflow-wrap:anywhere">${h(u.email)}</span><span class="sp" style="flex:1"></span>
-      ${u.run_at ? `<span class="badge ${u.ok ? "good" : "bad"}">${u.ok ? "✔ " + ago(u.run_at) : "✖ " + h(u.error || "")}</span>` : `<span class="badge">${L("abhi chala nahi", "not run yet")}</span>`}</div>`).join("")}</div>`
-      : `<div>${L("Kisi user ka mail app Outlook nahi hai — har Outlook user apne naam pe click → Mera profile → Email kholne ke liye → Outlook (web) → Save.", "Nobody's mail app is Outlook — each Outlook user clicks their name → My profile → Open emails in → Outlook (web) → Save.")}</div>`}`;
+      ${u.on ? `<span class="badge good">🔗 ${L("login hai · padh raha", "logged in · read")}</span>
+        ${u.run_at ? `<span class="badge ${u.ok ? "good" : "bad"}">${u.ok ? "✔ " + ago(u.run_at) : "✖ " + h(u.error || "")}</span>` : `<span class="badge">${L("abhi chala nahi", "not run yet")}</span>`}
+        <button class="btn sm ghost" data-oloff="${u.id}" data-olname="${h(u.name)}">${L("Band karo", "Turn off")}</button>`
+      : `<span class="badge">${L("login nahi · nahi padhta", "not logged in · not read")}</span>`}</div>`).join("")}</div>`
+      : `<div>${L("Abhi kisi ne Outlook login nahi kiya — user Inbox → Outlook → Connect dabaye.", "Nobody has logged in to Outlook yet — the user presses Inbox → Outlook → Connect.")}</div>`}`;
+  box.querySelectorAll("[data-oloff]").forEach((b) => b.onclick = async () => {
+    if (!(await confirmBox(L(`${b.dataset.olname} ka Outlook server sync band karna hai? Unka mailbox ab nahi padha jayega (wo khud dobara Connect karke on kar sakte hain).`, `Turn off Outlook server sync for ${b.dataset.olname}? Their mailbox will no longer be read (they can Connect again themselves).`), L("Haan, band karo", "Yes, turn off")))) return;
+    const { error } = await sb.rpc("outlook_link", { p_on: false, p_user: b.dataset.oloff });
+    if (error) return toast(error.message, true);
+    toast(L("✔ Band ho gaya", "✔ Turned off")); olSrvStatus(el).catch(() => {});
+  });
 }
 function wireOutlookCard(el, o) {
   olSrvStatus(el).catch(() => {});

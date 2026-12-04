@@ -891,15 +891,17 @@ export async function viewInbox(el, params = {}) {
     <div class="qtabs ib-tabs" role="tablist">${TABS.map(([k, i, l, n]) => `<button class="qtab ${IB.tab === k ? "on" : ""}" data-ibt="${k}" role="tab" aria-selected="${IB.tab === k}"><span class="ib-ic" aria-hidden="true">${i}</span>${l}${n ? `<span class="qtab-n on">${n}</span>` : ""}</button>`).join("")}</div>
     <div class="ib-sync">${(() => {
       const olFree = /@(gmail|googlemail|yahoo|ymail|rediffmail|hotmail|live|outlook|icloud|aol|proton(mail)?)\./i.test(S.me.email || "");   // no Microsoft 365 mailbox behind it
-      const olOn = olReady && !(olFree && outlookServer()) && (outlookConnected() || outlookServer());
+      const srv = outlookServer(), linked = !!S.me.outlook_on;   // server mode: read only if this user logged in to Outlook from the CRM
+      const olOn = olReady && (srv ? !olFree && linked : outlookConnected());
       const gm = `<div class="ib-acc ${msOk ? "on" : ""}" title="${h(stale ? L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code") : "")}">
         <span class="ib-dot ${msOk ? (stale ? "warn" : "ok") : ""}" aria-hidden="true"></span><b>Gmail</b>
         <span class="mu">${msOk ? (stale ? L("sync ruka hua", "sync stopped") : ms.last_sync ? h(ago(ms.last_sync)) : L("pehli sync baaki", "waiting for first sync")) : L("connect nahi", "not connected")}</span>
         <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button></div>`;
       const ol = `<div class="ib-acc ${olOn ? "on" : ""}">
         <span class="ib-dot ${olOn ? "ok" : ""}" aria-hidden="true"></span><b>Outlook</b>
-        <span class="mu" ${olFree && outlookServer() ? `title="${h(L("Aapka CRM email Gmail / free email hai — server sirf office (Microsoft 365) mailbox padh sakta hai", "Your CRM email is a Gmail / free address — the server can only read office (Microsoft 365) mailboxes"))}"` : ""}>${olOn ? (outlookServer() ? L("connected · auto", "connected · auto") : L("connected", "connected")) : olFree && outlookServer() ? L("office email chahiye", "needs an office email") : L("connect nahi", "not connected")}</span>
-        ${olReady && olFree && outlookServer() ? "" : olReady && outlookServer() && !outlookConnected() ? `<button class="btn sm ghost" id="ibOutlook" title="${h(L("Replies server se apne aap aate hain. Ye sirf mail mein banner + open tracking ke liye ek baar Microsoft login hai", "Replies come in by themselves from the server. This one-time Microsoft sign-in is only for the banner + open tracking in your mails"))}">🔗 ${L("Tracking on karo", "Turn on tracking")}</button>` : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
+        <span class="mu" ${olFree && outlookServer() ? `title="${h(L("Aapka CRM email Gmail / free email hai — server sirf office (Microsoft 365) mailbox padh sakta hai", "Your CRM email is a Gmail / free address — the server can only read office (Microsoft 365) mailboxes"))}"` : ""}>${olOn ? (srv ? L("connected · auto", "connected · auto") : L("connected", "connected")) : olFree && srv ? L("office email chahiye", "needs an office email") : L("login nahi", "not logged in")}</span>
+        ${olReady && srv && linked && !olFree ? `<button class="btn sm ghost icon" id="ibOlOff" title="${h(L("Outlook logout — server aapka mailbox padhna band kar dega", "Outlook logout — the server stops reading your mailbox"))}" aria-label="Outlook logout">⏏</button>` : ""}
+        ${olReady && olFree && srv ? "" : olReady && srv && linked && !outlookConnected() ? `<button class="btn sm ghost" id="ibOutlook" title="${h(L("Replies server se apne aap aate hain. Ye sirf mail mein banner + open tracking ke liye ek baar Microsoft login hai", "Replies come in by themselves from the server. This one-time Microsoft sign-in is only for the banner + open tracking in your mails"))}">🔗 ${L("Tracking on karo", "Turn on tracking")}</button>` : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
       return (S.me.mail_provider || "gmail") === "outlook" ? ol + gm : gm + ol;
     })()}
     </div>
@@ -958,6 +960,10 @@ export async function viewInbox(el, params = {}) {
   $("#ibUpd", el)?.addEventListener("click", () => gmailSetup(() => viewInbox(el)));
   $("#ibOutlook", el)?.addEventListener("click", (e) => busy(e.target, async () => { await outlookConnect(); viewInbox(el); }));
   $("#ibOutHelp", el)?.addEventListener("click", outlookHelp);
+  $("#ibOlOff", el)?.addEventListener("click", async () => {
+    if (!(await confirmBox(L("Outlook se logout karna hai? Server aapka mailbox padhna band kar dega (replies / RFQ nahi aayenge). Dobara Connect karke on kar sakte ho.", "Log out of Outlook? The server stops reading your mailbox (no replies / RFQs). You can Connect again any time."), L("Haan, logout", "Yes, log out")))) return;
+    await outlookUnlink(); viewInbox(el);
+  });
   $$("[data-ib]", el).forEach((d) => d.onclick = () => { $$(".ib-item", el).forEach((x) => x.classList.remove("on")); d.classList.add("on"); d.classList.remove("unread"); history.replaceState(null, "", "#/inbox/" + d.dataset.ib); readMail(+d.dataset.ib, $("#ibRead", el), () => viewInbox(el, { id: d.dataset.ib })); });
   $$("[data-fu]", el).forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await followupFor(+b.dataset.fu); });
   $$("tr[data-lid]", el).forEach((tr) => tr.onclick = () => (tr.dataset.lid ? HOOK.openLead(+tr.dataset.lid) : tr.dataset.rid && HOOK.go("#/rfqs/" + tr.dataset.rid)));
@@ -1496,6 +1502,8 @@ export async function outlookSync(interactive = false) {
 // one click from anywhere: connect + first sync
 export async function outlookConnect() {
   const n = await outlookSync(true);
+  // a real Microsoft login happened → the server may read this mailbox from now on
+  if (!S.me.outlook_on) { const { error } = await sb.rpc("outlook_link", { p_on: true }); if (!error) S.me.outlook_on = true; }
   toast(L(`✅ Outlook connected · ${n} naye replies`, `✅ Outlook connected · ${n} new replies`));
   startOutlookAutoSync(); HOOK.refreshBadges();
   return n;
@@ -1503,7 +1511,8 @@ export async function outlookConnect() {
 const outlookServer = () => S.settings?.outlook?.server === true;   // the server reads Outlook every 5 min (migration 124)
 export function startOutlookAutoSync() {
   clearInterval(outlookTimer);
-  if (!outlookReady() || outlookServer()) return;
+  if (!outlookReady()) return;
+  if (outlookServer()) return S.me?.outlook_on ? undefined : outlookBanner();
   if (!outlookConnected()) return outlookBanner();
   const run = () => { if (!document.hidden) outlookSync(false).then((n) => { if (n) { toast(L(`📩 ${n} naye Outlook replies`, `📩 ${n} new Outlook replies`)); HOOK.refreshBadges(); } }).catch(() => {}); };
   run();
@@ -1512,12 +1521,19 @@ export function startOutlookAutoSync() {
 // top-of-page reminder for Outlook users who haven't connected on this device yet
 function outlookBanner() {
   const el = document.getElementById("olBanner");
-  if (!el || !outlookReady() || outlookConnected() || outlookServer() || (S.me?.mail_provider || "outlook") !== "outlook") return;
+  if (!el || !outlookReady() || (outlookServer() ? S.me?.outlook_on || /@(gmail|googlemail|yahoo|ymail|rediffmail|hotmail|live|outlook|icloud|aol|proton(mail)?)\./i.test(S.me?.email || "") : outlookConnected())
+    || (S.me?.mail_provider || "gmail") !== "outlook") return;
   try { if (sessionStorage.getItem("crm_ol_skip")) return; } catch { /* ignore */ }
   el.innerHTML = `<div class="banner">📩 <div><b>${h(L("Outlook connect karo", "Connect Outlook"))}</b> — <span>${h(L("customers ke replies apne aap CRM Inbox mein aayenge (1 click, office account se login).", "customer replies will arrive in the CRM Inbox automatically (1 click, sign in with your office account)."))}</span></div>
     <button class="btn sm primary right" id="olGo">🔗 ${h(L("Connect", "Connect"))}</button><button class="btn ghost sm" id="olSkip">${h(L("Baad mein", "Later"))}</button></div>`;
   el.querySelector("#olGo").onclick = (e) => busy(e.target, outlookConnect);
   el.querySelector("#olSkip").onclick = () => { try { sessionStorage.setItem("crm_ol_skip", "1"); } catch { /* ignore */ } el.replaceChildren(); };
+}
+// Outlook logout (this user): the server stops reading the mailbox + this device forgets the Microsoft sign-in
+export async function outlookUnlink() {
+  const { error } = await sb.rpc("outlook_link", { p_on: false }); if (error) throw error;
+  S.me.outlook_on = false; outlookForget();
+  toast(L("⏏ Outlook logout ho gaya — mailbox ab nahi padha jayega", "⏏ Logged out of Outlook — your mailbox is no longer read"));
 }
 // logout: forget Microsoft sign-in on this device
 export function outlookForget() {
