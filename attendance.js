@@ -404,11 +404,14 @@ function dayModal(d, data, el) {
   const td = todayIso(), x = ST[d.status] || ST.upcoming, own = !A.user || A.user === S.me.id;
   const canTicket = own && d.day <= td && d.day >= new Date(Date.now() - 45 * 864e5).toLocaleDateString("en-CA") && !["off", "holiday", "upcoming", "leave", "present"].includes(d.status) && d.req_status !== "pending";
   const canLeave = own && d.day > td && !["off", "holiday"].includes(d.status);
+  // the 8h30 bar: today it runs from the first CRM open till now
+  const full = data.cfg.full_min || 510, span = d.status === "today" && d.first_seen ? Math.max(0, Math.round((Date.now() - new Date(d.first_seen).getTime()) / 60e3)) : d.span_min;
   const m = modal({ title: `📅 ${dLabel(d.day, { weekday: "long", day: "numeric", month: "long" })}`, body: `
     <div class="at-dm">${pill(d.status)}${d.late ? ` <span class="at-pill short">⏰ Late</span>` : ""}${d.holiday ? ` <span class="at-pill hol">🎉 ${h(d.holiday)}</span>` : ""}</div>
     <div class="at-dg"><div><span>${L("Punch in", "Punch in")}</span><b>${tm(d.first_seen)}</b></div>
       <div><span>${L("Punch out", "Punch out")}</span><b>${tm(d.last_seen)}</b></div>
       <div><span>${L("CRM active", "CRM active")}</span><b>${hm(d.active_min)}</b></div></div>
+    ${span != null && !["leave", "wfh"].includes(d.status) ? `<div class="at-meter"><i style="width:${Math.min(100, Math.round(span / full * 100))}%"></i><span>${hm(span)} / ${hm(full)}</span></div>` : ""}
     ${d.status === "leave" && d.first_seen ? `<p class="mu" style="font-size:12.5px">ℹ️ ${h(L(`Is din leave thi — phir bhi CRM ${tm(d.first_seen)} se ${tm(d.last_seen)} tak khula tha. Attendance mein leave hi gini jayegi.`, `This was a leave day — the CRM was still open from ${tm(d.first_seen)} to ${tm(d.last_seen)}. The day counts as leave.`))}</p>` : ""}
     ${d.leave_kind ? `<p>🌴 ${h(KIND[d.leave_kind] || d.leave_kind)}${d.leave_half ? ` · ${d.leave_half === "first" ? L("pehla half", "first half") : L("doosra half", "second half")}` : ""}</p>` : ""}
     ${d.override_note ? `<p class="mu">🛠 ${L("Theek kiya gaya", "Corrected")}: ${h(d.override_note)}</p>` : ""}
