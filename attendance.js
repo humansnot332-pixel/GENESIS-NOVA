@@ -406,14 +406,13 @@ function dayModal(d, data, el) {
   const canLeave = own && d.day > td && !["off", "holiday"].includes(d.status);
   const m = modal({ title: `📅 ${dLabel(d.day, { weekday: "long", day: "numeric", month: "long" })}`, body: `
     <div class="at-dm">${pill(d.status)}${d.late ? ` <span class="at-pill short">⏰ Late</span>` : ""}${d.holiday ? ` <span class="at-pill hol">🎉 ${h(d.holiday)}</span>` : ""}</div>
-    <div class="at-dg"><div><span>${L("Aaye (pehli baar CRM)", "In (first CRM open)")}</span><b>${tm(d.first_seen)}</b></div><div><span>${L("Gaye (aakhri baar dikhe)", "Out (last seen)")}</span><b>${tm(d.last_seen)}</b></div>
-      <div><span>${L("Office mein", "In office")}</span><b>${hm(d.span_min)}</b></div><div><span>${L("CRM active", "CRM active")}</span><b>${hm(d.active_min)}</b></div></div>
+    <div class="at-dg"><div><span>${L("Punch in", "Punch in")}</span><b>${tm(d.first_seen)}</b></div>
+      <div><span>${L("Punch out", "Punch out")}</span><b>${tm(d.last_seen)}</b></div>
+      <div><span>${L("CRM active", "CRM active")}</span><b>${hm(d.active_min)}</b></div></div>
     ${d.status === "leave" && d.first_seen ? `<p class="mu" style="font-size:12.5px">ℹ️ ${h(L(`Is din leave thi — phir bhi CRM ${tm(d.first_seen)} se ${tm(d.last_seen)} tak khula tha. Attendance mein leave hi gini jayegi.`, `This was a leave day — the CRM was still open from ${tm(d.first_seen)} to ${tm(d.last_seen)}. The day counts as leave.`))}</p>` : ""}
-    ${d.span_min != null && !["today", "leave", "wfh"].includes(d.status) ? `<div class="at-meter"><i style="width:${Math.min(100, Math.round(d.span_min / (data.cfg.full_min || 510) * 100))}%"></i><span>${hm(d.span_min)} / ${hm(data.cfg.full_min || 510)}</span></div>` : ""}
     ${d.leave_kind ? `<p>🌴 ${h(KIND[d.leave_kind] || d.leave_kind)}${d.leave_half ? ` · ${d.leave_half === "first" ? L("pehla half", "first half") : L("doosra half", "second half")}` : ""}</p>` : ""}
     ${d.override_note ? `<p class="mu">🛠 ${L("Theek kiya gaya", "Corrected")}: ${h(d.override_note)}</p>` : ""}
-    ${data.cfg.loc?.on && d.first_seen && !["leave", "wfh", "off", "holiday"].includes(d.status) && (!data.cfg.loc.since || d.day >= data.cfg.loc.since) ? `<p class="at-loc ${d.office_at ? "ok" : "bad"}">📍 ${d.office_at ? h(L(`Office se — ${tm(d.office_at)} (${d.office_how === "gps" ? "GPS" : "office internet"})`, `In the office — ${tm(d.office_at)} (${d.office_how === "gps" ? "GPS" : "office internet"})`))
-      : h(L("Office ke bahar se khola", "Opened from outside the office"))}${isAdmin() && d.in_ip ? ` <span class="mu">· IP ${h(d.in_ip)}</span>` : ""}</p>` : ""}
+    ${data.cfg.loc?.on && d.first_seen && !d.office_at && !["leave", "wfh", "off", "holiday"].includes(d.status) && (!data.cfg.loc.since || d.day >= data.cfg.loc.since) ? `<p class="at-loc bad">📍 ${h(L("Office ke bahar se khola", "Opened from outside the office"))}</p>` : ""}
     ${d.status === "outside" ? `<p class="mu" style="font-size:12.5px">📍 ${h(L("Ye din tab tak nahi gina jayega jab tak Admin ticket approve na kare. Client visit / field work tha toh ticket raise karo.", "This day doesn't count until an Admin approves a ticket. Was it a client visit / field work? Raise a ticket."))}</p>` : ""}
     ${d.req_status ? `<p>🎫 ${L("Ticket", "Ticket")}: ${reqPill(d.req_status)}</p>` : ""}
     ${d.status === "short" ? `<p class="mu" style="font-size:12.5px">⏳ ${h(L("Short = 8h30 se kam, par half day nahi. Bahar / ghar se kaam kiya tha toh ticket raise karo.", "Short = under 8h30, but not a half day. Worked from outside / home? Raise a ticket."))}</p>` : ""}`,
