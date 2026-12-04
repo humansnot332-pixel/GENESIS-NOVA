@@ -361,13 +361,24 @@ function tplOptions(list, sel, autoLabel = "") {
   const grp = (label, arr) => (arr.length ? `<optgroup label="${label}">${o(arr)}</optgroup>` : "");
   const lg = (t) => t.lang || "en";
   return (autoLabel ? `<option value="auto" ${sel === "auto" ? "selected" : ""}>✨ ${h(autoLabel)}</option>` : "")
-    + `<option value="">— Blank (sirf signature) —</option>`
+    + `<option value="">— Blank —</option>`
     + grp(`Company templates · ${nm[cur]}`, list.filter((t) => t.is_shared && lg(t) === cur))
     + grp(`Mere templates · ${nm[cur]}`, list.filter((t) => !t.is_shared && lg(t) === cur))
     + grp(`Company templates · ${nm[other]}`, list.filter((t) => t.is_shared && lg(t) === other))
     + grp(`Mere templates · ${nm[other]}`, list.filter((t) => !t.is_shared && lg(t) === other));
 }
-const signatureBlock = () => `\n\nBest Regards,\n\n${S.me.full_name}\n${S.me.designation || ROLE[S.me.role] || ""}\nGENESIS INFOSERVE PVT. LTD.\n${S.me.email}${S.me.phone ? "\n" + S.me.phone : ""}`;
+// the email signature: the person's own (Profile → Email signature), else the standard one. It is NOT in the
+// message box (so it can't be deleted by mistake) — it is added under the message when the mail is made.
+export const defaultSignature = (me = S.me) => `Best Regards,\n\n${me.full_name || ""}\n${me.designation || ROLE[me.role] || ""}\nGENESIS INFOSERVE PVT. LTD.\n${me.email || ""}${me.phone ? "\n" + me.phone : ""}`;
+export const mySignature = () => String(S.me.signature || "").trim() || defaultSignature();
+// templates / older drafts still carry a "Best Regards, …" block at the end → cut it, the real signature is added on send
+const SIG_START = /\n[ \t>*_]*(?:(?:best|warm|kind|with\s+best)\s+regards|thanks\s*(?:&|and)\s*regards|regards|sincerely|yours\s+(?:sincerely|truly|faithfully))[ \t]*[,.!]?[ \t*_]*(?=\n|$)/gi;
+export function stripSignature(text) {
+  const t = String(text || ""); let cut = -1;
+  for (const mm of t.matchAll(SIG_START)) if (t.length - mm.index <= 600) { cut = mm.index; break; }
+  return cut < 0 ? t : t.slice(0, cut).replace(/\s+$/, "");
+}
+const withSignature = (text) => `${String(text || "").replace(/\s+$/, "")}\n\n${mySignature()}`;
 
 // ---------------------------------------------------------------------
 //  COMPOSER (email + WhatsApp)
@@ -442,6 +453,10 @@ export async function openComposer(opts) {
     <textarea class="input" id="cBody" style="min-height:300px;font-size:13.5px;line-height:1.55"></textarea>
     <div id="cPreview" class="script" style="display:none;max-height:340px;overflow:auto;background:var(--surface);border:1px solid var(--line)"></div>
     <div class="mu" style="font-size:12px;margin-top:4px">**text** = bold. Aap kuch bhi edit kar sakte ho — bhejne se pehle sab yahin badlo.</div>
+    ${isEmail ? `<div class="sigbox" id="cSig"><div class="sigbox-h"><span>✍️ ${L("Signature — har mail mein apne aap", "Signature — added to every mail")}</span><button type="button" class="btn sm ghost" id="cSigEd">✏️ ${L("Badlo", "Edit")}</button></div>
+      <div class="sigbox-t" id="cSigT">${h(mySignature())}</div>
+      <div id="cSigF" hidden><textarea class="input" id="cSigIn" rows="7" maxlength="600"></textarea>
+        <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm primary" id="cSigSave">💾 ${L("Profile mein save", "Save to profile")}</button><button type="button" class="btn sm ghost" id="cSigDef">↺ ${L("Default", "Default")}</button><button type="button" class="btn sm ghost" id="cSigX">${L("Cancel", "Cancel")}</button></div></div></div>` : ""}
     ${isEmail && opts.attach ? `<div class="attrow" id="cAtt" aria-live="polite">📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span></div>` : ""}
     ${isEmail && bannerOn() ? `<div class="sigtip" id="cSendInfo"><img src="${h(bannerUrl())}" alt=""><span>…</span></div>` : ""}
     ${lead && !bulk ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cFu" ${lead.next_follow_up ? "" : "checked"}> 3 din baad follow-up reminder set karo</label>` : ""}
@@ -454,12 +469,26 @@ export async function openComposer(opts) {
   });
   if (isEmail && !bulk) ccPicker(m, { lead, rfq });
   const body = $("#cBody", m), sub = $("#cSub", m);
+  const full = () => (isEmail ? withSignature(body.value) : body.value);
+  if (isEmail) {
+    const f = $("#cSigF", m), inp = $("#cSigIn", m);
+    $("#cSigEd", m).onclick = () => { inp.value = mySignature(); f.hidden = false; $("#cSigT", m).hidden = true; inp.focus(); };
+    $("#cSigX", m).onclick = () => { f.hidden = true; $("#cSigT", m).hidden = false; };
+    $("#cSigDef", m).onclick = () => { inp.value = defaultSignature(); };
+    $("#cSigSave", m).onclick = (e) => busy(e.target, async () => {
+      const v = inp.value.trim().slice(0, 600), keep = v === defaultSignature().trim() ? null : v || null;
+      const { error } = await sb.from("profiles").update({ signature: keep }).eq("id", S.me.id);
+      if (error) return fail(error);
+      S.me.signature = keep; $("#cSigT", m).textContent = mySignature(); f.hidden = true; $("#cSigT", m).hidden = false;
+      toast(L("✍️ Signature save — ab har mail mein yahi", "✍️ Signature saved — every mail uses it now"));
+    });
+  }
   const apply = (t) => {
-    if (t) { body.value = fillTemplate(t.body, ctx); if (sub) sub.value = fillTemplate(t.subject || "", ctx); }
+    if (t) { body.value = isEmail ? stripSignature(fillTemplate(t.body, ctx)) : fillTemplate(t.body, ctx); if (sub) sub.value = fillTemplate(t.subject || "", ctx); }
     else {
       body.value = isEmail
-        ? (isEn() ? `Dear ${ctx.contact_name || "Sir/Madam"},\n\n${reply ? "Thank you for your reply.\n\n" : ""}${signatureBlock()}`
-                  : `Namaste ${ctx.contact_name || "Sir/Madam"},\n\n${reply ? "Aapke reply ke liye dhanyavaad.\n\n" : ""}${signatureBlock()}`)
+        ? (isEn() ? `Dear ${ctx.contact_name || "Sir/Madam"},\n\n${reply ? "Thank you for your reply.\n\n" : ""}`
+                  : `Namaste ${ctx.contact_name || "Sir/Madam"},\n\n${reply ? "Aapke reply ke liye dhanyavaad.\n\n" : ""}`)
         : `${L("Namaste", "Hello")} ${ctx.contact_name || "Sir/Madam"} 🙏\n\n– ${S.me.full_name}, Genesis Infoserve`;
       if (sub) sub.value = reply ? (/^re:/i.test(reply.subject || "") ? reply.subject : "Re: " + (reply.subject || "")) : "";
     }
@@ -488,7 +517,7 @@ export async function openComposer(opts) {
   const apply0 = apply;
   const applyL = (t) => { apply0(t); addLink(); };
   applyL(auto);
-  if (opts.draft?.body) { body.value = fillTemplate(opts.draft.body, ctx); if (sub && opts.draft.subject) sub.value = fillTemplate(opts.draft.subject, ctx); body.dataset.dirty = ""; }
+  if (opts.draft?.body) { body.value = isEmail ? stripSignature(fillTemplate(opts.draft.body, ctx)) : fillTemplate(opts.draft.body, ctx); if (sub && opts.draft.subject) sub.value = fillTemplate(opts.draft.subject, ctx); body.dataset.dirty = ""; }
   // the PDF is made now (a few seconds) so it is ready when Send is pressed
   let att = null, attOn = !!(isEmail && opts.attach);
   const drawAtt = (a, err) => {
@@ -558,8 +587,8 @@ export async function openComposer(opts) {
   };
   $("#cPrev", m).onclick = () => {
     const p = $("#cPreview", m), on = p.style.display === "none";
-    p.innerHTML = isEmail ? mdToHtml(body.value) + (bannerOn() ? bannerHtml() : "") : h(mdToWhatsApp(body.value)).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
-    p.style.display = on ? "block" : "none"; body.style.display = on ? "none" : "block";
+    p.innerHTML = isEmail ? mdToHtml(full()) + (bannerOn() ? bannerHtml() : "") : h(mdToWhatsApp(body.value)).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+    p.style.display = on ? "block" : "none"; body.style.display = on ? "none" : "block"; if ($("#cSig", m)) $("#cSig", m).hidden = on;
     $("#cPrev", m).textContent = on ? "✏️ Edit" : "👁 Preview";
   };
   // a message not edited by hand is saved with its {{variables}} (works for every lead); tagged with the lead's products
@@ -601,7 +630,7 @@ export async function openComposer(opts) {
     b.onclick = () => gmailSetup(); box.append(b);
   });
 
-  $("#cCopy", m).onclick = async () => { const ok = isEmail ? await copyRich(body.value, { banner: bannerOn() }) : await navigator.clipboard.writeText(mdToWhatsApp(body.value)).then(() => true, () => false); toast(ok ? "Copied ✔ — kahin bhi paste karo" : "Copy nahi hua", !ok); };
+  $("#cCopy", m).onclick = async () => { const ok = isEmail ? await copyRich(full(), { banner: bannerOn() }) : await navigator.clipboard.writeText(mdToWhatsApp(body.value)).then(() => true, () => false); toast(ok ? "Copied ✔ — kahin bhi paste karo" : "Copy nahi hua", !ok); };
 
   const tplId = () => +$("#cTpl", m).value || null;
   const showFallback = (url, label) => {
@@ -611,7 +640,7 @@ export async function openComposer(opts) {
   // ---- EMAIL ----
   $$("[data-send]", m).forEach((btn) => btn.addEventListener("click", () => {
     const provider = btn.dataset.send;
-    const subject = (sub?.value || "").trim(), text = fillTemplate(body.value, ctx);
+    const subject = (sub?.value || "").trim(), text = fillTemplate(full(), ctx);
     let toList = bulk ? [] : splitEmails($("#cTo", m).value), cc = bulk ? [] : splitEmails($("#cCc", m).value);
     const bad = [...toList, ...cc].filter((e) => !EMAIL_RE.test(e));
     if (bad.length) return toast("Email galat hai: " + bad.join(", "), true);
@@ -860,12 +889,18 @@ export async function viewInbox(el, params = {}) {
   el.innerHTML = `
   <div class="ib-head">
     <div class="qtabs ib-tabs" role="tablist">${TABS.map(([k, i, l, n]) => `<button class="qtab ${IB.tab === k ? "on" : ""}" data-ibt="${k}" role="tab" aria-selected="${IB.tab === k}"><span class="ib-ic" aria-hidden="true">${i}</span>${l}${n ? `<span class="qtab-n on">${n}</span>` : ""}</button>`).join("")}</div>
-    <div class="ib-sync">
-      <span class="ib-dot ${msOk ? (stale ? "warn" : "ok") : ""}" aria-hidden="true"></span>
-      <span title="${h(stale ? L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code") : "")}">Gmail ${msOk ? (stale ? "· " + L("sync ruka hua", "sync stopped") : ms.last_sync ? "· " + h(ago(ms.last_sync)) : "· " + L("pehli sync baaki", "waiting for first sync")) : "· " + L("connect nahi", "not connected")}</span>
-      ${olReady && (outlookConnected() || outlookServer()) ? `<span class="mu">· Outlook ✓${outlookServer() ? " " + L("(auto)", "(auto)") : ""}</span>` : ""}
-      <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button>
-      ${olReady ? `<button class="btn sm ghost" id="ibOutlook">${outlookConnected() ? "🔄 Outlook" : "🔗 Outlook"}</button>` : `<button class="btn sm ghost" id="ibOutHelp">Outlook?</button>`}
+    <div class="ib-sync">${(() => {
+      const olOn = olReady && (outlookConnected() || outlookServer());
+      const gm = `<div class="ib-acc ${msOk ? "on" : ""}" title="${h(stale ? L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code") : "")}">
+        <span class="ib-dot ${msOk ? (stale ? "warn" : "ok") : ""}" aria-hidden="true"></span><b>Gmail</b>
+        <span class="mu">${msOk ? (stale ? L("sync ruka hua", "sync stopped") : ms.last_sync ? h(ago(ms.last_sync)) : L("pehli sync baaki", "waiting for first sync")) : L("connect nahi", "not connected")}</span>
+        <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button></div>`;
+      const ol = `<div class="ib-acc ${olOn ? "on" : ""}">
+        <span class="ib-dot ${olOn ? "ok" : ""}" aria-hidden="true"></span><b>Outlook</b>
+        <span class="mu">${olOn ? (outlookServer() ? L("connected · auto", "connected · auto") : L("connected", "connected")) : L("connect nahi", "not connected")}</span>
+        ${olReady && outlookServer() && !outlookConnected() ? "" : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
+      return (S.me.mail_provider || "gmail") === "outlook" ? ol + gm : gm + ol;
+    })()}
     </div>
   </div>
   ${msOk && (ms.script_v || 1) < 5 ? `<div class="banner" style="margin:0 0 14px">📎 <div><b>${L("Naya: quotation PDF Gmail draft mein apne aap + mail ki photos / files CRM mein", "New: the quotation PDF attaches itself to Gmail drafts + mail pictures / files come into the CRM")}</b> — <span>${L("Quotation Email karte hi PDF draft mein lagi milegi. Customer ki photo / screenshot / PDF yahan dikhegi aur ticket ke saath engineer tak jaayegi. Gmail code ek baar update karo: <b>Naya code banao</b> → Apps Script mein paste → Save → <b>setup</b> Run.", "When you email a quotation, its PDF is already in the draft. Customers' photos / screenshots / PDFs show here and go with the ticket to the engineer. Update your Gmail code once: <b>Make a new code</b> → paste in Apps Script → Save → Run <b>setup</b>.")}</span></div><button class="btn sm primary right" id="ibUpd">${L("Update", "Update")}</button></div>` : ""}

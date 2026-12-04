@@ -1684,3 +1684,17 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .banner > .btn { flex: none; }
 .card-h > .btn { flex: none; }
 @media (max-width: 640px) { .card-h { flex-wrap: wrap; } }
+/* Inbox: Gmail and Outlook each in their own pill */
+.ib-sync { gap: 8px; }
+.ib-acc { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 11px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); white-space: nowrap; font-size: 12.5px; }
+.ib-acc.on { border-color: color-mix(in srgb, #16a34a 35%, var(--line)); }
+.ib-acc b { font-weight: 650; color: var(--tx); }
+.ib-acc .btn.sm { padding: 3px 9px; min-height: 0; border-radius: 99px; }
+.ib-acc .btn.icon { padding: 3px 6px; }
+@media (max-width: 640px) { .ib-acc { flex: 1 1 auto; justify-content: flex-start; } .ib-acc .btn { margin-left: auto; } }
+/* Composer: the signature sits under the message and can't be deleted by mistake */
+.sigbox { margin-top: 10px; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px 10px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.sigbox[hidden] { display: none; }
+.sigbox-h { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tx-2); margin-bottom: 4px; }
+.sigbox-h .btn { margin-left: auto; }
+.sigbox-t { white-space: pre-wrap; font-size: 13px; line-height: 1.5; color: var(--tx-2); }

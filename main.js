@@ -15,7 +15,7 @@ import * as LG from "./logins.js";
 import * as SF from "./safety.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, openHandover, toggleNotifications, unreadCounts,
-  requestAccess, startOutlookAutoSync, outlookForget, outlookConnect, outlookReady, openChip, gmailSetup,
+  requestAccess, startOutlookAutoSync, outlookForget, outlookConnect, outlookReady, openChip, gmailSetup, mySignature, defaultSignature,
 } from "./comms.js";
 import { startLoginFx, MODES as FX_MODES } from "./login-fx.js";
 import {
@@ -3794,6 +3794,10 @@ ACT.profile = () => {
       <div class="sec-t">📞 Contact</div>
       <div class="grid2"><div><label class="f">Phone (signature)</label><input class="input" id="pph" maxlength="40" value="${h(S.me.phone || "")}" placeholder="+91 …"></div>
         <div><label class="f">WhatsApp</label><input class="input" id="pwa" inputmode="tel" maxlength="20" value="${h(S.me.whatsapp || "")}" placeholder="${h(L("Phone se alag ho toh", "If different from the phone"))}"></div></div>
+      <div class="sec-t">✍️ ${L("Email signature", "Email signature")}</div>
+      <label class="f" for="psig">${L("Har mail ke neeche apne aap lagega — mail likhte waqt delete nahi hota", "Added under every mail by itself — it can't be deleted by mistake while writing")}</label>
+      <textarea class="input" id="psig" rows="7" maxlength="600" style="font-size:13px;line-height:1.5">${h(mySignature())}</textarea>
+      <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" id="psigDef">↺ ${L("Default signature wapas lao", "Back to the default signature")}</button><span class="mu" style="font-size:12px">${L("Naam / designation / phone badle toh Default dabao", "Changed your name / designation / phone? Press Default")}</span></div>
       <div class="sec-t">⚙️ ${L("Settings", "Settings")}</div>
       <div class="grid2"><div><label class="f">${L("Email kholne ke liye", "Open emails in")}</label><select class="input" id="pmp">${[["gmail", "Gmail"], ["outlook", "Outlook (web)"], ["mailto", L("Computer ka mail app", "Computer's mail app")]].map(([k, l]) => `<option value="${k}" ${k === S.me.mail_provider ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div><label class="f">Language / Bhasha</label><select class="input" id="plang"><option value="en" ${isEn() ? "selected" : ""}>English</option><option value="hinglish" ${isEn() ? "" : "selected"}>Hinglish</option></select></div></div>
@@ -3825,6 +3829,7 @@ ACT.profile = () => {
     catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /too big/.test(er?.message) ? L("Photo bahut bhaari hai — dusri try karo", "That photo is too heavy — try another") : friendly(er), true); }
     finally { box.classList.remove("busy"); }
   };
+  $("#psigDef", m).onclick = () => { $("#psig", m).value = defaultSignature({ ...S.me, full_name: $("#pn", m).value.trim() || S.me.full_name, designation: $("#pd", m).value.trim(), phone: $("#pph", m).value.trim() }); };
   pushCard($("#pPush", m)).catch(() => {});
   $("#pTour", m).onclick = () => { closeModal(); setTimeout(() => import("./tour.js").then((t) => t.startTour({ replay: true })), 250); };
   $("#ps", m).onclick = (e) => busy(e.target, async () => {
@@ -3835,6 +3840,7 @@ ACT.profile = () => {
     if (wa && wa.replace(/\D/g, "").length < 10) return toast(L("WhatsApp number poora daalo", "Enter the full WhatsApp number"), true);
     const upd = { full_name: n || S.me.full_name, designation: $("#pd", m).value.trim() || null, phone: $("#pph", m).value.trim() || null, mail_provider: $("#pmp", m).value, lang: $("#plang", m).value,
       whatsapp: wa || null, birthday: d0 ? `${m0}-${d0}` : null, location: $("#ploc", m).value.trim() || null, about: ab.value.trim() || null };
+    { const sg = $("#psig", m).value.trim().slice(0, 600); upd.signature = !sg || sg === defaultSignature({ ...S.me, ...upd }).trim() || sg === defaultSignature(S.me).trim() ? null : sg; }
     if (upd.lang !== getLang()) setLang(upd.lang);
     { const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id); if (error) throw error; Object.assign(S.me, upd); }
     if (p1) {

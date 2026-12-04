@@ -128,7 +128,7 @@ const D = [
   ["Mera profile", "My profile"], ["Naam (email signature mein jayega)", "Name (used in email signature)"], ["Email kholne ke liye", "Open emails in"],
   ["Computer ka mail app", "Computer mail app"], ["Password badlo", "Change password"], ["Password match nahi hua", "Passwords don't match"],
   // ---------- composer ----------
-  ["— Blank (sirf signature) —", "— Blank (signature only) —"], ["Mere templates", "My templates"], ["Mere templates · English", "My templates · English"], ["Mere templates · Hinglish", "My templates · Hinglish"],
+  ["— Blank (sirf signature) —", "— Blank (signature only) —"], ["— Blank —", "— Blank —"], ["Mere templates", "My templates"], ["Mere templates · English", "My templates · English"], ["Mere templates · Hinglish", "My templates · Hinglish"],
   ["Email address nahi hai — upar daal do (lead mein bhi save ho jayega).", "No email address — add one above (it will be saved to the lead too)."],
   ["Phone number nahi hai.", "No phone number."], ["Ye number landline lagta hai — WhatsApp shayad na chale.", "This looks like a landline — WhatsApp may not work."],
   ["email gaya tha — dobara bhejna hai?", "was emailed — send again?"],
