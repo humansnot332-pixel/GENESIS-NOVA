@@ -19,7 +19,7 @@ const KIND = { call: "📞 Call", note: "📝 Note", email: "✉️ Email", what
   assign: "👤 Assigned / lock", system: "⚙️ System" };
 const RFQ_STATUS = { new: "New", in_progress: "In progress", quoted: "Quoted", negotiating: "Negotiating", won: "Won ✅", lost: "Lost" };
 const TICKET_STATUS = { open: "Open", in_progress: "In progress", waiting: "Waiting for customer", resolved: "Resolved ✅", closed: "Closed" };
-const ROLE = { admin: "Admin", manager: "Manager", sales: "Sales Executive", telecaller: "Telecaller", presales: "Presales / Tech", backend: "Backend (operations)" };
+const ROLE = { admin: "Admin", manager: "Manager", sales: "Sales Executive", telecaller: "Telecaller", presales: "Presales / Tech", backend: "Backend (operations)", hr: "HR" };
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1).replace(/_/g, " ") : "");
 
 // ---------- value helpers ----------

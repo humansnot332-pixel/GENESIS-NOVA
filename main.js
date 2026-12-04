@@ -384,6 +384,8 @@ const ROLE_PAGES = {
   presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
   // back office: order booking → orders / payments → vendor POs → renewals / support (no calling, no lead pool)
   backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "daily", "attendance"],
+  // HR: attendance admin for everyone (leaves, tickets, payroll, holidays) — no sales data
+  hr: ["dashboard", "inbox", "tasks", "daily", "attendance"],
   sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "daily", "attendance"],
 };
 const rolePages = (role) => (["admin", "manager"].includes(role) ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE);

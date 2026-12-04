@@ -71,7 +71,7 @@ export const OPEN_STATUSES = ["new", "contacted", "interested", "quote_sent", "d
 export const CATEGORIES = ["Design software", "Security", "IT Hardware", "Networking & CCTV"];
 export const RFQ_STATUSES = [["new", "New", "info"], ["in_progress", "In progress", "acc"], ["quoted", "Quoted", "info"], ["negotiating", "Negotiating", "warn"], ["won", "Won", "good"], ["lost", "Lost", "bad"]];
 export const RFQ_STATUS = Object.fromEntries(RFQ_STATUSES.map(([k, l, c]) => [k, { l, c }]));
-export const ROLES = [["admin", "Admin"], ["manager", "Manager"], ["sales", "Sales Executive"], ["telecaller", "Telecaller"], ["presales", "Presales / Tech"], ["backend", "Backend (operations)"]];
+export const ROLES = [["admin", "Admin"], ["manager", "Manager"], ["sales", "Sales Executive"], ["telecaller", "Telecaller"], ["presales", "Presales / Tech"], ["backend", "Backend (operations)"], ["hr", "HR"]];
 export const ROLE = Object.fromEntries(ROLES);
 // top posts: they work with full Admin rights (the security rules know only the roles above); the post is the designation
 export const POSTS = { director: "Director", it_head: "IT Head" };

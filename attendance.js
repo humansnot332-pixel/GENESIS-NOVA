@@ -23,7 +23,9 @@ const hm = (min) => min == null ? "—" : `${Math.floor(min / 60)}h ${String(Ma
 const dLabel = (d, o = { weekday: "short", day: "numeric", month: "short" }) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", o);
 const mLabel = (m) => new Date(m + "T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 const toMin = (t) => { const [a, b] = String(t || "0:0").split(":").map(Number); return a * 60 + b; };
-const canTeam = () => isAdmin() || (S.me?.role === "manager");
+// HR = Admin for attendance only (approve leaves / tickets, payroll, holidays, office timings)
+const attBoss = () => isAdmin() || S.me?.role === "hr";
+const canTeam = () => attBoss() || (S.me?.role === "manager");
 
 export const ST = {
   present:    ["✅", L("Present", "Present"), "ok"],
@@ -186,14 +188,14 @@ function balCard(lv, own) {
     : +b.compoff ? L("Expire nahi hoga", "Doesn't expire") : L("Admin reward mein deta hai", "An Admin gives it as a reward");
   const pend = (+b.pending_casual || 0) + (+b.pending_compoff || 0);
   return `<div class="card at-bal"><div class="card-h"><h3>🌴 ${own ? L("Meri chhuttiyan — balance", "My leave balance") : L("Leave balance", "Leave balance")}</h3><span class="sp"></span>
-      ${!own && isAdmin() ? `<button class="btn sm" data-give="${A.user}:casual">± ${L("Casual badlo", "Adjust casual")}</button><button class="btn sm primary" data-give="${A.user}:compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}
+      ${!own && attBoss() ? `<button class="btn sm" data-give="${A.user}:casual">± ${L("Casual badlo", "Adjust casual")}</button><button class="btn sm primary" data-give="${A.user}:compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}
       <button class="btn sm ghost" id="lbHist" aria-expanded="false">📜 ${L("History", "History")}</button></div>
     <div class="card-b"><div class="lb-tiles">
       <div class="lb-t cas"><span class="lb-ic">🌴</span><div class="lb-v"><b>${dn(b.casual)}</b><small>${dayW(b.casual)}</small></div><span class="lb-l">${L("Casual leave bachi", "Casual leave left")}</span><span class="lb-s">+${dn(c.casual_per_month)} ${L("har mahine", "every month")} · ${h(CARRY[c.carry] || "")}</span></div>
       <div class="lb-t co"><span class="lb-ic">🎁</span><div class="lb-v"><b>${dn(b.compoff)}</b><small>${dayW(b.compoff)}</small></div><span class="lb-l">${L("Comp-off bacha", "Comp-off left")}</span><span class="lb-s">${h(exp)}</span></div>
       <div class="lb-t used"><span class="lb-ic">📅</span><div class="lb-v"><b>${dn(+b.used_casual + +b.used_compoff)}</b><small>${dayW(+b.used_casual + +b.used_compoff)}</small></div><span class="lb-l">${L("Is saal li", "Taken this year")}</span><span class="lb-s">Casual ${dn(b.used_casual)} · Comp-off ${dn(b.used_compoff)}</span></div></div>
       ${pend ? `<p class="lb-pend">⏳ ${h([+b.pending_casual ? `Casual ${dn(b.pending_casual)}` : "", +b.pending_compoff ? `Comp-off ${dn(b.pending_compoff)}` : ""].filter(Boolean).join(" · "))} ${h(L("din pending — approve hote hi balance se katega", "pending — taken from the balance when approved"))}</p>` : ""}
-      <div class="lb-hist" id="lbList" hidden>${ledgerList(lv.ledger, !own && isAdmin())}</div></div></div>`;
+      <div class="lb-hist" id="lbList" hidden>${ledgerList(lv.ledger, !own && attBoss())}</div></div></div>`;
 }
 function ledgerList(rows, admin) {
   if (!rows?.length) return `<div class="mu" style="padding:8px 0">${L("Abhi kuch nahi", "Nothing yet")}</div>`;
@@ -257,7 +259,7 @@ function giveForm(pre, el) {
 
 // everyone's balances (Admins: + give / adjust, + comp-off for days off they worked, + the policy)
 function teamBalCard(lt, att) {
-  const td = todayIso(), c = lt.cfg || {}, adm = isAdmin();
+  const td = todayIso(), c = lt.cfg || {}, adm = attBoss();
   const worked = new Map((lt.people || []).map((p) => [p.id, new Set(p.worked || [])]));
   const sug = adm ? (att.people || []).flatMap((p) => p.days.filter((d) => d.s === "off_worked" && d.d <= td && !worked.get(p.id)?.has(d.d)).map((d) => ({ id: p.id, d: d.d }))) : [];
   return `<div class="card sec at-lbt"><div class="card-h"><h3>🌴 Leave balance — ${L("sabka", "everyone")}</h3><span class="sp"></span>${adm ? `<button class="btn sm primary" data-give=":compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}</div>
@@ -483,7 +485,7 @@ function ticketForm(d, data, el) {
 async function drawTeam(el) {
   const [{ data, error }, { data: lt }, { data: pay }, { data: hol }, { data: st }, done] = await Promise.all([
     sb.rpc("attendance_team", { p_month: A.m }), sb.rpc("leave_team").then((r) => r, () => ({ data: null })),
-    isAdmin() ? sb.rpc("att_payroll", { p_month: A.m }).then((r) => r, () => ({ data: null })) : Promise.resolve({ data: null }), sb.from("holidays").select("*").gte("day", A.m.slice(0, 4) + "-01-01").order("day"),
+    attBoss() ? sb.rpc("att_payroll", { p_month: A.m }).then((r) => r, () => ({ data: null })) : Promise.resolve({ data: null }), sb.from("holidays").select("*").gte("day", A.m.slice(0, 4) + "-01-01").order("day"),
     sb.from("settings").select("value").eq("key", "attendance").maybeSingle(), doneLoad()]);
   if (error) throw error;
   const box = $("#atBody", el); if (!box) return;
@@ -496,10 +498,10 @@ async function drawTeam(el) {
     ${pend ? `<div class="card sec at-appr"><div class="card-h"><h3>📥 ${L("Approve karna hai", "Waiting for you")} <span class="badge warn">${pend}</span></h3></div><div class="card-b">
       ${(P.leaves || []).map((r) => `<div class="at-ap">${avatar(S.teamById.get(r.user_id), 34)}<div class="at-apm"><b>${h(userName(r.user_id))}</b> · 🌴 ${h(KIND[r.kind] || r.kind)}
           <div>${h(dLabel(r.from_day))}${r.to_day > r.from_day ? " – " + h(dLabel(r.to_day)) : ""}${r.half ? ` · ${r.half === "first" ? L("pehla half", "first half") : L("doosra half", "second half")}` : ""} · <b>${r.half ? "½" : workingDays(r.from_day, r.to_day, cfg, hol)}</b> ${L("din", "day(s)")}</div>${r.reason ? `<div class="mu">“${h(r.reason)}”</div>` : ""}</div>
-          ${isAdmin() ? `<div class="at-apb"><button class="btn sm" data-dec="leave:${r.id}:0">✕ ${L("Reject", "Reject")}</button><button class="btn sm primary" data-dec="leave:${r.id}:1">✓ ${L("Approve", "Approve")}</button></div>` : reqPill("pending")}</div>`).join("")}
+          ${attBoss() ? `<div class="at-apb"><button class="btn sm" data-dec="leave:${r.id}:0">✕ ${L("Reject", "Reject")}</button><button class="btn sm primary" data-dec="leave:${r.id}:1">✓ ${L("Approve", "Approve")}</button></div>` : reqPill("pending")}</div>`).join("")}
       ${(P.tickets || []).map((r) => `<div class="at-ap">${avatar(S.teamById.get(r.user_id), 34)}<div class="at-apm"><b>${h(userName(r.user_id))}</b> · 🎫 ${h(dLabel(r.day))}
           <div>${h(ISSUE[r.issue] || r.issue)}${r.in_time ? ` · ${h(r.in_time.slice(0, 5))}` : ""}${r.out_time ? ` – ${h(r.out_time.slice(0, 5))}` : ""} · ${r.want === "half_day" ? "🌓 Half day" : "✅ " + L("Poora din", "Full day")}</div><div class="mu">“${h(r.reason)}”</div></div>
-          ${isAdmin() ? `<div class="at-apb"><button class="btn sm" data-dec="ticket:${r.id}:0">✕ ${L("Reject", "Reject")}</button><button class="btn sm primary" data-dec="ticket:${r.id}:1">✓ ${L("Approve", "Approve")}</button></div>` : reqPill("pending")}</div>`).join("")}
+          ${attBoss() ? `<div class="at-apb"><button class="btn sm" data-dec="ticket:${r.id}:0">✕ ${L("Reject", "Reject")}</button><button class="btn sm primary" data-dec="ticket:${r.id}:1">✓ ${L("Approve", "Approve")}</button></div>` : reqPill("pending")}</div>`).join("")}
     </div></div>` : ""}
     <div class="card at-team"><div class="tbl-wrap"><table class="tbl at-tt"><thead><tr><th>${L("Naam", "Name")}</th>${Array.from({ length: nDays }, (_, i) => { const d = people[0].days[i].d; return `<th class="${d === td ? "is-today" : ""}">${+d.slice(8)}<small>${"MTWTFSS"[(new Date(d + "T00:00:00").getDay() + 6) % 7]}</small></th>`; }).join("")}
         <th title="Present">P</th><th title="Short">S</th><th title="Half day">H</th><th title="Absent">A</th><th title="Leave">L</th><th title="Late">⏰</th></tr></thead><tbody>
@@ -511,7 +513,7 @@ async function drawTeam(el) {
     ${pay ? payCard(pay) : ""}
     ${lt ? teamBalCard(lt, data) : ""}
     ${doneCard(done)}
-    ${isAdmin() ? `
+    ${attBoss() ? `
       <div class="card at-holc"><div class="card-h"><h3>🎉 ${L("Holidays", "Holidays")} ${h(A.m.slice(0, 4))}</h3></div><div class="card-b">
         <div class="row" style="gap:8px;flex-wrap:nowrap"><input class="input" type="date" id="hoD" style="max-width:170px"><input class="input" id="hoN" maxlength="80" placeholder="${h(L("jaise Diwali", "e.g. Diwali"))}"><button class="btn primary" id="hoAdd">+</button></div>
         <div class="at-hol">${(hol || []).map((x) => `<div><b>${h(dLabel(x.day, { day: "numeric", month: "short", weekday: "short" }))}</b><span>${h(x.name)}</span><button class="btn sm ghost icon" data-hdel="${x.day}" aria-label="Remove">✕</button></div>`).join("") || `<div class="mu">${L("Abhi koi holiday nahi daala", "No holidays added yet")}</div>`}</div></div></div>
