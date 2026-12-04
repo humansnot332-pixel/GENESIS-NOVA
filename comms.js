@@ -890,15 +890,16 @@ export async function viewInbox(el, params = {}) {
   <div class="ib-head">
     <div class="qtabs ib-tabs" role="tablist">${TABS.map(([k, i, l, n]) => `<button class="qtab ${IB.tab === k ? "on" : ""}" data-ibt="${k}" role="tab" aria-selected="${IB.tab === k}"><span class="ib-ic" aria-hidden="true">${i}</span>${l}${n ? `<span class="qtab-n on">${n}</span>` : ""}</button>`).join("")}</div>
     <div class="ib-sync">${(() => {
-      const olOn = olReady && (outlookConnected() || outlookServer());
+      const olFree = /@(gmail|googlemail|yahoo|ymail|rediffmail|hotmail|live|outlook|icloud|aol|proton(mail)?)\./i.test(S.me.email || "");   // no Microsoft 365 mailbox behind it
+      const olOn = olReady && !(olFree && outlookServer()) && (outlookConnected() || outlookServer());
       const gm = `<div class="ib-acc ${msOk ? "on" : ""}" title="${h(stale ? L("Apps Script mein purana code ho sakta hai — Gmail setup kholke naya code paste karo", "Apps Script may have an old code — open Gmail setup and paste a new code") : "")}">
         <span class="ib-dot ${msOk ? (stale ? "warn" : "ok") : ""}" aria-hidden="true"></span><b>Gmail</b>
         <span class="mu">${msOk ? (stale ? L("sync ruka hua", "sync stopped") : ms.last_sync ? h(ago(ms.last_sync)) : L("pehli sync baaki", "waiting for first sync")) : L("connect nahi", "not connected")}</span>
         <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button></div>`;
       const ol = `<div class="ib-acc ${olOn ? "on" : ""}">
         <span class="ib-dot ${olOn ? "ok" : ""}" aria-hidden="true"></span><b>Outlook</b>
-        <span class="mu">${olOn ? (outlookServer() ? L("connected · auto", "connected · auto") : L("connected", "connected")) : L("connect nahi", "not connected")}</span>
-        ${olReady && outlookServer() && !outlookConnected() ? "" : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
+        <span class="mu" ${olFree && outlookServer() ? `title="${h(L("Aapka CRM email Gmail / free email hai — server sirf office (Microsoft 365) mailbox padh sakta hai", "Your CRM email is a Gmail / free address — the server can only read office (Microsoft 365) mailboxes"))}"` : ""}>${olOn ? (outlookServer() ? L("connected · auto", "connected · auto") : L("connected", "connected")) : olFree && outlookServer() ? L("office email chahiye", "needs an office email") : L("connect nahi", "not connected")}</span>
+        ${olReady && olFree && outlookServer() ? "" : olReady && outlookServer() && !outlookConnected() ? `<button class="btn sm ghost" id="ibOutlook" title="${h(L("Replies server se apne aap aate hain. Ye sirf mail mein banner + open tracking ke liye ek baar Microsoft login hai", "Replies come in by themselves from the server. This one-time Microsoft sign-in is only for the banner + open tracking in your mails"))}">🔗 ${L("Tracking on karo", "Turn on tracking")}</button>` : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
       return (S.me.mail_provider || "gmail") === "outlook" ? ol + gm : gm + ol;
     })()}
     </div>
