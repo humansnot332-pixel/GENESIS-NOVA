@@ -6,7 +6,7 @@
 import {
   sb, S, h, ic, dt, ago, num, inr, dOnly, toast, fail, modal, closeModal, confirmBox, busy, isMgr, isAdmin, userName, ROLE,
   STATUS, OPEN_STATUSES, HOOK, lockOf, canWork, claim, claimFailMsg, claimOkMsg, tplContext, TPL_VARS, fillTemplate,
-  mdToPlain, mdToHtml, mdToWhatsApp, composeUrl, URL_LIMIT, waUrl, openTab, copyRich, loadScript, isMobile, callFn, bannerHtml, bannerUrl, bannerOn, toastAction,
+  mdToPlain, mdToHtml, mdToWhatsApp, composeUrl, URL_LIMIT, waUrl, openTab, copyRich, mailHtml, loadScript, isMobile, callFn, bannerHtml, bannerUrl, bannerOn, toastAction,
 } from "./core.js";
 import { L, isEn, getLang } from "./i18n.js";
 import { CONFIG } from "./config.js";
@@ -209,7 +209,7 @@ function openGmailDraft({ parts, text, toList, cc, bulk, bulkList, lead, opts, t
   try { w.document.title = "Gmail draft…"; w.document.body.innerHTML = `<div style="font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:22vh auto;text-align:center;color:#334">⏳ <b>${L("Gmail draft ban raha hai…", "Making your Gmail draft…")}</b><br><span style="color:#667">${S.me.mail_webapp ? L("Template + Geninfo banner ke saath. Bas 2-3 second…", "With the template + Geninfo banner. Just 2-3 seconds…") : L("Template + Geninfo banner ke saath. ~30 second, ye tab apne aap khul jayega.", "With the template + Geninfo banner. ~30 seconds, this tab opens it automatically.")}</span></div>`; } catch { /* ignore */ }
   const plainUrl = composeUrl("gmail", parts);
   const go = (url) => { if (w && !w.closed) w.location.href = url; else if (!openTab(url)) toastAction(L("Gmail draft ready", "Gmail draft ready"), L("Kholo", "Open"), () => openTab(url), 20000); };
-  const html0 = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#222">${mdToHtml(text)}${bannerOn() ? bannerHtml() : ""}</div>`;
+  const html0 = mailHtml(text, { banner: bannerOn() });
   const tr = bulk ? NO_TRACK(html0) : trackMail(html0), html = tr.html;   // one draft to many (BCC) can't tell who opened
   // the PDF: kept in storage for a day, the Gmail script fetches it and attaches it to the draft
   let hadFile = false;
@@ -296,7 +296,7 @@ function openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId
       return;
     }
     const img = bannerOn() ? await bannerB64() : null;
-    const html0 = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#222">${mdToHtml(text)}${bannerOn() ? bannerHtml(img ? "cid:gnbanner" : null) : ""}</div>`;
+    const html0 = mailHtml(text, { banner: bannerOn(), src: img ? "cid:gnbanner" : null });
     const tr = bulk ? NO_TRACK(html0) : trackMail(html0);
     const msg = {
       subject: parts.subject, body: { contentType: "HTML", content: tr.html },
@@ -587,7 +587,7 @@ export async function openComposer(opts) {
   };
   $("#cPrev", m).onclick = () => {
     const p = $("#cPreview", m), on = p.style.display === "none";
-    p.innerHTML = isEmail ? mdToHtml(full()) + (bannerOn() ? bannerHtml() : "") : h(mdToWhatsApp(body.value)).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+    p.innerHTML = isEmail ? mailHtml(full(), { banner: bannerOn() }) : h(mdToWhatsApp(body.value)).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
     p.style.display = on ? "block" : "none"; body.style.display = on ? "none" : "block"; if ($("#cSig", m)) $("#cSig", m).hidden = on;
     $("#cPrev", m).textContent = on ? "✏️ Edit" : "👁 Preview";
   };

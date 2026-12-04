@@ -1698,3 +1698,7 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .sigbox-h { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tx-2); margin-bottom: 4px; }
 .sigbox-h .btn { margin-left: auto; }
 .sigbox-t { white-space: pre-wrap; font-size: 13px; line-height: 1.5; color: var(--tx-2); }
+
+/* profile → signature style picker + live preview (always a white "mail" page, also in dark mode) */
+.sig-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.sig-prev { margin-top: 10px; background: #fff; color: #1f2937; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 4px 16px 14px; overflow-x: auto; max-width: 100%; }

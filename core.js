@@ -480,9 +480,106 @@ export const bannerCfg = () => {
 };
 export const bannerUrl = () => bannerCfg().url || new URL("email-banner.png", location.href.split("#")[0]).href;
 export const bannerOn = () => bannerCfg().on !== false;
-export const bannerHtml = (src) => `<a href="${h(bannerCfg().link || "#")}" target="_blank" rel="noopener noreferrer"><img src="${h(src || bannerUrl())}" alt="Geninfo — Genesis Infoserve" width="600" style="display:block;width:600px;max-width:100%;height:auto;border:0;margin-top:14px"></a>`;
+export const bannerHtml = (src) => `<a href="${h(bannerCfg().link || "#")}" target="_blank" rel="noopener noreferrer"><img src="${h(src || bannerUrl())}" alt="Geninfo — Genesis Infoserve" width="600" style="display:block;width:600px;max-width:100%;height:auto;border:0;border-radius:4px"></a>`;
+// ---------- the whole mail as HTML: message + a styled signature + the banner on its own row ----------
+// Tables + inline styles only: Outlook desktop ignores display:block on images and most CSS, so the banner sits in
+// its own table row (it used to land on the same line as the phone number).
+const MAIL_FONT = "'Segoe UI',Calibri,Arial,Helvetica,sans-serif";
+const SIG_HEAD = /(^|\n)[ \t>*_]*((?:(?:best|warm|kind|with\s+best)\s+regards|thanks\s*(?:&|and)\s*regards|regards|thanks|thank\s+you|sincerely|yours\s+(?:sincerely|truly|faithfully))[ \t]*[,.!]?)[ \t*_]*(?=\n|$)/gi;
+function splitSig(md) {
+  const t = String(md || "").replace(/\s+$/, ""); let at = -1, head = "";
+  for (const m of t.matchAll(SIG_HEAD)) if (t.length - m.index <= 600) { at = m.index + m[1].length; head = m[2]; break; }
+  if (at < 0) return { body: t, head: "", lines: [] };
+  const rest = t.slice(at).split("\n").slice(1).map((x) => x.trim()).filter(Boolean);
+  return { body: t.slice(0, at).replace(/\s+$/, ""), head, lines: rest.slice(0, 12) };
+}
+const sigLink = (u, label) => `<a href="${h(u)}" style="color:#1d4ed8;text-decoration:none">${h(label)}</a>`;
+function sigContact(line) {
+  const em = line.match(/^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i), d = line.replace(/[^\d+]/g, "");
+  if (em) return sigLink("mailto:" + line, line);
+  if (/^[+\d][\d\s().-]{8,}$/.test(line) && d.replace(/\D/g, "").length >= 10) return sigLink("tel:" + d, line);
+  if (/^(https?:\/\/|www\.)\S+$/i.test(line)) return sigLink(line.startsWith("http") ? line : "https://" + line, line.replace(/^https?:\/\//, ""));
+  return null;
+}
+// 6 looks — every one is tables + inline styles + bgcolor fallbacks (Outlook desktop ignores gradients / radius / animation;
+// it then shows the flat colour, and the first frame of a GIF)
+export const SIG_STYLES = [["simple", "Simple"], ["cool", "😎 Cool"], ["crazy", "🤪 Crazy"], ["mind", "🤯 Mind blowing"], ["animated", "✨ Animated"], ["woww", "🤩 Woww"]];
+const sigAsset = (f) => new URL(f, location.href.split("#")[0]).href;
+const T = (inner, css = "") => `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate;${css}">${inner}</table>`;
+export function sigHtml(head, lines, style = "simple") {
+  if (!head && !lines.length) return "";
+  const contacts = [], text = [];
+  for (const l of lines) { const c = sigContact(l); if (c) contacts.push({ l, c }); else text.push(l); }
+  const [name0, ...more] = text, name = name0 || "";
+  const isCo = (x) => /\b(pvt|private|ltd|limited|llp|inc|infoserve)\b/i.test(x);
+  const co = more.filter(isCo), desig = more.filter((x) => !isCo(x));
+  const row = (html, css) => `<tr><td style="padding:0;font-family:${MAIL_FONT};${css}">${html}</td></tr>`;
+  const link = (x, color, extra = "") => x.c.replace('style="color:#1d4ed8;text-decoration:none"', `style="color:${color};text-decoration:none;${extra}"`);
+  const isMail = (x) => /@/.test(x.l), ico = (x) => (isMail(x) ? "✉" : /^[+\d]/.test(x.l) ? "☎" : "🌐");
+  const hd = head ? `<div style="font-family:${MAIL_FONT};font-size:10.5pt;color:#4b5563;margin:18px 0 10px">${h(head)}</div>` : `<div style="height:16px"></div>`;
+  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
+  const join = (arr, sep) => arr.join(sep);
+
+  if (style === "cool") {
+    return hd + T(`<tr><td bgcolor="#0f172a" style="background:#0f172a;border-radius:14px;padding:16px 20px">${T(`<tr>
+      <td style="padding:0 16px 0 0;vertical-align:middle">${T(`<tr><td width="52" height="52" align="center" bgcolor="#22d3ee" style="width:52px;height:52px;border-radius:26px;background:#22d3ee;color:#0f172a;font-family:${MAIL_FONT};font-weight:800;font-size:17px;text-align:center;vertical-align:middle">${h(ini)}</td></tr>`)}</td>
+      <td style="padding:0 0 0 16px;border-left:1px solid #334155;vertical-align:middle">${T(
+        row(h(name), "font-size:13.5pt;font-weight:700;color:#ffffff;line-height:1.3")
+        + desig.map((x) => row(h(x), "font-size:9.5pt;color:#94a3b8;line-height:1.5")).join("")
+        + co.map((x) => row(h(x), "font-size:8.5pt;font-weight:700;color:#22d3ee;letter-spacing:1.5px;padding-top:6px")).join("")
+        + (contacts.length ? row(join(contacts.map((x) => link(x, "#e2e8f0")), `<span style="color:#475569">&nbsp;&nbsp;/&nbsp;&nbsp;</span>`), "font-size:9.5pt;padding-top:6px") : ""))}</td></tr>`)}</td></tr>`);
+  }
+  if (style === "crazy") {
+    const RB = ["#ef4444", "#f97316", "#facc15", "#22c55e", "#3b82f6", "#a855f7"];
+    const stripe = (rev) => T(`<tr>${(rev ? [...RB].reverse() : RB).map((c) => `<td width="60" height="6" bgcolor="${c}" style="width:60px;height:6px;font-size:0;line-height:0;background:${c}">&nbsp;</td>`).join("")}</tr>`, "width:360px");
+    return hd + T(`<tr><td>${stripe()}</td></tr><tr><td bgcolor="#fff7ed" style="background:#fff7ed;padding:12px 14px">${T(
+        row(`⚡ ${h(name.toUpperCase())} ⚡`, "font-size:17pt;font-weight:900;color:#111827;letter-spacing:1px;line-height:1.2")
+        + desig.map((x) => row(`<span style="background:#111827;color:#facc15;padding:2px 9px;border-radius:4px;font-weight:700">${h(x)}</span>`, "font-size:9.5pt;padding-top:7px")).join("")
+        + co.map((x) => row(h(x), "font-size:10pt;font-weight:900;color:#ec4899;letter-spacing:.5px;padding-top:7px")).join("")
+        + contacts.map((x, i) => row(`${isMail(x) ? "📧" : "📱"} ${link(x, i % 2 ? "#7c3aed" : "#0ea5e9", "font-weight:700")}`, "font-size:10pt;padding-top:3px")).join(""))}</td></tr><tr><td>${stripe(true)}</td></tr>`);
+  }
+  if (style === "mind") {
+    return hd + T(`<tr><td bgcolor="#7c3aed" style="background:#7c3aed;background-image:linear-gradient(120deg,#4f46e5 0%,#7c3aed 35%,#db2777 70%,#f97316 100%);border-radius:14px 14px 0 0;padding:16px 22px">${T(
+        row(h(name), "font-size:16pt;font-weight:800;color:#ffffff;line-height:1.2;letter-spacing:.3px")
+        + desig.map((x) => row(h(x), "font-size:10pt;color:#fce7f3;padding-top:2px")).join("")
+        + co.map((x) => row(h(x), "font-size:8.5pt;font-weight:700;color:#ffffff;letter-spacing:2px;padding-top:8px")).join(""))}</td></tr>
+      ${contacts.length ? `<tr><td bgcolor="#faf5ff" style="background:#faf5ff;border:1px solid #e9d5ff;border-top:0;border-radius:0 0 14px 14px;padding:10px 16px">${T(`<tr>${contacts.map((x) =>
+        `<td style="padding:0 8px 0 0">${T(`<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid #d8b4fe;border-radius:999px;padding:4px 12px;font-family:${MAIL_FONT};font-size:9.5pt;white-space:nowrap">${ico(x)} ${link(x, "#6d28d9", "font-weight:600")}</td></tr>`)}</td>`).join("")}</tr>`)}</td></tr>` : ""}`);
+  }
+  if (style === "animated") {
+    return hd + T(
+      row(`${h(name)}&nbsp;<img src="${h(sigAsset("sig-spark.gif"))}" width="22" height="22" alt="✨" style="width:22px;height:22px;border:0;vertical-align:-3px">`, "font-size:14pt;font-weight:800;color:#111827;line-height:1.3")
+      + row(`<img src="${h(sigAsset("sig-shine.gif"))}" width="240" height="4" alt="" style="display:block;width:240px;height:4px;border:0">`, "padding:6px 0 7px")
+      + desig.map((x) => row(h(x), "font-size:10pt;color:#6b7280;line-height:1.45")).join("")
+      + co.map((x) => row(h(x), "font-size:9.5pt;font-weight:800;color:#d71920;letter-spacing:.6px;padding-top:4px")).join("")
+      + (contacts.length ? row(join(contacts.map((x) => link(x, "#111827")), `<span style="color:#f97316">&nbsp;&nbsp;●&nbsp;&nbsp;</span>`), "font-size:10pt;padding-top:5px") : ""));
+  }
+  if (style === "woww") {
+    return hd + T(`<tr><td bgcolor="#f59e0b" style="background:#f59e0b;background-image:linear-gradient(135deg,#fde68a,#f59e0b 40%,#d71920);border-radius:16px;padding:3px">${T(`<tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:13px;padding:14px 20px">${T(
+        row(`✨ ${h(name)} ✨`, "font-size:17pt;font-weight:800;color:#111827;line-height:1.25")
+        + desig.map((x) => row(h(x), "font-size:10pt;font-style:italic;color:#b45309;padding-top:2px")).join("")
+        + co.map((x) => row(`<span style="background:#d71920;color:#ffffff;padding:3px 10px;border-radius:999px;font-weight:700;letter-spacing:1px">${h(x)}</span>`, "font-size:8.5pt;padding-top:9px")).join("")
+        + contacts.map((x) => row(`<span style="display:inline-block;width:20px;height:20px;line-height:20px;border-radius:10px;background:#fef3c7;color:#b45309;text-align:center;font-size:10px">${ico(x)}</span>&nbsp; ${link(x, "#111827", "font-weight:600")}`, "font-size:10pt;padding-top:6px")).join(""))}</td></tr>`)}</td></tr>`);
+  }
+  // simple (default)
+  return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;margin-top:18px">
+    ${head ? row(h(head), "font-size:10.5pt;color:#4b5563;padding-bottom:10px") : ""}
+    <tr><td style="border-left:3px solid #d71920;padding:1px 0 1px 12px"><table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse">
+      ${name ? row(h(name), "font-size:12.5pt;font-weight:bold;color:#111827;line-height:1.35") : ""}
+      ${more.map((x) => isCo(x) ? row(h(x), "font-size:9.5pt;font-weight:bold;color:#111827;letter-spacing:.4px;padding-top:6px")
+        : row(h(x), "font-size:10pt;color:#6b7280;line-height:1.4")).join("")}
+      ${contacts.length ? row(contacts.map((x) => x.c).join(`<span style="color:#d1d5db">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`), "font-size:10pt;padding-top:5px") : ""}
+    </table></td></tr></table>`;
+}
+export const sigStyle = () => (SIG_STYLES.some(([k]) => k === S.me?.sig_style) ? S.me.sig_style : "simple");
+export function mailHtml(md, { banner = false, src = null, style = sigStyle() } = {}) {
+  const { body, head, lines } = splitSig(md);
+  return `<div style="font-family:${MAIL_FONT};font-size:10.5pt;line-height:1.55;color:#1f2937">${mdToHtml(body)}${sigHtml(head, lines, style)}`
+    + (banner ? `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;margin-top:16px"><tr><td style="padding:0">${bannerHtml(src)}</td></tr></table>` : "")
+    + `</div>`;
+}
 export async function copyRich(md, { banner = false } = {}) {
-  const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${mdToHtml(md)}${banner ? bannerHtml() : ""}</div>`;
+  const html = mailHtml(md, { banner });
   try {
     if (window.ClipboardItem) {
       await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([mdToPlain(md)], { type: "text/plain" }) })]);
