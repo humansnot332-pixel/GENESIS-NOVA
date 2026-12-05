@@ -262,7 +262,11 @@ function teamBalCard(lt, att) {
   const td = todayIso(), c = lt.cfg || {}, adm = attBoss();
   const worked = new Map((lt.people || []).map((p) => [p.id, new Set(p.worked || [])]));
   const sug = adm ? (att.people || []).flatMap((p) => p.days.filter((d) => d.s === "off_worked" && d.d <= td && !worked.get(p.id)?.has(d.d)).map((d) => ({ id: p.id, d: d.d }))) : [];
-  return `<div class="card sec at-lbt"><div class="card-h"><h3>🌴 Leave balance — ${L("sabka", "everyone")}</h3><span class="sp"></span>${adm ? `<button class="btn sm primary" data-give=":compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}</div>
+  const ppl = lt.people || [], pendN = ppl.filter((p) => (+p.bal?.pending_casual || 0) + (+p.bal?.pending_compoff || 0) > 0).length;
+  let open = false; try { open = localStorage.getItem("gn.lbOpen") === "1"; } catch { /* private mode */ }
+  return `<details class="card sec at-lbt" id="lbFold" ${open ? "open" : ""}><summary class="lb-sum"><span class="lb-st">🌴 Leave balance — ${L("sabka", "everyone")}</span>
+      <span class="lb-meta">${ppl.length} ${L("log", "people")}${pendN ? ` · <span class="badge warn">${pendN} ${L("pending", "pending")}</span>` : ""}${sug.length ? ` · <span class="badge info">💪 ${sug.length} ${L("comp-off sujhav", "comp-off to check")}</span>` : ""}</span>
+      <span class="sp"></span>${adm ? `<button type="button" class="btn sm primary" data-give=":compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}<span class="lb-car" aria-hidden="true"></span></summary>
     ${sug.length ? `<div class="lb-sug"><b>💪 ${L("Chhutti pe kaam kiya — comp-off dena hai?", "Worked on a day off — give comp-off?")}</b>${sug.map((x) => `<span class="lb-sc">${avatar(S.teamById.get(x.id), 22)}${h(userName(x.id))} · ${h(dLabel(x.d))}<button class="btn sm" data-give="${x.id}:compoff:${x.d}">🎁 ${L("Do", "Give")}</button></span>`).join("")}</div>` : ""}
     <div class="tbl-wrap"><table class="tbl lb-tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">${L("Casual bachi", "Casual left")}</th><th class="num">${L("Comp-off bacha", "Comp-off left")}</th><th class="num">${L("Pending", "Pending")}</th><th class="num">${L("Is saal li", "Taken this year")}</th>${adm ? "<th></th>" : ""}</tr></thead><tbody>
       ${(lt.people || []).map((p) => { const u = S.teamById.get(p.id), b = p.bal || {}, pend = (+b.pending_casual || 0) + (+b.pending_compoff || 0);
@@ -276,10 +280,12 @@ function teamBalCard(lt, att) {
         <div><label class="f">${L("Casual leave har mahine (din)", "Casual leave per month (days)")}</label><input class="input" type="number" id="lpPer" min="0" max="5" step="0.5" value="${h(c.casual_per_month)}"></div>
         <div><label class="f">${L("Bachi hui casual leave", "Unused casual leave")}</label><select class="input" id="lpCarry">${Object.entries(CARRY).map(([k, v]) => `<option value="${k}" ${c.carry === k ? "selected" : ""}>${h(v)}</option>`).join("")}</select></div>
         <div><label class="f">${L("Comp-off kitne din valid (0 = hamesha)", "Comp-off valid for (days, 0 = forever)")}</label><input class="input" type="number" id="lpCo" min="0" max="730" step="1" value="${h(c.compoff_days)}"></div></div>
-        <div class="row" style="margin-top:10px"><button class="btn primary" id="lpSave">Save</button></div></details>` : ""}</div></div>`;
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="lpSave">Save</button></div></details>` : ""}</div></details>`;
 }
 function wireTeamBal(box, el) {
-  $$("[data-give]", box).forEach((b) => b.onclick = () => { const [u, k, wd] = b.dataset.give.split(":"); giveForm({ user: u || null, kind: k, work_day: wd }, el); });
+  const fold = $("#lbFold", box);
+  fold?.addEventListener("toggle", () => { try { localStorage.setItem("gn.lbOpen", fold.open ? "1" : "0"); } catch { /* private mode */ } });
+  $$("[data-give]", box).forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const [u, k, wd] = b.dataset.give.split(":"); giveForm({ user: u || null, kind: k, work_day: wd }, el); });
   $("#lpSave", box)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = { casual_per_month: Math.round(+$("#lpPer", box).value * 2) / 2, carry: $("#lpCarry", box).value, compoff_days: Math.round(+$("#lpCo", box).value) };
     if (!(await confirmBox(L("Naye leave rules sab pe lagu honge (agle mahine ki 1 tarikh se credit naye hisaab se). Save karna hai?", "The new leave rules apply to everyone (credits from the 1st of next month follow them). Save?"), L("Haan, save", "Yes, save")))) return;
