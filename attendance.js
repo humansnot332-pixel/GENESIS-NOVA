@@ -343,11 +343,12 @@ async function drawMe(el) {
     ${A.user && A.user !== S.me.id ? `<div class="banner at-who">${avatar(who, 30)}<div><b>${h(who?.full_name || "")}</b> ${L("ka attendance", "— attendance")}</div><span class="sp" style="flex:1"></span><button class="btn sm" id="atBack">← ${L("Team pe wapas", "Back to team")}</button></div>` : ""}
     ${T && !A.user && A.m === monthOf(td) ? todayCard(T, cfg) : ""}
     <div class="at-sum">
-      ${[["present", cnt("present", "off_worked"), "ok"], ["short", cnt("short"), "short"], ["half_day", cnt("half_day"), "half"], ["absent", cnt("absent"), "abs"], ["leave", cnt("leave", "half_leave", "wfh"), "leave"]]
-        .map(([k, n, c]) => `<div class="at-chip ${c}"><b>${num(n)}</b><span>${h(ST[k][1].replace(/ \(.*\)/, ""))}</span></div>`).join("")}
+      ${(() => { const sh = cnt("short"), hd = cnt("half_day"), sub = [sh ? `${num(sh)} ${L("short", "short")}` : "", hd ? `${num(hd)} ${L("half day", "half day")}` : ""].filter(Boolean).join(" · ");
+        return `<div class="at-chip ok"><b>${num(cnt("present", "off_worked"))}</b><span>${h(ST.present[1].replace(/ \(.*\)/, ""))}</span>${sub ? `<small class="at-sub">+ ${sub}</small>` : ""}</div>`; })()}
+      <div class="at-chip abs"><b>${num(cnt("absent"))}</b><span>${h(ST.absent[1].replace(/ \(.*\)/, ""))}</span></div>
+      <div class="at-chip leave"><b>${num(cnt("leave", "half_leave", "wfh"))}</b><span>${h(ST.leave[1].replace(/ \(.*\)/, ""))}</span></div>
       <div class="at-chip"><b>${num(past.filter((d) => d.late).length)}</b><span>⏰ ${L("Late", "Late")}</span></div>
-      <div class="at-chip"><b>${avgIn != null ? `${String(Math.floor(avgIn / 60) % 12 || 12).padStart(2, "0")}:${String(avgIn % 60).padStart(2, "0")}` : "—"}</b><span>${L("Avg login", "Avg login")}</span></div>
-      <div class="at-chip" title="${h(hm(totalMin))}"><b>${num(Math.round(totalMin / 60))}h</b><span>${L("Office mein kul", "Total in office")}</span></div></div>
+      <div class="at-chip" title="${h(L("Office mein kul", "Total in office") + ": " + hm(totalMin))}"><b>${avgIn != null ? `${String(Math.floor(avgIn / 60) % 12 || 12).padStart(2, "0")}:${String(avgIn % 60).padStart(2, "0")}` : "—"}</b><span>${L("Avg login", "Avg login")}</span></div></div>
     ${lateLine(past, cfg)}
     ${lv ? balCard(lv, !A.user || A.user === S.me.id) : ""}
     <div class="card at-cal"><div class="at-wk">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span>${d}</span>`).join("")}</div>
