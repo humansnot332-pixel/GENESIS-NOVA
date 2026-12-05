@@ -49,7 +49,7 @@ const STEPS = () => [
 
 const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
 
-export function startTour({ replay = false } = {}) {
+export function startTour({ replay = false, then = null } = {}) {
   if (document.querySelector(".tour")) return;
   const steps = STEPS().filter((s) => (!s.mgr || isMgr()) && (!s.sel || document.querySelector(s.sel)));
   let i = 0;
@@ -94,6 +94,7 @@ export function startTour({ replay = false } = {}) {
     try { localStorage.setItem("crm_tour_" + S.me.id, "1"); } catch { /* private mode */ }
     if (!replay || !S.me.tour_done_at) { S.me.tour_done_at = new Date().toISOString(); sb.from("profiles").update({ tour_done_at: S.me.tour_done_at }).eq("id", S.me.id).then(() => {}, () => {}); }
     prevFocus?.focus?.();
+    if (then) setTimeout(then, 240);
   };
   const go = (d) => { const n = i + d; if (n < 0) return; if (n >= steps.length) return done(); i = n; draw(); };
   const key = (e) => {
