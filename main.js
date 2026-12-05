@@ -3046,7 +3046,7 @@ VIEWS.team = async (el) => {
     const pg = u.role === "admin" ? L("Sab", "All") : u.pages ? `${u.pages.length} ${L("chune hue", "custom")}` : `${rolePages(u.role).length} ${L("default", "default")}`;
     const tags = (u.team_id ? `<span class="badge acc" title="Team">${ic("users")} ${h(tm.teamName(u.team_id))}</span>` : "")
       + (u.role !== "admin" && isApprover(u.id) ? `<span class="badge info" title="${h(L("OBF approve kar sakta hai", "Can approve OBFs"))}">${ic("check")} Director</span>` : "")
-      + (phones[u.id] ? `<span class="badge" title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">${ic("phone")} ${phones[u.id]}</span>` : "");
+      + (phones[u.id] ? `<span class="badge" title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">${ic("bell")} ${phones[u.id]}</span>` : "");
     return `<tr style="cursor:default"><td><div class="tm-person"><span class="av-w">${AV.avatar(u, 40)}<span class="dot ${online(u) ? "on" : ""}" title="${online(u) ? "Online" : "Offline"}"></span></span>
       <div class="tm-pi"><div class="tm-pn"><b>${h(u.full_name)}</b>${u.designation ? `<span class="tm-pd">${h(u.designation)}</span>` : ""}${u.active ? "" : '<span class="badge bad">Disabled</span>'}</div>
         <div class="tm-pe" title="${h(u.email)}">${h(u.email)}</div>
