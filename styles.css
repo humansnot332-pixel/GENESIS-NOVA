@@ -1447,7 +1447,12 @@ details.stg > summary::-webkit-details-marker { display: none; }
 
 /* ---------- attendance ---------- */
 .at-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-.at-tabs { margin: 0; }
+.at-tabs { margin: 0; display: grid; grid-template-columns: 1fr 1fr; width: 360px; max-width: 100%; }
+.at-tabs .qtab { justify-content: center; position: relative; gap: 8px; }
+.at-tabs .qtab svg { width: 17px; height: 17px; flex: none; }
+.at-tabs .qtab + .qtab::before { content: ""; position: absolute; left: -4px; top: 22%; bottom: 22%; width: 1px; background: var(--line-2); transition: opacity .18s; }
+.at-tabs .qtab.on::before, .at-tabs .qtab.on + .qtab::before { opacity: 0; }
+.at-tabs .qtab.on { color: var(--accent); }
 .at-mon { display: flex; align-items: center; gap: 8px; } .at-mon b { min-width: 130px; text-align: center; font-size: 15px; }
 .at-who { margin-bottom: 14px; align-items: center; }
 /* status colours */

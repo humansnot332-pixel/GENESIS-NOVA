@@ -8,7 +8,7 @@
 //   Leave balance (migration 120): casual leave every month + comp-off (reward) — own card for everyone,
 //         everyone's balances + policy + give comp-off for Admins
 // =====================================================================
-import { sb, S, h, toast, modal, closeModal, confirmBox, busy, isAdmin, userName, num, loadScript, download } from "./core.js";
+import { sb, S, h, ic, toast, modal, closeModal, confirmBox, busy, isAdmin, userName, num, loadScript, download } from "./core.js";
 import { L } from "./i18n.js";
 import { avatar } from "./avatars.js";
 
@@ -318,7 +318,7 @@ export async function viewAttendance(el) {
   A.m ||= monthOf(todayIso());
   if (A.tab === "team" && !canTeam()) A.tab = "me";
   el.innerHTML = `<div class="at-top">
-      ${canTeam() ? `<div class="qtabs at-tabs" role="tablist"><button class="qtab ${A.tab === "me" ? "on" : ""}" data-at-tab="me">🙋 ${L("Mera attendance", "My attendance")}</button><button class="qtab ${A.tab === "team" ? "on" : ""}" data-at-tab="team">👥 Team <span class="qtab-n" id="atPend"></span></button></div>` : ""}
+      ${canTeam() ? `<div class="qtabs at-tabs" role="tablist"><button class="qtab ${A.tab === "me" ? "on" : ""}" data-at-tab="me" role="tab" aria-selected="${A.tab === "me"}">${ic("calendar")}${L("Mera attendance", "My attendance")}</button><button class="qtab ${A.tab === "team" ? "on" : ""}" data-at-tab="team" role="tab" aria-selected="${A.tab === "team"}">${ic("users")}Team<span class="qtab-n" id="atPend"></span></button></div>` : ""}
       <div class="at-mon"><button class="btn sm" data-am="-1" aria-label="Previous month">‹</button><b>${h(mLabel(A.m))}</b><button class="btn sm" data-am="1" aria-label="Next month" ${A.m >= monthOf(todayIso()) ? "disabled" : ""}>›</button></div>
       <span class="sp" style="flex:1"></span>
       <button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button></div>
