@@ -1,8 +1,9 @@
 // =====================================================================
 //  attendance.js · Attendance page (migration 112)
-//   Me:   today (live hours vs 8h30), the month as a calendar (click a day), leave, attendance tickets
-//   Team: (Admin / Director / IT Head; a team Manager his team) approvals, the team's month grid,
-//         holidays and the office rules
+//   Me:   today (live hours vs the full day), the month as a calendar (click a day), leave, attendance tickets
+//   Team: (Admin / Director / IT Head; a team Manager his team) approvals, the team's month grid
+//   All the rules (timing, week off, leave, holidays, location, automatic + written rules) live on
+//   #/rules — rules.js (migration 139); this page only shows what they did (att_rule_hits / att_payroll.rule_cut)
 //   Migration 121: Salary sheet (+ Excel), dashboard "Aaj office" card, late rule, morning reminder,
 //         office location check (office internet IP / phone GPS)
 //   Leave balance (migration 120): casual leave every month + comp-off (reward) — own card for everyone,
@@ -11,6 +12,7 @@
 import { sb, S, h, ic, toast, modal, closeModal, confirmBox, busy, isAdmin, userName, num, loadScript, download } from "./core.js";
 import { L } from "./i18n.js";
 import { avatar } from "./avatars.js";
+import { ruleText } from "./rules.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const A = { m: null, user: null, tab: "me", lv: null };
@@ -29,7 +31,7 @@ const canTeam = () => attBoss() || (S.me?.role === "manager");
 
 export const ST = {
   present:    ["✅", L("Present", "Present"), "ok"],
-  short:      ["⏳", L("Short (8h30 se kam)", "Short (under 8h30)"), "short"],
+  short:      ["⏳", L("Short (poore din se kam)", "Short (under a full day)"), "short"],
   half_day:   ["🌓", L("Half day", "Half day"), "half"],
   absent:     ["✖", L("Absent", "Absent"), "abs"],
   leave:      ["🌴", L("Leave", "Leave"), "leave"],
@@ -54,16 +56,18 @@ const ISSUE = {
 const pill = (s) => { const x = ST[s] || ["", s, "none"]; return `<span class="at-pill ${x[2]}">${x[0]} ${h(x[1])}</span>`; };
 const reqPill = (s) => `<span class="badge ${s === "approved" ? "good" : s === "rejected" ? "bad" : s === "pending" ? "warn" : ""}">${h({ pending: L("Pending", "Pending"), approved: L("Approved", "Approved"), rejected: L("Rejected", "Rejected"), cancelled: L("Cancel", "Cancelled") }[s] || s)}</span>`;
 
-// ---------------------------------------------------------------- late rule: "2 late — the next one cuts ½ day"
-function lateLine(past, cfg) {
-  const ev = +cfg.late_every || 0, ded = +cfg.late_deduct || 0.5;
-  if (!ev) return "";
-  const n = past.filter((d) => d.late && !d.override_note && !d.leave_kind && !["off_worked", "off", "holiday"].includes(d.status)).length;
-  if (!n) return "";
-  const cut = Math.floor(n / ev) * ded, toNext = ev - (n % ev);
-  return `<div class="at-lateln ${cut ? "bad" : toNext === 1 ? "warn" : ""}">⏰ ${h(L(`Is mahine ${n} baar late`, `Late ${n} time${n === 1 ? "" : "s"} this month`))}
-    ${cut ? ` · <b>${h(L(`${dn(cut)} din katega`, `${dn(cut)} day${cut === 1 ? "" : "s"} deducted`))}</b>` : ""}
-    <span class="mu"> · ${h(toNext === 1 ? L(`agla late = −${dn(ded)} din`, `the next late = −${dn(ded)} day`) : L(`har ${ev} late pe −${dn(ded)} din`, `every ${ev} lates = −${dn(ded)} day`))}</span></div>`;
+// ---------------------------------------------------------------- automatic office rules: what they did this month
+function ruleHitsLine(hits) {
+  const rows = (hits?.rules || []).filter((r) => +r.n > 0 || +r.cut > 0).map((r) => {
+    const n = +r.n, cut = +r.cut, d = +r.deduct, ev = +r.every;
+    let tail = "";
+    if (r.kind === "count" && r.mode !== "over" && ev > 0 && d) { const toNext = ev - (n % ev); if (toNext === 1) tail = L(`agla = −${dn(d)} din`, `the next one = −${dn(d)} day`); }
+    if (r.kind === "count" && r.mode === "over" && n <= ev) tail = L(`${ev} tak maaf`, `${ev} allowed`);
+    const what = r.kind === "count" ? L(`${dn(n)} baar`, `${dn(n)} time${+n === 1 ? "" : "s"}`) : L(`${n} din`, `${n} day${n === 1 ? "" : "s"}`);
+    return `<div class="at-lateln ${cut ? "bad" : tail && !/allowed|maaf/.test(tail) ? "warn" : ""}" title="${h(ruleText(r))}">${r.kind === "count" && r.metric !== "late" ? "🔢" : r.kind === "out_before" ? "🚪" : "⏰"} <b>${h(r.name)}</b>: ${h(what)}
+      ${cut ? ` · <b>${h(L(`−${dn(cut)} din`, `−${dn(cut)} day${cut > 1 ? "s" : ""}`))}</b>` : ""}${tail ? `<span class="mu"> · ${h(tail)}</span>` : ""}</div>`;
+  });
+  return rows.join("");
 }
 
 // ---------------------------------------------------------------- dashboard: "Aaj office" — who's off / not in / late
@@ -96,8 +100,10 @@ export async function dashCard(box, pre) {
 }
 
 // ---------------------------------------------------------------- salary sheet (Admins)
-const lopOf = (x, ev, ded) => { const late = ev ? Math.floor((+x.late || 0) / ev) * ded : 0;
-  return { late, total: (+x.absent || 0) + 0.5 * (+x.half || 0) + (+x.outside || 0) + (+x.lwp || 0) + late }; };
+const lopOf = (x) => { const rule = +x.rule_cut || 0;
+  return { rule, total: (+x.absent || 0) + 0.5 * (+x.half || 0) + (+x.outside || 0) + (+x.lwp || 0) + rule }; };
+const onRules = (pay) => (pay.office_rules?.auto || []).filter((r) => r.on !== false);
+const ruleTip = (x) => (x.rules || []).filter((r) => +r.cut).map((r) => `${r.name}: −${dn(r.cut)}`).join("\n");
 // a card that opens like a dropdown: big header (icon, title, one-line summary, action, "View details" ⌄)
 const fdOpen = (k) => { try { return localStorage.getItem("gn.fd." + k) === "1"; } catch { return false; } };
 const foldHead = (ico, title, meta, act = "") => `<summary class="fd-sum"><span class="fd-ic">${ico}</span><span class="fd-tx"><b>${title}</b><small>${meta}</small></span>
@@ -107,38 +113,38 @@ function wireFolds(box) {
   $$(".fd-sum button", box).forEach((b) => b.addEventListener("click", (e) => e.preventDefault()));   // a button in the header doesn't fold the card
 }
 function payCard(pay) {
-  const ev = +pay.late_every || 0, ded = +pay.late_deduct || 0.5, loc = !!pay.cfg?.loc?.on, running = pay.today < addMonth(pay.month, 1) && pay.today >= pay.month;
-  const ppl = pay.people || [], cut = ppl.filter((x) => lopOf(x, ev, ded).total > 0).length;
+  const loc = !!pay.cfg?.loc?.on, running = pay.today < addMonth(pay.month, 1) && pay.today >= pay.month, rl = onRules(pay), full = hm(pay.cfg?.full_min || 510);
+  const ppl = pay.people || [], cut = ppl.filter((x) => lopOf(x).total > 0).length;
   const meta = `${ppl.length} ${L("log", "people")} · ${cut ? `<span class="fd-warn">${cut} ${L("ki salary kategi", "with deductions")}</span>` : L("kisi ki salary nahi kategi", "no deductions")}${running ? ` · ⏳ ${L("mahina chal raha hai", "month still running")}` : ""}`;
   return `<details class="card sec at-pay fd" data-fd="pay" ${fdOpen("pay") ? "open" : ""}>${foldHead("💰", `${L("Salary sheet", "Salary sheet")} — ${h(mLabel(pay.month))}`, meta, `<button type="button" class="btn sm primary" id="payXl">⬇ Excel</button>`)}
     ${running ? `<p class="at-pay-note">⏳ ${h(L("Mahina abhi chal raha hai — aage ke din abhi gine nahi gaye. Salary ke liye mahina khatam hone ke baad download karo.", "The month isn't over — the days ahead aren't counted yet. Download it for salary after the month ends."))}</p>` : ""}
-    <div class="tbl-wrap"><table class="tbl pay-tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">Present</th><th class="num" title="${h(L("8h30 se kam — poora din gina", "Under 8h30 — counted as a full day"))}">Short</th><th class="num">${L("Half day", "Half day")}</th><th class="num">Absent</th>
-      ${loc ? `<th class="num">${L("Bahar se", "Outside")}</th>` : ""}<th class="num">${L("Leave (paid)", "Leave (paid)")}</th><th class="num">LWP</th><th class="num">Late</th><th class="num">${L("Katega", "Deduction")}</th><th class="num">${L("Payable din", "Payable days")}</th></tr></thead><tbody>
-      ${(pay.people || []).map((x) => { const lop = lopOf(x, ev, ded), u = S.teamById.get(x.id);
+    <div class="tbl-wrap"><table class="tbl pay-tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">Present</th><th class="num" title="${h(L(`${full} se kam — poora din gina`, `Under ${full} — counted as a full day`))}">Short</th><th class="num">${L("Half day", "Half day")}</th><th class="num">Absent</th>
+      ${loc ? `<th class="num">${L("Bahar se", "Outside")}</th>` : ""}<th class="num">${L("Leave (paid)", "Leave (paid)")}</th><th class="num">LWP</th><th class="num">Late</th>${rl.length ? `<th class="num" title="${h(rl.map((r) => `${r.name}: ${ruleText(r)}`).join("\n"))}">${L("Rules", "Rules")}</th>` : ""}<th class="num">${L("Katega", "Deduction")}</th><th class="num">${L("Payable din", "Payable days")}</th></tr></thead><tbody>
+      ${(pay.people || []).map((x) => { const lop = lopOf(x), u = S.teamById.get(x.id);
         return `<tr><td><button type="button" class="at-person" data-person="${x.id}">${avatar(u || { full_name: x.name }, 26)}<span>${h(x.name)}</span></button></td>
           <td class="num">${num(x.present)}</td><td class="num">${x.short || ""}</td><td class="num">${x.half || ""}</td><td class="num ${+x.absent ? "at-a" : ""}">${+x.absent ? dn(x.absent) : ""}</td>
           ${loc ? `<td class="num">${x.outside || ""}</td>` : ""}<td class="num">${+x.paid_leave ? dn(x.paid_leave) : ""}</td><td class="num">${+x.lwp ? dn(x.lwp) : ""}</td>
-          <td class="num">${x.late || ""}${lop.late ? `<small class="pay-sub">−${dn(lop.late)}</small>` : ""}</td><td class="num">${lop.total ? `<b class="pay-cut">−${dn(lop.total)}</b>` : "—"}</td>
+          <td class="num">${x.late || ""}</td>${rl.length ? `<td class="num" title="${h(ruleTip(x))}">${lop.rule ? `−${dn(lop.rule)}` : ""}</td>` : ""}<td class="num">${lop.total ? `<b class="pay-cut">−${dn(lop.total)}</b>` : "—"}</td>
           <td class="num"><b>${dn(pay.days - lop.total)}</b><small class="pay-sub">/ ${pay.days}</small></td></tr>`; }).join("")}
     </tbody></table></div>
-    <p class="mu at-pay-rule">${h(L(`Katega = absent + ½ × half day + LWP${loc ? " + office ke bahar wale din" : ""}${ev ? ` + late rule (har ${ev} late = ${dn(ded)} din)` : ""}. Short (8h30 se kam) aur paid leave poore din gine. Week off / holiday paid.`,
-      `Deduction = absent + ½ × half days + LWP${loc ? " + days outside the office" : ""}${ev ? ` + late rule (every ${ev} lates = ${dn(ded)} day)` : ""}. Short days (under 8h30) and paid leave count as full days. Week offs / holidays are paid.`))}</p></details>`;
+    <p class="mu at-pay-rule">${h(L(`Katega = absent + ½ × half day + LWP${loc ? " + office ke bahar wale din" : ""}${rl.length ? ` + office rules (${rl.map((r) => r.name).join(", ")})` : ""}. Short (${full} se kam) aur paid leave poore din gine. Week off / holiday paid.`,
+      `Deduction = absent + ½ × half days + LWP${loc ? " + days outside the office" : ""}${rl.length ? ` + office rules (${rl.map((r) => r.name).join(", ")})` : ""}. Short days (under ${full}) and paid leave count as full days. Week offs / holidays are paid.`))} <a href="#/rules">📋 ${L("Office rules", "Office rules")}</a></p></details>`;
 }
 const CODE_FILL = { P: "DCFCE7", S: "FEF3C7", H: "FFEDD5", A: "FEE2E2", OUT: "FCE7F3", L: "DBEAFE", "½L": "DBEAFE", LWP: "FECACA", "½LWP": "FECACA", W: "CFFAFE", O: "F1F5F9", HO: "F3E8FF", OW: "D1FAE5" };
 async function payExcel(pay) {
   await loadScript("xlsx-style.min.js");
   const X = window.XLSX; if (!X?.utils) throw new Error("Excel library did not load");
-  const ev = +pay.late_every || 0, ded = +pay.late_deduct || 0.5, loc = !!pay.cfg?.loc?.on;
+  const loc = !!pay.cfg?.loc?.on, rl = onRules(pay);
   const HEAD = { font: { bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "0F766E" } }, alignment: { vertical: "center", horizontal: "center", wrapText: true },
     border: { bottom: { style: "thin", color: { rgb: "D7DEE6" } } } };
   const TITLE = { font: { bold: true, sz: 14, color: { rgb: "0F766E" } } };
   const style = (ws, r, c, st) => { const a = X.utils.encode_cell({ r, c }); if (ws[a]) ws[a].s = st; };
   // sheet 1 — the salary sheet
-  const cols = ["Name", "Team", "Role", "Days in month", "Week offs + holidays", "Present", "Short (under 8h30)", "Half days", "Absent", ...(loc ? ["Outside office"] : []),
-    "Paid leave", "LWP (unpaid)", "WFH", "Worked on a day off", "Late", "Late deduction", "Total deduction", "Payable days", "Casual leave left", "Comp-off left"];
-  const rows = (pay.people || []).map((x) => { const lop = lopOf(x, ev, ded);
+  const cols = ["Name", "Team", "Role", "Days in month", "Week offs + holidays", "Present", `Short (under ${hm(pay.cfg?.full_min || 510)})`, "Half days", "Absent", ...(loc ? ["Outside office"] : []),
+    "Paid leave", "LWP (unpaid)", "WFH", "Worked on a day off", "Late", ...rl.map((r) => r.name), "Rules deduction", "Total deduction", "Payable days", "Casual leave left", "Comp-off left"];
+  const rows = (pay.people || []).map((x) => { const lop = lopOf(x), hit = new Map((x.rules || []).map((r) => [r.id, +r.cut || 0]));
     return [x.name, x.team || "", x.role || "", pay.days, +x.off || 0, +x.present || 0, +x.short || 0, +x.half || 0, +x.absent || 0, ...(loc ? [+x.outside || 0] : []),
-      +x.paid_leave || 0, +x.lwp || 0, +x.wfh || 0, +x.off_worked || 0, +x.late || 0, lop.late, lop.total, pay.days - lop.total, +x.bal?.casual || 0, +x.bal?.compoff || 0]; });
+      +x.paid_leave || 0, +x.lwp || 0, +x.wfh || 0, +x.off_worked || 0, +x.late || 0, ...rl.map((r) => hit.get(r.id) || 0), lop.rule, lop.total, pay.days - lop.total, +x.bal?.casual || 0, +x.bal?.compoff || 0]; });
   const running = pay.today < addMonth(pay.month, 1) && pay.today >= pay.month;
   const aoa = [[`Attendance & salary sheet — ${mLabel(pay.month)}`], [running ? `Month not over yet (made on ${pay.today}) — days ahead are not counted.` : `Made on ${pay.today}`], [], cols, ...rows];
   const ws = X.utils.aoa_to_sheet(aoa);
@@ -170,9 +176,10 @@ async function payExcel(pay) {
   const leg = [["Codes & rules"], [], ["P", "Present (full day)"], ["S", "Short — under the full-day hours, counted as a full day"], ["H", "Half day (½ deducted)"], ["A", "Absent (1 deducted)"],
     ...(loc ? [["OUT", "Opened the CRM only from outside the office (1 deducted unless an Admin approved a ticket)"]] : []),
     ["L / ½L", "Paid leave (casual / comp-off / sick / earned)"], ["LWP / ½LWP", "Leave without pay (deducted)"], ["W", "Work from home (paid)"], ["O", "Week off"], ["HO", "Holiday"], ["OW", "Worked on a day off"],
-    ["*", "Late that day" + (ev ? ` — every ${ev} lates in a month = ${dn(ded)} day deducted` : "")], [],
+    ["*", "Late that day"], [],
     ["Office hours", `${pay.cfg.start}–${pay.cfg.end}, full day ${hm(pay.cfg.full_min)}, half day under ${hm(pay.cfg.half_min)}, late after ${pay.cfg.start} + ${pay.cfg.grace_min} min`],
-    ["Payable days", "Days in month − absent − ½ × half days − LWP" + (loc ? " − outside-office days" : "") + (ev ? " − late deduction" : "")]];
+    ["Payable days", "Days in month − absent − ½ × half days − LWP" + (loc ? " − outside-office days" : "") + (rl.length ? " − office rules" : "")],
+    ...(rl.length ? [[], ["Office rules"], ...rl.map((r) => [r.name, ruleText(r)])] : [])];
   const ws3 = X.utils.aoa_to_sheet(leg); ws3["!cols"] = [{ wch: 14 }, { wch: 90 }]; style(ws3, 0, 0, TITLE);
   leg.forEach((r, i) => { if (CODE_FILL[r[0]] || CODE_FILL[String(r[0]).split(" ")[0]]) style(ws3, i, 0, { font: { bold: true }, fill: { fgColor: { rgb: CODE_FILL[r[0]] || CODE_FILL[String(r[0]).split(" ")[0]] } }, alignment: { horizontal: "center" } }); });
   const wb = X.utils.book_new();
@@ -284,20 +291,10 @@ function teamBalCard(lt, att) {
           ${adm ? `<td class="lb-act"><button class="btn sm ghost" data-give="${p.id}:casual" title="${h(L("Casual leave badlo", "Adjust casual leave"))}">±</button><button class="btn sm" data-give="${p.id}:compoff">🎁</button></td>` : ""}</tr>`; }).join("")}
     </tbody></table></div>
     <div class="lb-foot"><span class="mu">🌴 +${dn(c.casual_per_month)} ${L("casual leave har mahine ki 1 tarikh ko", "casual leave on the 1st of every month")} · ${h(CARRY[c.carry] || "")} · 🎁 Comp-off ${+c.compoff_days ? L(`${c.compoff_days} din valid`, `valid ${c.compoff_days} days`) : L("kabhi expire nahi", "never expires")}</span>
-      ${adm ? `<details class="lb-pol"><summary>⚙️ ${L("Leave rules badlo", "Change leave rules")}</summary><div class="grid2">
-        <div><label class="f">${L("Casual leave har mahine (din)", "Casual leave per month (days)")}</label><input class="input" type="number" id="lpPer" min="0" max="5" step="0.5" value="${h(c.casual_per_month)}"></div>
-        <div><label class="f">${L("Bachi hui casual leave", "Unused casual leave")}</label><select class="input" id="lpCarry">${Object.entries(CARRY).map(([k, v]) => `<option value="${k}" ${c.carry === k ? "selected" : ""}>${h(v)}</option>`).join("")}</select></div>
-        <div><label class="f">${L("Comp-off kitne din valid (0 = hamesha)", "Comp-off valid for (days, 0 = forever)")}</label><input class="input" type="number" id="lpCo" min="0" max="730" step="1" value="${h(c.compoff_days)}"></div></div>
-        <div class="row" style="margin-top:10px"><button class="btn primary" id="lpSave">Save</button></div></details>` : ""}</div></details>`;
+      ${adm ? `<a class="btn sm ghost" href="#/rules">⚙️ ${L("Leave rules badlo", "Change leave rules")}</a>` : ""}</div></details>`;
 }
 function wireTeamBal(box, el) {
   $$("[data-give]", box).forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const [u, k, wd] = b.dataset.give.split(":"); giveForm({ user: u || null, kind: k, work_day: wd }, el); });
-  $("#lpSave", box)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const v = { casual_per_month: Math.round(+$("#lpPer", box).value * 2) / 2, carry: $("#lpCarry", box).value, compoff_days: Math.round(+$("#lpCo", box).value) };
-    if (!(await confirmBox(L("Naye leave rules sab pe lagu honge (agle mahine ki 1 tarikh se credit naye hisaab se). Save karna hai?", "The new leave rules apply to everyone (credits from the 1st of next month follow them). Save?"), L("Haan, save", "Yes, save")))) return;
-    const { error } = await sb.rpc("leave_policy_save", { p: v }); if (error) throw error;
-    toast(L("✔ Leave rules save", "✔ Leave rules saved")); viewAttendance(el);
-  }));
 }
 
 // working days between two dates (for the leave form) — Sundays, 2nd / 4th Saturdays, holidays don't count
@@ -321,7 +318,7 @@ export async function viewAttendance(el) {
       ${canTeam() ? `<div class="qtabs at-tabs" role="tablist"><button class="qtab ${A.tab === "me" ? "on" : ""}" data-at-tab="me" role="tab" aria-selected="${A.tab === "me"}">${ic("calendar")}${L("Mera attendance", "My attendance")}</button><button class="qtab ${A.tab === "team" ? "on" : ""}" data-at-tab="team" role="tab" aria-selected="${A.tab === "team"}">${ic("users")}Team<span class="qtab-n" id="atPend"></span></button></div>` : ""}
       <div class="at-mon"><button class="btn sm" data-am="-1" aria-label="Previous month">‹</button><b>${h(mLabel(A.m))}</b><button class="btn sm" data-am="1" aria-label="Next month" ${A.m >= monthOf(todayIso()) ? "disabled" : ""}>›</button></div>
       <span class="sp" style="flex:1"></span>
-      <button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button></div>
+      <button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button><a class="btn" href="#/rules" title="${h(L("Office rules", "Office rules"))}">📋 ${L("Rules", "Rules")}</a></div>
     <div id="atBody"><div class="skel"><div class="sk-row"><i></i><i></i><i></i></div></div></div>`;
   $$("[data-at-tab]", el).forEach((b) => b.onclick = () => { A.tab = b.dataset.atTab; A.user = null; viewAttendance(el); });
   $$("[data-am]", el).forEach((b) => b.onclick = () => { A.m = addMonth(A.m, +b.dataset.am); viewAttendance(el); });
@@ -332,8 +329,9 @@ export async function viewAttendance(el) {
 // ---------------------------------------------------------------- me (or the person an Admin opened)
 async function drawMe(el) {
   const mine = !A.user || A.user === S.me.id;
-  const [{ data, error }, { data: lv }, { data: pr }] = await Promise.all([sb.rpc("attendance_month", { p_user: A.user, p_month: A.m }), sb.rpc("my_leave", { p_user: A.user }),
-    mine ? sb.from("attendance").select("punched_out_at").eq("user_id", S.me.id).eq("day", todayIso()).maybeSingle() : Promise.resolve({ data: null })]);
+  const [{ data, error }, { data: lv }, { data: pr }, { data: hits }] = await Promise.all([sb.rpc("attendance_month", { p_user: A.user, p_month: A.m }), sb.rpc("my_leave", { p_user: A.user }),
+    mine ? sb.from("attendance").select("punched_out_at").eq("user_id", S.me.id).eq("day", todayIso()).maybeSingle() : Promise.resolve({ data: null }),
+    sb.rpc("att_rule_hits", { p_user: A.user, p_month: A.m }).then((r) => r, () => ({ data: null }))]);
   if (error) throw error;
   if (lv && (!A.user || A.user === S.me.id)) A.lv = lv;
   const box = $("#atBody", el); if (!box) return;
@@ -358,7 +356,7 @@ async function drawMe(el) {
       <div class="at-chip leave"><b>${num(cnt("leave", "half_leave", "wfh"))}</b><span>${h(ST.leave[1].replace(/ \(.*\)/, ""))}</span></div>
       <div class="at-chip"><b>${num(past.filter((d) => d.late).length)}</b><span>⏰ ${L("Late", "Late")}</span></div>
       <div class="at-chip" title="${h(L("Office mein kul", "Total in office") + ": " + hm(totalMin))}"><b>${avgIn != null ? `${String(Math.floor(avgIn / 60) % 12 || 12).padStart(2, "0")}:${String(avgIn % 60).padStart(2, "0")}` : "—"}</b><span>${L("Avg login", "Avg login")}</span></div></div>
-    ${lateLine(past, cfg)}
+    ${ruleHitsLine(hits)}
     ${lv ? balCard(lv, !A.user || A.user === S.me.id) : ""}
     <div class="card at-cal"><div class="at-wk">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span>${d}</span>`).join("")}</div>
       <div class="at-grid">${'<span class="at-pad"></span>'.repeat(startPad)}${days.map((d) => { const x = ST[d.status] || ST.upcoming, n = +d.day.slice(8);
@@ -371,7 +369,7 @@ async function drawMe(el) {
       <div class="card"><div class="card-h"><h3>🌴 ${L("Meri leaves", "My leaves")}</h3></div><div class="card-b">${reqList(data.leaves, "leave")}</div></div>
       <div class="card"><div class="card-h"><h3>🎫 ${L("Attendance tickets", "Attendance tickets")}</h3></div><div class="card-b">${reqList(data.tickets, "ticket")}</div></div></div>
     <p class="mu at-rule">ℹ️ ${h(L(`Office ${cfg.start}–${cfg.end} · poora din = ${hm(full)} office mein (pehli baar CRM khola → aakhri baar dikhe) · ${cfg.start} + ${cfg.grace_min} min ke baad = late · ${hm(cfg.half_min)} se kam = half day · beech mein = “Short” (half day nahi) — ticket raise karo, Admin decide karega. Har Sunday + ${(cfg.sat_off || []).map((n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th")).join(" & ")} Saturday chhutti.`,
-      `Office ${cfg.start}–${cfg.end} · a full day = ${hm(full)} in office (first CRM open → last seen) · after ${cfg.start} + ${cfg.grace_min} min = late · under ${hm(cfg.half_min)} = half day · in between = “Short” (not a half day) — raise a ticket and an Admin decides. Every Sunday + ${(cfg.sat_off || []).map((n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th")).join(" & ")} Saturday off.`))}</p>`;
+      `Office ${cfg.start}–${cfg.end} · a full day = ${hm(full)} in office (first CRM open → last seen) · after ${cfg.start} + ${cfg.grace_min} min = late · under ${hm(cfg.half_min)} = half day · in between = “Short” (not a half day) — raise a ticket and an Admin decides. Every Sunday + ${(cfg.sat_off || []).map((n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th")).join(" & ")} Saturday off.`))} <a href="#/rules">📋 ${L("Saare office rules", "All office rules")}</a></p>`;
   $("#atBack", box)?.addEventListener("click", () => { A.user = null; A.tab = "team"; viewAttendance(el); });
   $$("[data-day]", box).forEach((b) => b.onclick = () => dayModal(days.find((d) => d.day === b.dataset.day), data, el));
   wireReqs(box, el); wireBal(box, el);
@@ -439,7 +437,7 @@ function dayModal(d, data, el) {
   const td = todayIso(), x = ST[d.status] || ST.upcoming, own = !A.user || A.user === S.me.id;
   const canTicket = own && d.day <= td && d.day >= new Date(Date.now() - 45 * 864e5).toLocaleDateString("en-CA") && !["off", "holiday", "upcoming", "leave", "present"].includes(d.status) && d.req_status !== "pending";
   const canLeave = own && d.day > td && !["off", "holiday"].includes(d.status);
-  // the 8h30 bar: today it runs from the first CRM open till now
+  // the full-day bar: today it runs from the first CRM open till now
   const full = data.cfg.full_min || 510, span = d.status === "today" && d.first_seen ? Math.max(0, Math.round((Date.now() - new Date(d.first_seen).getTime()) / 60e3)) : d.span_min;
   const m = modal({ title: `📅 ${dLabel(d.day, { weekday: "long", day: "numeric", month: "long" })}`, body: `
     <div class="at-dm">${pill(d.status)}${d.late ? ` <span class="at-pill short">⏰ Late</span>` : ""}${d.holiday ? ` <span class="at-pill hol">🎉 ${h(d.holiday)}</span>` : ""}</div>
@@ -454,7 +452,7 @@ function dayModal(d, data, el) {
     ${data.cfg.loc?.on && d.first_seen && !d.office_at && !["leave", "wfh", "off", "holiday"].includes(d.status) && (!data.cfg.loc.since || d.day >= data.cfg.loc.since) ? `<p class="at-loc bad">📍 ${h(L("Office ke bahar se khola", "Opened from outside the office"))}</p>` : ""}
     ${d.status === "outside" ? `<p class="mu" style="font-size:12.5px">📍 ${h(L("Ye din tab tak nahi gina jayega jab tak Admin ticket approve na kare. Client visit / field work tha toh ticket raise karo.", "This day doesn't count until an Admin approves a ticket. Was it a client visit / field work? Raise a ticket."))}</p>` : ""}
     ${d.req_status ? `<p>🎫 ${L("Ticket", "Ticket")}: ${reqPill(d.req_status)}</p>` : ""}
-    ${d.status === "short" ? `<p class="mu" style="font-size:12.5px">⏳ ${h(L("Short = 8h30 se kam, par half day nahi. Bahar / ghar se kaam kiya tha toh ticket raise karo.", "Short = under 8h30, but not a half day. Worked from outside / home? Raise a ticket."))}</p>` : ""}`,
+    ${d.status === "short" ? `<p class="mu" style="font-size:12.5px">⏳ ${h(L(`Short = ${hm(full)} se kam, par half day nahi. Bahar / ghar se kaam kiya tha toh ticket raise karo.`, `Short = under ${hm(full)}, but not a half day. Worked from outside / home? Raise a ticket.`))}</p>` : ""}`,
     foot: `${canLeave ? `<button class="btn" id="dmLeave">🌴 ${L("Is din leave lo", "Leave on this day")}</button>` : ""}${canTicket ? `<button class="btn primary" id="dmTicket">🎫 ${L("Ticket raise karo", "Raise a ticket")}</button>` : ""}<button class="btn" data-close>${L("Band karo", "Close")}</button>` });
   if (d.first_seen) sb.from("attendance").select("punched_out_at").eq("user_id", A.user || S.me.id).eq("day", d.day).maybeSingle()
     .then(({ data: r }) => { const b = $("#dmOut", m); if (b && r?.punched_out_at) b.textContent = tm(r.punched_out_at); });
@@ -519,10 +517,10 @@ function ticketForm(d, data, el) {
 
 // ---------------------------------------------------------------- team
 async function drawTeam(el) {
-  const [{ data, error }, { data: lt }, { data: pay }, { data: hol }, { data: st }, done] = await Promise.all([
+  const [{ data, error }, { data: lt }, { data: pay }, { data: hol }, done] = await Promise.all([
     sb.rpc("attendance_team", { p_month: A.m }), sb.rpc("leave_team").then((r) => r, () => ({ data: null })),
     attBoss() ? sb.rpc("att_payroll", { p_month: A.m }).then((r) => r, () => ({ data: null })) : Promise.resolve({ data: null }), sb.from("holidays").select("*").gte("day", A.m.slice(0, 4) + "-01-01").order("day"),
-    sb.from("settings").select("value").eq("key", "attendance").maybeSingle(), doneLoad()]);
+    doneLoad()]);
   if (error) throw error;
   const box = $("#atBody", el); if (!box) return;
   const td = todayIso(), people = data.people || [], P = data.pending || {}, cfg = data.cfg;
@@ -549,35 +547,7 @@ async function drawTeam(el) {
     ${pay ? payCard(pay) : ""}
     ${lt ? teamBalCard(lt, data) : ""}
     ${doneCard(done)}
-    ${attBoss() ? `
-      <div class="card at-holc"><div class="card-h"><h3>🎉 ${L("Holidays", "Holidays")} ${h(A.m.slice(0, 4))}</h3></div><div class="card-b">
-        <div class="row" style="gap:8px;flex-wrap:nowrap"><input class="input" type="date" id="hoD" style="max-width:170px"><input class="input" id="hoN" maxlength="80" placeholder="${h(L("jaise Diwali", "e.g. Diwali"))}"><button class="btn primary" id="hoAdd">+</button></div>
-        <div class="at-hol">${(hol || []).map((x) => `<div><b>${h(dLabel(x.day, { day: "numeric", month: "short", weekday: "short" }))}</b><span>${h(x.name)}</span><button class="btn sm ghost icon" data-hdel="${x.day}" aria-label="Remove">✕</button></div>`).join("") || `<div class="mu">${L("Abhi koi holiday nahi daala", "No holidays added yet")}</div>`}</div></div></div>
-      <details class="card at-rules" ${A.rulesOpen ? "open" : ""}><summary class="card-h"><h3>⚙️ ${L("Office ke rules", "Office rules")}</h3><span class="mu at-rsum">${h(rulesLine(cfg))}</span><span class="sp"></span><span class="btn sm at-redit">${A.rulesOpen ? L("Band karo", "Close") : "✏️ " + L("Badlo", "Edit")}</span></summary>
-      <div class="card-b"><div class="at-rgrid"><div class="at-rc"><div class="grid2">
-        <div><label class="f">${L("Office shuru", "Office starts")}</label><input class="input" type="time" id="cfS" value="${h(cfg.start)}"></div>
-        <div><label class="f">${L("Office khatam", "Office ends")}</label><input class="input" type="time" id="cfE" value="${h(cfg.end)}"></div>
-        <div><label class="f">${L("Poora din (ghante)", "Full day (hours)")}</label><input class="input" type="number" step="0.25" min="4" max="12" id="cfF" value="${(cfg.full_min || 510) / 60}"></div>
-        <div><label class="f">${L("Half day se kam (ghante)", "Half day below (hours)")}</label><input class="input" type="number" step="0.25" min="1" max="8" id="cfH" value="${(cfg.half_min || 255) / 60}"></div>
-        <div><label class="f">${L("Late ki chhoot (min)", "Late grace (min)")}</label><input class="input" type="number" min="0" max="120" id="cfG" value="${cfg.grace_min ?? 15}"></div>
-        <div><label class="f">${L("Saturday off", "Saturdays off")}</label><div class="chips">${[1, 2, 3, 4, 5].map((n) => `<label class="chip ${(cfg.sat_off || []).includes(n) ? "on" : ""}"><input type="checkbox" class="sr" data-sat="${n}" ${(cfg.sat_off || []).includes(n) ? "checked" : ""}>${n}${["st", "nd", "rd", "th", "th"][n - 1]}</label>`).join("")}</div></div></div>
-        <label class="check" style="margin-top:8px"><input type="checkbox" id="cfSun" ${cfg.sun_off !== false ? "checked" : ""}> ${L("Har Sunday chhutti", "Every Sunday off")}</label>
-        </div><div class="at-rc"><div class="cf-sec"><b>⏰ ${L("Late ka rule", "Late rule")}</b><div class="grid2">
-          <div><label class="f">${L("Kitne late pe katega (0 = band)", "Deduct after how many lates (0 = off)")}</label><input class="input" type="number" min="0" max="10" id="cfLe" value="${+cfg.late_every || 0}"></div>
-          <div><label class="f">${L("Kitna katega", "How much is deducted")}</label><select class="input" id="cfLd"><option value="0.5" ${+cfg.late_deduct !== 1 ? "selected" : ""}>${L("½ din", "½ day")}</option><option value="1" ${+cfg.late_deduct === 1 ? "selected" : ""}>${L("1 din", "1 day")}</option></select></div></div></div>
-        <div class="cf-sec"><b>🔔 ${L("Subah ka reminder", "Morning reminder")}</b>
-          <label class="check"><input type="checkbox" id="cfRm" ${cfg.remind?.on !== false ? "checked" : ""}> ${L("Is time tak CRM nahi khola toh phone pe reminder, aur Admins ko list", "CRM not opened by this time → a reminder on their phone, and the list to Admins")}</label>
-          <div class="grid2"><div><label class="f">${L("Kab", "When")}</label><input class="input" type="time" id="cfRmAt" value="${h(cfg.remind?.at || "10:00")}"></div></div></div>
-        </div><div class="at-rc"><div class="cf-sec"><b>📍 ${L("Sirf office se attendance", "Attendance only from the office")}</b>
-          <label class="check"><input type="checkbox" id="cfLoc" ${cfg.loc?.on ? "checked" : ""}> ${L("Din tabhi gina jayega jab CRM office ke internet ya office ki location se khula ho", "A day counts only when the CRM was opened from the office internet or the office location")}</label>
-          <div class="cf-loc" id="cfLocBox" ${cfg.loc?.on ? "" : "hidden"}>
-            <label class="f">${L("Office ka internet (IP)", "Office internet (IP)")}</label><div class="cf-ips" id="cfIps"></div>
-            <div class="row" style="gap:8px"><input class="input" id="cfIpN" placeholder="${h(L("jaise 49.36.12.34", "e.g. 49.36.12.34"))}" style="max-width:200px"><button class="btn sm" id="cfIpAdd">＋ ${L("Add", "Add")}</button><button class="btn sm" id="cfIpMe">📶 ${L("Ye internet office ka hai", "This internet is the office's")}</button></div>
-            <label class="f">${L("Office ki location (phone GPS ke liye)", "Office location (for phone GPS)")}</label>
-            <div class="row" style="gap:8px;align-items:center"><span class="mu" id="cfGeoTxt"></span><button class="btn sm" id="cfGeo">📍 ${L("Main abhi office mein hoon — yahi location", "I'm in the office now — use this spot")}</button>
-              <label class="mu" for="cfRad">${L("Daayra (m)", "Radius (m)")}</label><input class="input" type="number" id="cfRad" min="50" max="2000" step="50" value="${+cfg.loc?.radius || 200}" style="width:90px"></div>
-            <p class="mu" style="font-size:12px;margin:6px 0 0">${h(L("Office ke Wi-Fi ka IP sabse pakka tarika hai. Phone pe mobile data ho toh GPS se check hoga (location permission maangega). Internet wala IP badalta ho (dynamic IP) toh GPS bhi set karo.", "The office Wi-Fi IP is the surest way. On a phone with mobile data the GPS is checked (it asks for location permission). If the office IP changes (dynamic IP), set the GPS spot too."))}</p></div></div>
-        </div></div><div class="row at-rsave"><button class="btn primary" id="cfSave">Save</button></div></div></details>` : ""}`;
+`;
   $$("[data-person]", box).forEach((b) => b.onclick = () => { A.user = b.dataset.person; A.tab = "me"; viewAttendance(el); });
   wireFolds(box);
   if (lt) { A.lv = { ...(A.lv || {}), cfg: lt.cfg }; wireTeamBal(box, el); }
@@ -586,49 +556,6 @@ async function drawTeam(el) {
   $$("[data-at]", el).forEach((b) => b.onclick = () => { A.tab = "me"; A.user = null; viewAttendance(el).then(() => $(`[data-at="${b.dataset.at}"]`, el)?.click()); });
   $$("[data-dec]", box).forEach((b) => b.onclick = () => decide(b.dataset.dec, el));
   wireDone(box, done);
-  $(".at-rules", box)?.addEventListener("toggle", (e) => { A.rulesOpen = e.target.open; $(".at-redit", e.target).textContent = e.target.open ? L("Band karo", "Close") : "✏️ " + L("Badlo", "Edit"); });
-  $$("[data-sat]", box).forEach((x) => x.onchange = () => x.parentElement.classList.toggle("on", x.checked));
-  // office location check: IP list + GPS spot (saved with the rules)
-  const LOC = { ips: [...(cfg.loc?.ips || [])], lat: cfg.loc?.lat ?? null, lng: cfg.loc?.lng ?? null };
-  const drawLoc = () => {
-    const ipBox = $("#cfIps", box); if (!ipBox) return;
-    ipBox.innerHTML = LOC.ips.map((ip, i) => `<span class="chip on">${h(ip)}<button type="button" class="cf-x" data-ipx="${i}" aria-label="Remove">✕</button></span>`).join("") || `<span class="mu">${L("Abhi koi IP nahi", "No IP yet")}</span>`;
-    $$("[data-ipx]", ipBox).forEach((b) => b.onclick = () => { LOC.ips.splice(+b.dataset.ipx, 1); drawLoc(); });
-    $("#cfGeoTxt", box).textContent = LOC.lat != null ? `✔ ${(+LOC.lat).toFixed(5)}, ${(+LOC.lng).toFixed(5)}` : L("Abhi set nahi", "Not set yet");
-  };
-  drawLoc();
-  $("#cfLoc", box)?.addEventListener("change", (e) => { $("#cfLocBox", box).hidden = !e.target.checked; });
-  const addIp = (ip) => { ip = String(ip || "").trim(); if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) return toast(L("IP sahi nahi lag raha", "That doesn't look like an IP"), true); if (!LOC.ips.includes(ip)) LOC.ips.push(ip); drawLoc(); };
-  $("#cfIpAdd", box)?.addEventListener("click", () => { addIp($("#cfIpN", box).value); $("#cfIpN", box).value = ""; });
-  $("#cfIpMe", box)?.addEventListener("click", (e) => busy(e.currentTarget, async () => { const { data: ip, error: er } = await sb.rpc("my_ip"); if (er) throw er; if (!ip) return toast(L("IP nahi mila", "Couldn't find the IP"), true); addIp(ip); toast(L(`📶 ${ip} add hua — Save dabao`, `📶 ${ip} added — press Save`)); }));
-  $("#cfGeo", box)?.addEventListener("click", (e) => busy(e.currentTarget, () => new Promise((res) => {
-    if (!navigator.geolocation) { toast(L("Is device pe location nahi hai", "No location on this device"), true); return res(); }
-    navigator.geolocation.getCurrentPosition((p) => { LOC.lat = +p.coords.latitude.toFixed(6); LOC.lng = +p.coords.longitude.toFixed(6); drawLoc();
-      toast(L(`📍 Location li (±${Math.round(p.coords.accuracy)} m) — Save dabao`, `📍 Location taken (±${Math.round(p.coords.accuracy)} m) — press Save`)); res(); },
-      () => { toast(L("Location nahi mili — permission do", "Couldn't get the location — allow it"), true); res(); }, { enableHighAccuracy: true, timeout: 15e3 });
-  })));
-  $("#hoAdd", box)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const d = $("#hoD", box).value, n = $("#hoN", box).value.trim(); if (!d || !n) return toast(L("Date aur naam dono daalo", "Enter the date and the name"), true);
-    const { error: er } = await sb.from("holidays").upsert({ day: d, name: n }); if (er) throw er; toast("🎉 " + L("Holiday add hua", "Holiday added")); viewAttendance(el);
-  }));
-  $$("[data-hdel]", box).forEach((x) => x.onclick = () => busy(x, async () => {
-    if (!(await confirmBox(L("Ye holiday hatana hai?", "Remove this holiday?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
-    const { error: er } = await sb.from("holidays").delete().eq("day", x.dataset.hdel); if (er) throw er; viewAttendance(el);
-  }));
-  $("#cfSave", box)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const v = { ...(st?.value || {}), start: $("#cfS", box).value || "09:30", end: $("#cfE", box).value || "18:00", full_min: Math.round(+$("#cfF", box).value * 60) || 510,
-      half_min: Math.round(+$("#cfH", box).value * 60) || 255, grace_min: Math.max(0, +$("#cfG", box).value || 0), sat_off: $$("[data-sat]", box).filter((x) => x.checked).map((x) => +x.dataset.sat), sun_off: $("#cfSun", box).checked,
-      late_every: Math.max(0, Math.min(10, Math.round(+$("#cfLe", box).value || 0))), late_deduct: +$("#cfLd", box).value === 1 ? 1 : 0.5,
-      remind: { on: $("#cfRm", box).checked, at: $("#cfRmAt", box).value || "10:00" } };
-    const locOn = $("#cfLoc", box).checked;
-    if (locOn && !LOC.ips.length && LOC.lat == null) return toast(L("Location check ke liye office ka IP ya location set karo", "Set the office IP or location for the location check"), true);
-    v.loc = { on: locOn, ips: LOC.ips, lat: LOC.lat, lng: LOC.lng, radius: Math.max(50, Math.min(2000, Math.round(+$("#cfRad", box).value || 200))),
-      since: locOn ? (cfg.loc?.on && cfg.loc?.since ? cfg.loc.since : todayIso()) : null };
-    if (v.half_min >= v.full_min) return toast(L("Half day ke ghante poore din se kam hone chahiye", "Half-day hours must be less than a full day"), true);
-    if (!(await confirmBox(L("Naye rules sabke attendance pe lagu honge (purane din bhi isi hisaab se dikhenge). Save karna hai?", "The new rules apply to everyone's attendance (past days are shown by them too). Save?"), L("Haan, save", "Yes, save")))) return;
-    const { error: er } = await sb.from("settings").upsert({ key: "attendance", value: v, updated_by: S.me.id, updated_at: new Date().toISOString() }); if (er) throw er;
-    toast(L("✔ Rules save", "✔ Rules saved")); viewAttendance(el);
-  }));
 }
 // ---------------------------------------------------------------- decided leaves + tickets (history for Admins / team Managers)
 async function doneLoad() {
@@ -669,14 +596,6 @@ function wireDone(box, rows) {
     D.n = 12; $$("[data-dn]", card).forEach((x) => { const [g, v] = x.dataset.dn.split(":"); x.classList.toggle("on", g === "all" ? !D.k && !D.s : D[g] === v); }); draw(); });
   $("#dnQ", card).oninput = (e) => { D.q = e.target.value; D.n = 12; draw(); };
   draw();
-}
-function rulesLine(c) {
-  const t = (x) => { if (!x) return "—"; const [H, M] = x.split(":").map(Number); return `${(H % 12) || 12}:${String(M).padStart(2, "0")} ${H < 12 ? "am" : "pm"}`; };
-  const sat = (c.sat_off || []).map((n) => n + ["st", "nd", "rd", "th", "th"][n - 1]);
-  return [`${t(c.start)} – ${t(c.end)}`, `${L("chhoot", "grace")} ${c.grace_min ?? 15} min`,
-    [sat.length ? `${sat.join(", ")} Sat` : "", c.sun_off !== false ? L("Sunday", "Sundays") : ""].filter(Boolean).join(" + ") + " " + L("off", "off"),
-    +c.late_every ? `${L("har", "every")} ${c.late_every} late = ${+c.late_deduct === 1 ? "1" : "½"} ${L("din", "day")}` : "",
-    c.loc?.on ? "📍 " + L("sirf office", "office only") : ""].filter(Boolean).join(" · ");
 }
 function decide(spec, el) {
   const [k, id, yes] = spec.split(":"), ok = yes === "1";

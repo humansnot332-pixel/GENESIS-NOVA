@@ -9,6 +9,7 @@
 import { sb, S, h, ic, roleLabel } from "./core.js";
 import { L } from "./i18n.js";
 import { avatar } from "./avatars.js";
+import { ruleText } from "./rules.js";
 
 const first = (u) => String(u?.full_name || "").split(" ")[0];
 const person = (id) => (id && S.teamById?.get(id)) || null;
@@ -72,7 +73,7 @@ const FLOW = () => ({
   ],
 });
 
-function slides(cfg, lp = {}, coSet = {}) {
+function slides(cfg, lp = {}, coSet = {}, OR = {}) {
   const me = S.me, { team, boss, hod, mates } = myPeople(me);
   const co = (coSet.name || S.settings?.company?.name || "Genesis Infoserve").replace(/\s+(private|pvt\.?)\s+limited$|\s+ltd\.?$/i, "");
   const joined = me.joined_on || me.created_at;
@@ -109,11 +110,13 @@ function slides(cfg, lp = {}, coSet = {}) {
       </ol>
       <div class="wl-rules">
         ${off ? `<div>🗓️ <span><b>${h(L("Week off", "Week off"))}</b> ${h(off)}</span></div>` : ""}
-        ${cfg?.late_every ? `<div>⏰ <span><b>${h(L("Late", "Late"))}</b> ${h(L(`har ${cfg.late_every} late = ${cfg.late_deduct || 0.5} din ki salary katti`, `every ${cfg.late_every} lates = ${cfg.late_deduct || 0.5} day cut`))}</span></div>` : ""}
+        ${(OR.auto || []).filter((r) => r.on !== false).map((r) => `<div>⚡ <span><b>${h(r.name)}</b> ${h(ruleText(r))}</span></div>`).join("")}
         <div>🌴 <span><b>${h(L("Leave", "Leave"))}</b> ${h(leaveLine(lp))}</span></div>
         <div>🎫 <span><b>${h(L("Bahar kaam kiya / punch bhool gaye?", "Worked outside / forgot to punch?"))}</b> ${h(L("us din pe click karke ticket raise karo", "click that day and raise a ticket"))}</span></div>
         ${cfg?.loc?.on ? `<div>📍 <span><b>${h(L("Location", "Location"))}</b> ${h(L("CRM office se kholo — bahar se khula toh din nahi ginega", "Open the CRM from the office — outside doesn't count"))}</span></div>` : ""}
-      </div>` },
+        ${(OR.text || []).map((t) => `<div>📜 <span><b>${h(t.title)}</b> ${h(t.body || "")}</span></div>`).join("")}
+      </div>
+      <p class="wl-foot">📋 ${h(L("Saare rules kabhi bhi: menu → Office Rules", "All the rules any time: menu → Office Rules"))}</p>` },
     { k: "work", tab: L("Aapka kaam", "Your work"), html: `
       <h2 class="wl-h">${h(L("Aapka roz ka kaam", "How your day goes"))}</h2>
       ${me.daily_target ? `<div class="wl-goal"><b>${me.daily_target}</b><span>${h(L("calls roz ka target", "calls a day — your target"))}</span></div>` : ""}
@@ -134,9 +137,9 @@ export async function startWelcome({ replay = false } = {}) {
   if (document.querySelector(".wl, .tour")) return;
   // always the rules as they are right now: office timings / late / week off (attendance settings), leave policy, company
   const [{ data: cfg }, { data: st }] = await Promise.all([sb.rpc("att_cfg").then((r) => r, () => ({ data: null })),
-    sb.from("settings").select("key, value").in("key", ["leave_policy", "company"]).then((r) => r, () => ({ data: null }))]);
+    sb.from("settings").select("key, value").in("key", ["leave_policy", "company", "office_rules"]).then((r) => r, () => ({ data: null }))]);
   const set = Object.fromEntries((st || []).map((r) => [r.key, r.value || {}]));
-  const S_ = slides(cfg || {}, set.leave_policy || S.settings?.leave_policy || {}, set.company || {});
+  const S_ = slides(cfg || {}, set.leave_policy || S.settings?.leave_policy || {}, set.company || {}, set.office_rules || {});
   let i = 0;
   const root = document.createElement("div");
   root.className = "wl"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", L("Welcome", "Welcome"));

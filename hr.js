@@ -112,7 +112,11 @@ const hoursText = (c = {}) => {
 const lateText = (c = {}) => {
   const [a, b] = String(c.start || "09:30").split(":").map(Number), t = a * 60 + (b || 0) + (+c.grace_min || 0);
   const at = t12(`${Math.floor(t / 60)}:${t % 60}`);
-  return `Reaching after ${at} is marked late${c.late_every ? `; every ${c.late_every} late marks in a month count as ${c.late_deduct || 0.5} day's leave` : ""}. Attendance is recorded by punching in and out on the company CRM.`;
+  const W = { late: "late marks", absent: "absences", half: "half days", short: "short days", outside: "days marked outside the office" }, dd = (x) => `${x} day's pay`;
+  const rules = (c.rules || []).filter((r) => r.on !== false && +r.deduct > 0).map((r) =>
+    r.kind === "in_after" ? `reporting after ${t12(r.at)} is deducted as ${dd(r.deduct)}` : r.kind === "out_before" ? `leaving before ${t12(r.at)} is deducted as ${dd(r.deduct)}`
+      : r.mode === "over" ? `each of the ${W[r.metric] || r.metric} beyond ${r.n} in a month is deducted as ${dd(r.deduct)}` : `every ${r.n} ${W[r.metric] || r.metric} in a month are deducted as ${dd(r.deduct)}`);
+  return `Reaching after ${at} is marked late${rules.length ? "; " + rules.join("; ") : ""}. Attendance is recorded by punching in and out on the company CRM, as per the Office Rules published on it.`;
 };
 const leaveText = (lp = {}) => {
   const n = +lp.casual_per_month || 0, carry = { month: "lapse at the end of each month", always: "carry forward" }[lp.carry] || "carry forward till 31 December";
@@ -131,7 +135,7 @@ async function load(uid) {
     q(sb.from("emp_letters").select("*").eq("user_id", uid).order("id")),
     q(sb.from("emp_resign").select("*").eq("user_id", uid).order("id", { ascending: false })),
     sb.rpc("att_cfg").then((r) => r.data || {}, () => ({})),
-    sb.from("settings").select("key, value").in("key", ["company", "leave_policy"]).then((r) => r.data || [], () => []),
+    sb.from("settings").select("key, value").in("key", ["company", "leave_policy", "office_rules"]).then((r) => r.data || [], () => []),
   ]);
   const p = uid === S.me.id ? { ...person(uid), ...S.me } : person(uid);
   if (!p) throw new Error(L("Ye employee nahi mila", "Employee not found"));
@@ -143,7 +147,7 @@ async function load(uid) {
   const set = Object.fromEntries(st.map((r) => [r.key, r.value]));
   const team = p.team_id ? S.teamsById?.get(p.team_id) : null;
   const boss = [person(p.reports_to), person(team?.manager_id)].find((u) => u && u.id !== uid) || null;
-  return { p, e: e || {}, docs, letters, resign, cfg, lp: set.leave_policy || {}, co: set.company || S.settings?.company || {}, team, boss };
+  return { p, e: e || {}, docs, letters, resign, cfg: { ...cfg, rules: set.office_rules?.auto || [] }, lp: set.leave_policy || {}, co: set.company || S.settings?.company || {}, team, boss };
 }
 
 // ---------------------------------------------------------------- views

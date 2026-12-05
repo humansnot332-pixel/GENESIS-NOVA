@@ -194,7 +194,7 @@ const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e)
 let warmed = false;
 function warmPages() {
   if (warmed) return; warmed = true;
-  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "welcome.js", "hr.js", "sales.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
+  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "welcome.js", "hr.js", "sales.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
     if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
     const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
   }, i * 120));
@@ -360,6 +360,7 @@ const NAV = [
   ["sales", "Customer sales", "rupee"],
   ["daily", "Daily report", "clock"],
   ["attendance", "Attendance", "calendar"],
+  ["rules", "Office Rules", "list", () => !!S.me],
   ["myfile", "My Documents", "folder", () => !!S.me],
   ["hr", "People Desk", "briefcase"],
   ["Admin", () => isMgr()],
@@ -841,6 +842,7 @@ VIEWS.purchase = (el) => VPO().then((m) => m.viewPurchase(el));
 VIEWS.support = (el, soft, params) => viewSupport(el, soft, params);
 VIEWS.daily = (el) => viewDaily(el);
 VIEWS.attendance = (el) => import("./attendance.js").then((m) => m.viewAttendance(el));
+VIEWS.rules = (el) => import("./rules.js").then((m) => m.viewRules(el));
 VIEWS.myfile = (el, _, p) => import("./hr.js").then((m) => m.viewMyFile(el, p));
 VIEWS.hr = (el, _, p) => import("./hr.js").then((m) => m.viewHr(el, p));
 VIEWS.sales = (el) => import("./sales.js").then((x) => x.viewSales(el, { barChart, openLead }));
