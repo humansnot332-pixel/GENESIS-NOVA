@@ -98,9 +98,19 @@ export async function dashCard(box, pre) {
 // ---------------------------------------------------------------- salary sheet (Admins)
 const lopOf = (x, ev, ded) => { const late = ev ? Math.floor((+x.late || 0) / ev) * ded : 0;
   return { late, total: (+x.absent || 0) + 0.5 * (+x.half || 0) + (+x.outside || 0) + (+x.lwp || 0) + late }; };
+// a card that opens like a dropdown: big header (icon, title, one-line summary, action, "View details" ⌄)
+const fdOpen = (k) => { try { return localStorage.getItem("gn.fd." + k) === "1"; } catch { return false; } };
+const foldHead = (ico, title, meta, act = "") => `<summary class="fd-sum"><span class="fd-ic">${ico}</span><span class="fd-tx"><b>${title}</b><small>${meta}</small></span>
+  <span class="fd-r">${act}<span class="fd-tog"><span class="fd-l" data-c="${h(L("Details dekho", "View details"))}" data-o="${h(L("Band karo", "Hide"))}"></span><i></i></span></span></summary>`;
+function wireFolds(box) {
+  $$("details.fd[data-fd]", box).forEach((d) => d.addEventListener("toggle", () => { try { localStorage.setItem("gn.fd." + d.dataset.fd, d.open ? "1" : "0"); } catch { /* private mode */ } }));
+  $$(".fd-sum button", box).forEach((b) => b.addEventListener("click", (e) => e.preventDefault()));   // a button in the header doesn't fold the card
+}
 function payCard(pay) {
   const ev = +pay.late_every || 0, ded = +pay.late_deduct || 0.5, loc = !!pay.cfg?.loc?.on, running = pay.today < addMonth(pay.month, 1) && pay.today >= pay.month;
-  return `<div class="card sec at-pay"><div class="card-h"><h3>💰 ${L("Salary sheet", "Salary sheet")} — ${h(mLabel(pay.month))}</h3><span class="sp"></span><button class="btn sm primary" id="payXl">⬇ Excel</button></div>
+  const ppl = pay.people || [], cut = ppl.filter((x) => lopOf(x, ev, ded).total > 0).length;
+  const meta = `${ppl.length} ${L("log", "people")} · ${cut ? `<span class="fd-warn">${cut} ${L("ki salary kategi", "with deductions")}</span>` : L("kisi ki salary nahi kategi", "no deductions")}${running ? ` · ⏳ ${L("mahina chal raha hai", "month still running")}` : ""}`;
+  return `<details class="card sec at-pay fd" data-fd="pay" ${fdOpen("pay") ? "open" : ""}>${foldHead("💰", `${L("Salary sheet", "Salary sheet")} — ${h(mLabel(pay.month))}`, meta, `<button type="button" class="btn sm primary" id="payXl">⬇ Excel</button>`)}
     ${running ? `<p class="at-pay-note">⏳ ${h(L("Mahina abhi chal raha hai — aage ke din abhi gine nahi gaye. Salary ke liye mahina khatam hone ke baad download karo.", "The month isn't over — the days ahead aren't counted yet. Download it for salary after the month ends."))}</p>` : ""}
     <div class="tbl-wrap"><table class="tbl pay-tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">Present</th><th class="num" title="${h(L("8h30 se kam — poora din gina", "Under 8h30 — counted as a full day"))}">Short</th><th class="num">${L("Half day", "Half day")}</th><th class="num">Absent</th>
       ${loc ? `<th class="num">${L("Bahar se", "Outside")}</th>` : ""}<th class="num">${L("Leave (paid)", "Leave (paid)")}</th><th class="num">LWP</th><th class="num">Late</th><th class="num">${L("Katega", "Deduction")}</th><th class="num">${L("Payable din", "Payable days")}</th></tr></thead><tbody>
@@ -112,7 +122,7 @@ function payCard(pay) {
           <td class="num"><b>${dn(pay.days - lop.total)}</b><small class="pay-sub">/ ${pay.days}</small></td></tr>`; }).join("")}
     </tbody></table></div>
     <p class="mu at-pay-rule">${h(L(`Katega = absent + ½ × half day + LWP${loc ? " + office ke bahar wale din" : ""}${ev ? ` + late rule (har ${ev} late = ${dn(ded)} din)` : ""}. Short (8h30 se kam) aur paid leave poore din gine. Week off / holiday paid.`,
-      `Deduction = absent + ½ × half days + LWP${loc ? " + days outside the office" : ""}${ev ? ` + late rule (every ${ev} lates = ${dn(ded)} day)` : ""}. Short days (under 8h30) and paid leave count as full days. Week offs / holidays are paid.`))}</p></div>`;
+      `Deduction = absent + ½ × half days + LWP${loc ? " + days outside the office" : ""}${ev ? ` + late rule (every ${ev} lates = ${dn(ded)} day)` : ""}. Short days (under 8h30) and paid leave count as full days. Week offs / holidays are paid.`))}</p></details>`;
 }
 const CODE_FILL = { P: "DCFCE7", S: "FEF3C7", H: "FFEDD5", A: "FEE2E2", OUT: "FCE7F3", L: "DBEAFE", "½L": "DBEAFE", LWP: "FECACA", "½LWP": "FECACA", W: "CFFAFE", O: "F1F5F9", HO: "F3E8FF", OW: "D1FAE5" };
 async function payExcel(pay) {
@@ -263,10 +273,8 @@ function teamBalCard(lt, att) {
   const worked = new Map((lt.people || []).map((p) => [p.id, new Set(p.worked || [])]));
   const sug = adm ? (att.people || []).flatMap((p) => p.days.filter((d) => d.s === "off_worked" && d.d <= td && !worked.get(p.id)?.has(d.d)).map((d) => ({ id: p.id, d: d.d }))) : [];
   const ppl = lt.people || [], pendN = ppl.filter((p) => (+p.bal?.pending_casual || 0) + (+p.bal?.pending_compoff || 0) > 0).length;
-  let open = false; try { open = localStorage.getItem("gn.lbOpen") === "1"; } catch { /* private mode */ }
-  return `<details class="card sec at-lbt" id="lbFold" ${open ? "open" : ""}><summary class="lb-sum"><span class="lb-st">🌴 Leave balance — ${L("sabka", "everyone")}</span>
-      <span class="lb-meta">${ppl.length} ${L("log", "people")}${pendN ? ` · <span class="badge warn">${pendN} ${L("pending", "pending")}</span>` : ""}${sug.length ? ` · <span class="badge info">💪 ${sug.length} ${L("comp-off sujhav", "comp-off to check")}</span>` : ""}</span>
-      <span class="sp"></span>${adm ? `<button type="button" class="btn sm primary" data-give=":compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : ""}<span class="lb-car" aria-hidden="true"></span></summary>
+  const lmeta = `${ppl.length} ${L("log", "people")}${pendN ? ` · <span class="fd-warn">${pendN} ${L("pending", "pending")}</span>` : ""}${sug.length ? ` · 💪 ${sug.length} ${L("comp-off sujhav", "comp-off to check")}` : ""}`;
+  return `<details class="card sec at-lbt fd" id="lbFold" data-fd="leave" ${fdOpen("leave") ? "open" : ""}>${foldHead("🌴", `Leave balance — ${L("sabka", "everyone")}`, lmeta, adm ? `<button type="button" class="btn sm primary" data-give=":compoff">🎁 ${L("Comp-off do", "Give comp-off")}</button>` : "")}
     ${sug.length ? `<div class="lb-sug"><b>💪 ${L("Chhutti pe kaam kiya — comp-off dena hai?", "Worked on a day off — give comp-off?")}</b>${sug.map((x) => `<span class="lb-sc">${avatar(S.teamById.get(x.id), 22)}${h(userName(x.id))} · ${h(dLabel(x.d))}<button class="btn sm" data-give="${x.id}:compoff:${x.d}">🎁 ${L("Do", "Give")}</button></span>`).join("")}</div>` : ""}
     <div class="tbl-wrap"><table class="tbl lb-tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">${L("Casual bachi", "Casual left")}</th><th class="num">${L("Comp-off bacha", "Comp-off left")}</th><th class="num">${L("Pending", "Pending")}</th><th class="num">${L("Is saal li", "Taken this year")}</th>${adm ? "<th></th>" : ""}</tr></thead><tbody>
       ${(lt.people || []).map((p) => { const u = S.teamById.get(p.id), b = p.bal || {}, pend = (+b.pending_casual || 0) + (+b.pending_compoff || 0);
@@ -283,8 +291,6 @@ function teamBalCard(lt, att) {
         <div class="row" style="margin-top:10px"><button class="btn primary" id="lpSave">Save</button></div></details>` : ""}</div></details>`;
 }
 function wireTeamBal(box, el) {
-  const fold = $("#lbFold", box);
-  fold?.addEventListener("toggle", () => { try { localStorage.setItem("gn.lbOpen", fold.open ? "1" : "0"); } catch { /* private mode */ } });
   $$("[data-give]", box).forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const [u, k, wd] = b.dataset.give.split(":"); giveForm({ user: u || null, kind: k, work_day: wd }, el); });
   $("#lpSave", box)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = { casual_per_month: Math.round(+$("#lpPer", box).value * 2) / 2, carry: $("#lpCarry", box).value, compoff_days: Math.round(+$("#lpCo", box).value) };
@@ -550,6 +556,7 @@ async function drawTeam(el) {
             <p class="mu" style="font-size:12px;margin:6px 0 0">${h(L("Office ke Wi-Fi ka IP sabse pakka tarika hai. Phone pe mobile data ho toh GPS se check hoga (location permission maangega). Internet wala IP badalta ho (dynamic IP) toh GPS bhi set karo.", "The office Wi-Fi IP is the surest way. On a phone with mobile data the GPS is checked (it asks for location permission). If the office IP changes (dynamic IP), set the GPS spot too."))}</p></div></div>
         </div></div><div class="row at-rsave"><button class="btn primary" id="cfSave">Save</button></div></div></details>` : ""}`;
   $$("[data-person]", box).forEach((b) => b.onclick = () => { A.user = b.dataset.person; A.tab = "me"; viewAttendance(el); });
+  wireFolds(box);
   if (lt) { A.lv = { ...(A.lv || {}), cfg: lt.cfg }; wireTeamBal(box, el); }
   $("#payXl", box)?.addEventListener("click", (e) => busy(e.currentTarget, async () => { await payExcel(pay); toast(L("⬇ Salary sheet download ho gayi", "⬇ Salary sheet downloaded")); }));
   // "Apply for leave" / "Attendance ticket" on the Team tab → open them on my own page

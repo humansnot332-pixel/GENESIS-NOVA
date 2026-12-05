@@ -1604,14 +1604,23 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .lb-n { flex: none; min-width: 42px; text-align: right; font-weight: 700; } .lb-n.pos { color: #16a34a; } .lb-n.neg { color: #dc2626; }
 .lb-warn { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #d97706 12%, transparent); color: #b45309; font-size: 12.5px; }
 .at-lbt { margin-top: 14px; }
-details.at-lbt > summary.lb-sum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; }
-details.at-lbt > summary.lb-sum::after { content: none; }
-.lb-st { font-weight: 650; font-size: 14.5px; }
-.lb-sum .sp { flex: 1; }
-.lb-meta { font-size: 12.5px; color: var(--mu); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.lb-car { width: 9px; height: 9px; border-right: 2px solid var(--mu); border-bottom: 2px solid var(--mu); transform: rotate(45deg); margin: -4px 4px 0 2px; transition: transform .2s; }
-details.at-lbt[open] .lb-car { transform: rotate(-135deg); margin-top: 4px; }
-details.at-lbt > summary.lb-sum:hover .lb-car { border-color: var(--tx); }
+/* cards that open like a dropdown (attendance: salary sheet, leave balance) */
+details.fd > summary.fd-sum { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: inherit; transition: background .15s; }
+details.fd > summary.fd-sum::after { content: none; }
+details.fd > summary.fd-sum:hover { background: var(--hover); }
+details.fd[open] > summary.fd-sum { border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+.fd-ic { width: 42px; height: 42px; flex: none; display: grid; place-items: center; font-size: 21px; border-radius: 12px; background: var(--accent-soft); }
+.fd-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fd-tx b { font-size: 16px; font-weight: 700; }
+.fd-tx small { font-size: 12.5px; color: var(--mu); }
+.fd-warn { color: var(--warn); font-weight: 600; }
+.fd-r { display: flex; align-items: center; gap: 10px; flex: none; }
+.fd-tog { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surface); font-size: 12.5px; font-weight: 600; color: var(--tx-2); }
+.fd-l::after { content: attr(data-c); } details[open] .fd-l::after { content: attr(data-o); }
+.fd-tog i { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin: -4px 2px 0 0; transition: transform .2s; }
+details[open] > .fd-sum .fd-tog i { transform: rotate(-135deg); margin-top: 3px; }
+details.fd > summary.fd-sum:hover .fd-tog { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 600px) { details.fd > summary.fd-sum { flex-wrap: wrap; gap: 10px 12px; padding: 14px; } .fd-r { width: 100%; justify-content: space-between; } .fd-ic { width: 36px; height: 36px; font-size: 18px; } }
 .lb-tbl th.num, .lb-tbl td.num { text-align: right; } .lb-ex { display: block; font-size: 11px; } .lb-act { text-align: right; white-space: nowrap; } .lb-act .btn + .btn { margin-left: 4px; }
 .lb-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, #059669 7%, var(--surface)); font-size: 13px; }
 .lb-sug > b { width: 100%; } .lb-sc { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
