@@ -115,7 +115,7 @@ export function maybeTour() {
   let tries = 0;
   const t = setInterval(() => {
     if (++tries > 40) return clearInterval(t);
-    if (document.querySelector("[data-modal], .drawer, .tour") || document.hidden || !document.querySelector(".app")) return;
-    clearInterval(t); startTour();
+    if (document.querySelector("[data-modal], .drawer, .tour, .wl") || document.hidden || !document.querySelector(".app")) return;
+    clearInterval(t); import("./welcome.js").then((w) => w.startWelcome()).catch(() => startTour());   // new joiner: the introduction first, it ends in this guide
   }, 1500);
 }

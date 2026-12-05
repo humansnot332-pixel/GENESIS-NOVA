@@ -235,7 +235,7 @@ function startOffline(b) {
   dispatchEvent(new CustomEvent("crm:net", { detail: { down: true } }));
 }
 let brandP = null; // the login screen can draw twice at boot → ask for the branding once
-const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, sig_style, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at, anim_avatar";
+const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, sig_style, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at, anim_avatar, reports_to, hod_id, joined_on, welcome_note";
 async function start() {
   fx?.stop(); fx = null;
   const { data: { session } } = await sb.auth.getSession();
@@ -3100,6 +3100,23 @@ function wirePageAccess(m) {
 }
 // OBF approvers (the Director): Admins always; others listed in settings obf.approvers
 const isApprover = (id) => S.teamById?.get(id)?.role === "admin" || (S.settings.obf?.approvers || []).includes(id);
+// reporting (migration 135): who this person reports to, their HOD, joining date, a welcome note — shown in their first-login introduction
+const reportHtml = (u) => {
+  const ppl = (S.team || []).filter((p) => p.active !== false && p.id !== u?.id);
+  const opt = (sel) => ppl.map((p) => `<option value="${h(p.id)}" ${p.id === sel ? "selected" : ""}>${h(p.full_name)} · ${h(roleLabel(p))}</option>`).join("");
+  return `<div class="sec-t" style="margin-top:16px">${L("Reporting + welcome", "Reporting + welcome")}</div>
+  <div class="grid2"><div><label class="f">${L("Kisko report karega", "Reports to")}</label><select class="input" name="reports_to"><option value="">${L("Team ka Manager (apne aap)", "Team's Manager (auto)")}</option>${opt(u?.reports_to)}</select></div>
+    <div><label class="f">HOD</label><select class="input" name="hod_id"><option value="">${L("Director (apne aap)", "Director (auto)")}</option>${opt(u?.hod_id)}</select></div>
+    <div><label class="f">${L("Joining date", "Joining date")}</label><input class="input" type="date" name="joined_on" value="${h(u?.joined_on || (u ? "" : new Date().toLocaleDateString("en-CA")))}"></div></div>
+  <label class="f">${L("Welcome message (intro mein dikhega)", "Welcome message (shown in their intro)")}</label>
+  <textarea class="input" name="welcome_note" rows="2" maxlength="400" placeholder="${h(L("Jaise: Welcome Rahul! Pehle hafte Autodesk leads pe dhyan do, koi bhi doubt ho toh seedha mujhe call karo.", "e.g. Welcome Rahul! Focus on Autodesk leads in your first week — call me for any doubt."))}">${h(u?.welcome_note || "")}</textarea>
+  <div class="mu" style="font-size:12px;margin-top:4px">${L("Naya banda pehli baar login karega toh CRM khud usko ye sab batayega — kisko report karna hai, office timing, kaam kaise karna hai.", "On their first login the CRM introduces all this itself — who they report to, office timings, how to work.")}</div>`;
+};
+const readReport = (f) => {
+  f.reports_to ||= null; f.hod_id ||= null; f.joined_on ||= null;
+  f.welcome_note = String(f.welcome_note || "").trim() || null;
+  return f;
+};
 const approverHtml = (role, on) => `<div class="sec-t" style="margin-top:16px">${L("Khaas permission", "Special permission")}</div>
   <label class="pa-perm ${on || role === "admin" ? "on" : ""}" id="apChip"><input type="checkbox" id="uApprover" ${on || role === "admin" ? "checked" : ""} ${role === "admin" ? "disabled" : ""}>
     <span><b>${L("OBF approve kar sakta hai (Director)", "Can approve OBFs (Director)")}</b><small>${L("Customer ke order (OBF) ki approval request + roz subah ki hisaab list isko jaati hai. Admin hamesha approve kar sakta hai.", "Gets the OBF approval requests and the morning money list. Admins can always approve.")}</small></span></label>`;
@@ -3154,6 +3171,7 @@ ACT.addUser = () => {
       ${S.teams?.length ? TM.teamSelectHtml(null) : ""}</div>
       <label class="f">Categories</label>${catChecks()}
       ${pageAccessHtml("telecaller", null)}
+      ${reportHtml(null)}
       ${approverHtml("telecaller", false)}
       <label class="f">Temporary password</label><div class="row" style="flex-wrap:nowrap"><input class="input mono" name="password" value="${h(pw)}" minlength="10"><button type="button" class="btn icon" id="cpw" aria-label="Copy">${ic("copy")}</button></div>
       <div class="mu" style="font-size:12px;margin-top:4px">User ko ye password do; wo login ke baad Profile se badal sakta hai.</div></form>`,
@@ -3168,10 +3186,12 @@ ACT.addUser = () => {
     if (!pwOk(f.password)) return toast("Password 10+ chars, letters + number", true);
     const post = POSTS[f.role] ? f.role : null; if (post) f.role = "admin";      // Director / IT Head = Admin rights + that designation
     const teamId = f.team_id ? +f.team_id : null; delete f.team_id;
+    const rep = readReport({ ...f }); for (const k of ["reports_to", "hod_id", "joined_on", "welcome_note"]) delete f[k];
     const pages = pagesToSave(m, f.role); delete f.pages;
     if (pages && !pages.length) return toast(L("Kam se kam 1 page chuno", "Pick at least 1 page"), true);
     await callFn("admin-users", { action: "create", ...f });
     if (post || teamId) { const { error: de } = await sb.from("profiles").update({ ...(post ? { designation: POSTS[post] } : {}), ...(teamId ? { team_id: teamId } : {}) }).eq("email", f.email.trim().toLowerCase()); if (de) toast(friendly(de), true); }
+    { const { error: re } = await sb.from("profiles").update({ reports_to: rep.reports_to, hod_id: rep.hod_id, joined_on: rep.joined_on, welcome_note: rep.welcome_note }).eq("email", f.email.trim().toLowerCase()); if (re) toast(friendly(re), true); }
     if (pages) { const { error: pe } = await sb.from("profiles").update({ pages }).eq("email", f.email.trim().toLowerCase()); if (pe) toast(L("User bana, par page access save nahi hua: ", "User created, but page access not saved: ") + friendly(pe), true); }
     if ($("#uApprover", m)?.checked && f.role !== "admin") {
       const { data: nu } = await sb.from("profiles").select("id").eq("email", f.email.trim().toLowerCase()).maybeSingle();
@@ -3190,13 +3210,14 @@ ACT.editUser = (t) => {
       ${S.teams?.length ? TM.teamSelectHtml(u.team_id) : ""}</div>
       <label class="f">Categories</label>${catChecks(u.categories || [])}
       ${pageAccessHtml(u.role, u.pages)}
-      ${approverHtml(u.role, isApprover(u.id))}${animHtml(u)}</form>`,
+      ${reportHtml(u)}${approverHtml(u.role, isApprover(u.id))}${animHtml(u)}</form>`,
     foot: `${u.id !== S.me.id ? `<button class="btn danger" id="udel">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="es">Save</button>`,
   });
   $$(".chip input", m).forEach((c) => c.onchange = () => c.parentElement.classList.toggle("on", c.checked));
   $("#es", m).onclick = (e) => busy(e.target, async () => {
     const f = formData($("#ef", m)); f.categories ||= []; f.daily_target = +f.daily_target || 0;
     if ("team_id" in f) f.team_id = f.team_id ? +f.team_id : null;
+    readReport(f);
     if (f.role && POSTS[f.role]) { f.designation = POSTS[f.role]; f.role = "admin"; }
     else if (f.role && postOf(u)) f.designation = null;              // was Director / IT Head, now another role
     f.pages = pagesToSave(m, f.role || u.role);
@@ -3902,7 +3923,7 @@ ACT.profile = () => {
   $("#psig", m).addEventListener("input", sigPrev); sigPrev();
   $("#psigDef", m).onclick = () => { $("#psig", m).value = defaultSignature({ ...S.me, full_name: $("#pn", m).value.trim() || S.me.full_name, designation: $("#pd", m).value.trim(), phone: $("#pph", m).value.trim() }); sigPrev(); };
   pushCard($("#pPush", m)).catch(() => {});
-  $("#pTour", m).onclick = () => { closeModal(); setTimeout(() => import("./tour.js").then((t) => t.startTour({ replay: true })), 250); };
+  $("#pTour", m).onclick = () => { closeModal(); setTimeout(() => import("./welcome.js").then((w) => w.startWelcome({ replay: true })), 250); };
   $("#ps", m).onclick = (e) => busy(e.target, async () => {
     const n = $("#pn", m).value.trim(), p1 = $("#pp1", m).value, p2 = $("#pp2", m).value;
     const d0 = $("#pbd", m).value, m0 = $("#pbm", m).value, wa = $("#pwa", m).value.replace(/[^\d+]/g, "");
