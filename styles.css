@@ -792,9 +792,23 @@ details.stg > summary::-webkit-details-marker { display: none; }
 @media (max-width: 600px) { .fpic { width: 84px; height: 84px; } .fdoc .fn { max-width: 170px; } }
 
 /* ---------- phone notifications card ---------- */
-.pushcard .row { gap: 8px; }
-.pushcard ol { margin: 6px 0 0; padding-left: 18px; line-height: 1.7; font-size: 13px; }
-.pushcard .devs { font-size: 12.5px; color: var(--mu); margin-top: 6px; }
+/* profile → compact setting rows (phone notifications, app guide) */
+.set-rows { display: grid; gap: 8px; margin-top: 14px; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 14px; margin: 0; }
+.sr-t { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-weight: 600; font-size: 13.5px; }
+.sr-st { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--mu); }
+.sr-st i { width: 7px; height: 7px; border-radius: 50%; background: var(--mu); }
+.sr-st.on { color: var(--good); } .sr-st.on i { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
+.sr-d { font-size: 12px; color: var(--mu); margin-top: 2px; }
+.sr-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sr-note, .sr-more { grid-column: 1 / -1; font-size: 12px; }
+#pushBox > .set-row { margin-bottom: 12px; }
+.sr-note p { margin: 2px 0 0 !important; }
+.sr-more summary { cursor: pointer; color: var(--mu); width: fit-content; }
+.sr-more summary:hover { color: var(--tx); }
+.pushcard ol { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; font-size: 12.5px; }
+.pushcard .devs { font-size: 12px; color: var(--mu); margin-top: 4px; }
+@media (max-width: 520px) { .set-row { grid-template-columns: 1fr; } .sr-act { justify-content: flex-start; } }
 #ibFiles .files { margin: 0; padding: 0 18px 12px; }
 
 /* ---------- a field that breaks a rule (quotation checks) ---------- */

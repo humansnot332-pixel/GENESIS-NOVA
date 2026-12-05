@@ -3821,8 +3821,10 @@ ACT.profile = () => {
       <div class="sec-t">⚙️ ${L("Settings", "Settings")}</div>
       <div class="grid2"><div><label class="f">${L("Email kholne ke liye", "Open emails in")}</label><select class="input" id="pmp">${[["gmail", "Gmail"], ["outlook", "Outlook (web)"], ["mailto", L("Computer ka mail app", "Computer's mail app")]].map(([k, l]) => `<option value="${k}" ${k === S.me.mail_provider ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div><label class="f">Language / Bhasha</label><select class="input" id="plang"><option value="en" ${isEn() ? "selected" : ""}>English</option><option value="hinglish" ${isEn() ? "" : "selected"}>Hinglish</option></select></div></div>
-      <div id="pPush" style="margin-top:14px"></div>
-      <button type="button" class="btn" id="pTour" style="margin-top:12px">🧭 ${L("Guide dobara dekho", "Replay the guide")}</button>
+      <div class="set-rows"><div id="pPush"></div>
+        <div class="card set-row"><div class="sr-main"><div class="sr-t">${L("App guide", "App guide")}</div>
+          <div class="sr-d">${L("CRM ka chhota tour phir se dekho.", "Take the short tour of the CRM again.")}</div></div>
+          <div class="sr-act"><button type="button" class="btn sm" id="pTour">${L("Guide dekho", "Replay guide")}</button></div></div></div>
       <div class="sec-t">🔑 ${L("Mere logins — kab, kis device se", "My logins — when, on which device")}</div>
       <div id="pLogins"></div>
       <div class="sec-t">🔐 ${L("Password badlo", "Change password")}</div>

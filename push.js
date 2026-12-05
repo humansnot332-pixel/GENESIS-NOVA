@@ -75,33 +75,39 @@ export async function pushCard(box) {
   const ios = isIOS(), inApp = standalone(), on = !!st.sub && st.perm === "granted";
   const mine = (subs || []).filter((d) => d.user_id === S.me.id);
   let btns = "", note = "";
-  if (on) btns = `<button class="btn sm" data-pa="test">🔔 ${L("Test notification", "Send a test")}</button><button class="btn sm ghost" data-pa="off">${L("Band karo", "Turn off")}</button>`;
+  if (on) btns = `<button class="btn sm" data-pa="test">${L("Test bhejo", "Send test")}</button><button class="btn sm ghost" data-pa="off">${L("Band karo", "Turn off")}</button>`;
   else if (ios && !inApp) note = `<ol><li>${L("iPhone par <b>Safari</b> mein ye CRM kholo", "On iPhone open this CRM in <b>Safari</b>")}</li>
       <li>${L("Neeche <b>Share ⬆️</b> → <b>Add to Home Screen</b> → Add", "Tap <b>Share ⬆️</b> → <b>Add to Home Screen</b> → Add")}</li>
       <li>${L("Home Screen par <b>Genesis Nova</b> app kholo → login → yahan <b>Notification ON karo</b>", "Open the <b>Genesis Nova</b> app from the Home Screen → log in → <b>Turn on notifications</b> here")}</li></ol>`;
   else if (!pushOk()) note = `<p class="mu" style="margin:6px 0 0;font-size:12.5px">${L("Is browser mein notification nahi chalte. Android par <b>Chrome</b> mein kholo.", "This browser can't show notifications. On Android, open it in <b>Chrome</b>.")}</p>`;
   else if (st.perm === "denied") note = `<p class="mu" style="margin:6px 0 0;font-size:12.5px">⛔ ${L("Is phone par notifications block hain: phone <b>Settings → Apps → Genesis Nova (ya Chrome) → Notifications → ON</b>, phir ye page dobara kholo.", "Notifications are blocked on this device: phone <b>Settings → Apps → Genesis Nova (or Chrome) → Notifications → On</b>, then reopen this page.")}</p>`;
   else if (!st.ok) note = `<p class="mu" style="margin:6px 0 0;font-size:12.5px">${L("App abhi load ho raha hai — page ek baar reload karo.", "The app is still loading — reload the page once.")}</p>`;
-  else btns = `<button class="btn sm primary" data-pa="on">🔔 ${L("Notification ON karo", "Turn on notifications")}</button>`;
-  if (!on && !inApp && HOOK.canInstall?.()) btns += `<button class="btn sm" data-pa="install">📲 ${L("App install karo", "Install the app")}</button>`;
+  else btns = `<button class="btn sm primary" data-pa="on">${L("ON karo", "Turn on")}</button>`;
+  if (!on && !inApp && HOOK.canInstall?.()) btns += `<button class="btn sm" data-pa="install">${L("App install karo", "Install app")}</button>`;
   if (!on && !inApp && !ios && isPhone() && !HOOK.canInstall?.() && pushOk())
     note += `<p class="mu" style="margin:6px 0 0;font-size:12.5px">📲 ${L("App ki tarah ke liye: Chrome menu <b>⋮ → Add to Home screen / Install app</b>.", "To use it like an app: Chrome menu <b>⋮ → Add to Home screen / Install app</b>.")}</p>`;
-  let team = "";
+  let team = "", teamSum = "";
   if (isMgr()) {
     const by = new Map(); (subs || []).forEach((d) => by.set(d.user_id, (by.get(d.user_id) || 0) + 1));
     const act = (S.team || []).filter((u) => u.active);
     const yes = act.filter((u) => by.has(u.id)), no = act.filter((u) => !by.has(u.id));
-    team = `<div class="devs">👥 ${L("Team", "Team")} — ✅ ${yes.length ? yes.map((u) => `${h(u.full_name)} (${by.get(u.id)})`).join(", ") : "—"}${no.length ? ` · ⛔ ${L("abhi nahi", "not yet")}: ${no.map((u) => h(u.full_name)).join(", ")}` : ""}</div>`;
+    teamSum = L(`Team ${yes.length}/${act.length} ON`, `Team ${yes.length}/${act.length} on`);
+    team = `<div class="devs"><b>${L("ON", "On")}:</b> ${yes.length ? yes.map((u) => `${h(u.full_name)} (${by.get(u.id)})`).join(", ") : "—"}</div>`
+      + (no.length ? `<div class="devs"><b>${L("Abhi nahi", "Not yet")}:</b> ${no.map((u) => h(u.full_name)).join(", ")}</div>` : "");
   }
-  box.innerHTML = `<div class="card pushcard" style="padding:12px 16px;margin-bottom:14px">
-    <div class="row"><b>📲 ${L("Phone notification", "Phone notifications")}</b>
-      <span class="badge ${on ? "good" : "warn"}">${on ? "✅ " + L("is phone par ON", "on for this device") : L("is phone par OFF", "off on this device")}</span>
-      <span style="flex:1"></span>${btns}</div>
-    <div class="mu" style="font-size:12.5px;margin-top:4px">${L("Bell 🔔 mein aapke jo bhi notification aate hain (ticket, lock request, naye device se login, reminders…) wo phone par bhi aate hain — app band ho tab bhi. Sirf aapke, kisi aur ke nahi. Is device ko “Bahar karo” kiya toh iske notification band.",
-      "Whatever lands in your bell 🔔 (tickets, lock requests, a login from a new device, reminders…) also reaches your phone — even with the app closed. Only yours. Signing this device out stops them.")}${isMgr() ? " " + L("Admin / Manager ko roz shaam 5:50 ka din ka summary bhi isi se aata hai (Mon–Sat).", "Admins / Managers also get the 5:50 pm day summary here (Mon–Sat).") : ""}</div>
-    ${note}
-    ${mine.length ? `<div class="devs">${L("Aapke devices", "Your devices")}: ${mine.map((d) => `${h(d.device || "Device")}${d.ok_at ? " ✔" : ""}`).join(" · ")}</div>` : ""}
-    ${team}</div>`;
+  const devSum = mine.length ? mine.map((d) => h(d.device || "Device")).join(", ") : "";
+  const more = [devSum, teamSum].filter(Boolean).join(" · ");
+  const why = L("Bell mein aane wale aapke notification (ticket, lock request, naye device se login, reminders) phone par bhi — app band ho tab bhi. Sirf aapke. Device logout = band.",
+    "Your bell alerts (tickets, lock requests, new-device logins, reminders) also reach your phone, even with the app closed. Only yours. Signing a device out stops them.");
+  box.innerHTML = `<div class="card set-row pushcard">
+    <div class="sr-main"><div class="sr-t">${L("Phone notification", "Phone notifications")}
+        <span class="sr-st ${on ? "on" : ""}"><i></i>${on ? L("Is device par ON", "On for this device") : L("Is device par OFF", "Off on this device")}</span></div>
+      <div class="sr-d" title="${h(why)}">${L("Bell ke alerts phone par, app band ho tab bhi.", "Bell alerts on your phone, even with the app closed.")}${isMgr() ? " " + L("5:50 pm ka day summary bhi.", "Includes the 5:50 pm day summary.") : ""}</div></div>
+    <div class="sr-act">${btns}</div>
+    ${note ? `<div class="sr-note">${note}</div>` : ""}
+    ${more ? `<details class="sr-more"><summary>${more}</summary>
+      ${mine.length ? `<div class="devs"><b>${L("Aapke devices", "Your devices")}:</b> ${mine.map((d) => `${h(d.device || "Device")}${d.ok_at ? " ✔" : ""}`).join(" · ")}</div>` : ""}${team}
+      <div class="devs">${h(why)}</div></details>` : ""}</div>`;
   box.querySelectorAll("[data-pa]").forEach((b) => b.onclick = (e) => busy(e.target, async () => {
     const a = b.dataset.pa;
     if (a === "on") { await enablePush(); toast(L("🔔 Notification ON — ek test bhej rahe hain…", "🔔 Notifications on — sending a test…")); await test(); }
