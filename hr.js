@@ -1,9 +1,9 @@
 // =====================================================================
-//  hr.js · Employee HR file (migration 136), loaded the first time it is opened
+//  hr.js · My Documents + People Desk (migrations 136, 137), loaded the first time it is opened
 //   #/myfile          the person's own file: documents (upload) · company letters (offer → accept,
 //                     appointment, CTC …) · personal + bank details · exit (resign, last day, F&F)
 //   #/myfile/<tab>    straight to a tab (documents | letters | details | exit) — links from notifications
-//   #/hr              HR desk (HR / Admin): everyone's file at a glance, what needs doing
+//   #/hr              People Desk (Admin / HR / anyone given the page): everyone's file at a glance, what needs doing
 //   #/hr/<user id>    one person's file, HR side: verify documents, review + send letters, decide the
 //                     resignation, exit date, Full & Final
 //   Letters are drafted automatically (from the profile, the HR fields, the office rules and the company
@@ -26,7 +26,8 @@ const rs = (v) => "₹ " + fmtIN(Math.round(+v || 0)).replace(/\.00$/, "");
 const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round((n || 0) / 1024)) + " KB");
 const first = (n) => String(n || "").split(" ")[0];
 const t12 = (hhmm) => { const [a, b] = String(hhmm || "").split(":").map(Number); if (Number.isNaN(a)) return hhmm || ""; return `${String(((a + 11) % 12) + 1).padStart(2, "0")}:${String(b || 0).padStart(2, "0")} ${a < 12 ? "AM" : "PM"}`; };
-const hrBoss = () => isAdmin() || S.me?.role === "hr";
+// People Desk: Admin / HR role, or anyone an Admin gave the page to (same rule as hr_boss() in the database)
+const hrBoss = () => isAdmin() || S.me?.role === "hr" || (S.me?.pages || []).includes("hr");
 const person = (id) => (id && S.teamById?.get(id)) || null;
 const BUCKET = "hr-docs";
 const MAXB = 15 * 1024 * 1024;
@@ -154,7 +155,7 @@ export async function viewMyFile(el, params = {}) {
   draw(el);
 }
 export async function viewHr(el, params = {}) {
-  if (!hrBoss()) { el.innerHTML = `<div class="empty"><b>${h(L("Sirf HR / Admin", "HR / Admin only"))}</b></div>`; return; }
+  if (!hrBoss()) { el.innerHTML = `<div class="empty"><b>${h(L("Ye page aapke liye band hai", "You don't have access to People Desk"))}</b></div>`; return; }
   if (params.id) {
     const [uid, tab] = String(params.id).split(":");
     F.uid = uid; F.hr = true;
@@ -192,7 +193,7 @@ function draw(el) {
       ? `<div class="hr-next"><span>📁</span><div><b>${h(L("Apne documents upload karo", "Upload your documents"))}</b><p>${h(L("Baaki: ", "Still needed: "))}${h(REQ().filter((r) => !done.includes(r)).map((r) => r[1]).join(", "))}. ${h(L("Phone se photo bhi chalegi.", "A phone photo is fine."))}</p></div><button type="button" class="btn primary" data-tab="documents">${h(L("Upload karo", "Upload now"))}</button></div>`
       : "";
   el.innerHTML = `<div class="hr-page">
-    ${F.hr ? `<a class="btn ghost sm hr-back" href="#/hr">← ${h(L("HR desk", "HR desk"))}</a>` : ""}
+    ${F.hr ? `<a class="btn ghost sm hr-back" href="#/hr">← ${h(L("People Desk", "People Desk"))}</a>` : ""}
     <div class="card hr-head">
       ${avatar(p, 64)}
       <div class="hr-id"><h2>${h(p.full_name)}</h2>
@@ -683,7 +684,7 @@ function editLetter(l, el) {
   };
 }
 
-// ---------------------------------------------------------------- HR desk
+// ---------------------------------------------------------------- People Desk
 const DK = { f: "all", q: "", rows: null };
 async function desk(el) {
   const { data, error } = await sb.rpc("hr_overview"); if (error) throw error;

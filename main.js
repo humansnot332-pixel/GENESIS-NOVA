@@ -289,7 +289,7 @@ async function start() {
   startOutlookAutoSync();
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
   warmPages();
-  const hrN = () => import("./hr.js").then((m) => m.hrNudge()).catch(() => {});   // HR file: documents missing / offer to accept → menu badge
+  const hrN = () => import("./hr.js").then((m) => m.hrNudge()).catch(() => {});   // My Documents: documents missing / offer to accept → menu badge
   setTimeout(hrN, 3500); timers.push(setInterval(() => !document.hidden && hrN(), 300e3));
   AV.syncAvatars().catch(() => {});
   LG.logLogin();
@@ -360,8 +360,8 @@ const NAV = [
   ["sales", "Customer sales", "rupee"],
   ["daily", "Daily report", "clock"],
   ["attendance", "Attendance", "calendar"],
-  ["myfile", "My HR file", "folder", () => !!S.me],
-  ["hr", "HR desk", "briefcase", () => isAdmin() || S.me?.role === "hr"],
+  ["myfile", "My Documents", "folder", () => !!S.me],
+  ["hr", "People Desk", "briefcase"],
   ["Admin", () => isMgr()],
   ["team", "Team", "users", () => isAdmin()],
   ["automation", "Automation", "bot", () => isMgr()],
@@ -382,10 +382,11 @@ const ROLE_PAGES = {
   // back office: order booking → orders / payments → vendor POs → renewals / support (no calling, no lead pool)
   backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "daily", "attendance"],
   // HR: attendance admin for everyone (leaves, tickets, payroll, holidays) — no sales data
-  hr: ["dashboard", "inbox", "tasks", "daily", "attendance"],
+  hr: ["dashboard", "inbox", "tasks", "daily", "attendance", "hr"],
   sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "daily", "attendance"],
 };
-const rolePages = (role) => (["admin", "manager"].includes(role) ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE);
+// People Desk (HR files, salaries) only when given: by default only Admins and the HR role
+const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => p !== "hr"));
 function canSee(r) {
   if (!PAGEABLE.includes(r) || isAdmin()) return true;
   return (S.me?.pages || rolePages(S.me?.role)).includes(r);

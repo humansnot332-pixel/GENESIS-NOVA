@@ -125,7 +125,7 @@ function slides(cfg, lp = {}, coSet = {}) {
       <p class="wl-sub">${h(L("Ab screen pe dikha dete hain kya kahan hai — 1 minute.", "Now let us show you what's where on the screen — 1 minute."))}</p>
       <div class="wl-go"><button type="button" class="wl-opt pri" data-wl="tour"><span>🧭</span><b>${h(L("Screen ka guide dikhao", "Show me around"))}</b><i>${h(L("1 minute · har button samjhao", "1 minute · every button explained"))}</i></button>
         <button type="button" class="wl-opt" data-wl="done"><span>📞</span><b>${h(L("Seedha kaam shuru", "Start working"))}</b><i>${h(L("Baad mein bhi dekh sakte ho", "You can watch it later"))}</i></button></div>
-      ${me.role !== "admin" ? `<div class="wl-next"><span>📁</span><div><b>${h(L("Uske baad: apne documents", "After that: your documents"))}</b><p>${h(L("“My HR file” mein Aadhaar, PAN, bank passbook aur padhai ke documents upload karo. HR aapka offer letter wahin bhejega — accept karna hai.", "Upload your Aadhaar, PAN, bank passbook and education documents in “My HR file”. HR sends your offer letter there — you accept it there."))}</p></div></div>` : ""}
+      ${me.role !== "admin" ? `<div class="wl-next"><span>📁</span><div><b>${h(L("Uske baad: apne documents", "After that: your documents"))}</b><p>${h(L("“My Documents” mein Aadhaar, PAN, bank passbook aur padhai ke documents upload karo. HR aapka offer letter wahin bhejega — accept karna hai.", "Upload your Aadhaar, PAN, bank passbook and education documents in “My Documents”. HR sends your offer letter there — you accept it there."))}</p></div></div>` : ""}
       <p class="wl-foot">${ic("history")} ${h(L("Ye intro dobara: Profile → Replay guide", "See this again: Profile → Replay guide"))}</p>` },
   ];
 }
@@ -165,7 +165,7 @@ export async function startWelcome({ replay = false } = {}) {
     root.classList.add("out"); setTimeout(() => root.remove(), 220);
     try { localStorage.setItem("crm_tour_" + S.me.id, "1"); } catch { /* private mode */ }
     if (!S.me.tour_done_at) { S.me.tour_done_at = new Date().toISOString(); sb.from("profiles").update({ tour_done_at: S.me.tour_done_at }).eq("id", S.me.id).then(() => {}, () => {}); }
-    // first time (not a replay): intro → screen guide → My HR file (documents + offer letter)
+    // first time (not a replay): intro → screen guide → My Documents (documents + offer letter)
     const toFile = !replay && S.me.role !== "admin" ? () => { location.hash = "#/myfile"; } : null;
     if (tour) setTimeout(() => import("./tour.js").then((t) => t.startTour({ replay: true, intro: false, then: toFile })), 260);
     else if (toFile) toFile();

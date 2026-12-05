@@ -58,6 +58,7 @@ const PA_GROUPS = [
   [L("After-sales", "After-sales"), ["renewals", "support"]],
   [L("Setup", "Setup"), ["products", "templates", "requests"]],
   [L("Reports", "Reports"), ["reports", "sales", "daily", "attendance"]],
+  [L("HR", "HR"), ["hr"]],
 ];
 function pageAccessHtml(role, pages) {
   const sel = pages || rolePages(role), known = PA_GROUPS.flatMap((g) => g[1]);
