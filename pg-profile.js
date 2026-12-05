@@ -63,7 +63,7 @@ ACT.profile = () => {
   const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
   // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
   const photoBtns = () => {
-    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}${canAnim(S.me) ? `<span class="mu" style="font-size:12px;align-self:center">✨ ${L("GIF daalo toh animated photo", "Pick a GIF for an animated photo")}</span>` : ""}`;
+    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}`;
     $("#pfRm", m)?.addEventListener("click", async () => {
       if (!(await confirmBox(L("Apni photo hatani hai?", "Remove your photo?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
       try { await AV.setMyPhoto(null); photoBtns(); toast(L("Photo hata di", "Photo removed")); } catch (er) { toast(friendly(er), true); }
