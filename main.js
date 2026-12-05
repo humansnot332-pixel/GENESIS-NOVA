@@ -2,7 +2,7 @@
 //  Genesis CRM — app shell, router and all screens
 // =====================================================================
 import {
-  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLES, ROLE, ROLE_OPTS, POSTS, postOf, roleLabel, SOURCES, OUTCOMES, OUTCOME,
+  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLES, ROLE, ROLE_OPTS, POSTS, postOf, roleLabel, canAnim, SOURCES, OUTCOMES, OUTCOME,
   isAdmin, isMgr, h, inr, inrShort, num, initials, ago, dt, dOnly, openTab, telHref, waHref, isMobile, statusBadge, rfqBadge,
   userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy,
   toCSV, download, parseCSV, callFn, loadTeam, assignable, toastAction, friendly, netDown,
@@ -235,7 +235,7 @@ function startOffline(b) {
   dispatchEvent(new CustomEvent("crm:net", { detail: { down: true } }));
 }
 let brandP = null; // the login screen can draw twice at boot → ask for the branding once
-const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, sig_style, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at";
+const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, sig_style, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at, anim_avatar";
 async function start() {
   fx?.stop(); fx = null;
   const { data: { session } } = await sb.auth.getSession();
@@ -3112,6 +3112,19 @@ function wireApprover(m) {
   };
   $("[name=role]", m)?.addEventListener("change", (e) => { const a = e.target.value === "admin"; box.disabled = a; if (a) box.checked = true; chip.classList.toggle("on", box.checked); });
 }
+// animated (GIF) profile photo: only Admins; IT Head + Director always, other Admins by this switch
+const animHtml = (u) => `<label class="pa-perm ${canAnim(u) ? "on" : ""}" id="anChip" style="margin-top:8px" ${u.role === "admin" ? "" : "hidden"}><input type="checkbox" id="uAnim" ${canAnim(u) ? "checked" : ""} ${postOf(u) ? "disabled" : ""}>
+    <span><b>${L("Animated photo (GIF) laga sakta hai", "Can use an animated photo (GIF)")}</b><small id="anNote">${postOf(u) ? L("IT Head aur Director ko hamesha milta hai.", "The IT Head and the Director always have it.") : L("Sirf Admins ko. Baaki sabki photo still rehti hai.", "Admins only. Everyone else gets a still photo.")}</small></span></label>`;
+function wireAnim(m, u) {
+  const box = $("#uAnim", m), chip = $("#anChip", m); if (!box) return;
+  box.onchange = () => chip.classList.toggle("on", box.checked);
+  $("[name=role]", m)?.addEventListener("change", (e) => {
+    const v = e.target.value, post = !!POSTS[v], adm = post || v === "admin";
+    chip.hidden = !adm; box.disabled = post; if (post) box.checked = true; else if (!adm) box.checked = false; else if (postOf(u)) box.checked = !!u.anim_avatar;
+    $("#anNote", m).textContent = post ? L("IT Head aur Director ko hamesha milta hai.", "The IT Head and the Director always have it.") : L("Sirf Admins ko. Baaki sabki photo still rehti hai.", "Admins only. Everyone else gets a still photo.");
+    chip.classList.toggle("on", box.checked);
+  });
+}
 async function saveApprover(uid, on) {
   const { data } = await sb.from("settings").select("value").eq("key", "obf").maybeSingle();
   const v = data?.value || {}, now = new Set(v.approvers || []);
@@ -3177,7 +3190,7 @@ ACT.editUser = (t) => {
       ${S.teams?.length ? TM.teamSelectHtml(u.team_id) : ""}</div>
       <label class="f">Categories</label>${catChecks(u.categories || [])}
       ${pageAccessHtml(u.role, u.pages)}
-      ${approverHtml(u.role, isApprover(u.id))}</form>`,
+      ${approverHtml(u.role, isApprover(u.id))}${animHtml(u)}</form>`,
     foot: `${u.id !== S.me.id ? `<button class="btn danger" id="udel">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="es">Save</button>`,
   });
   $$(".chip input", m).forEach((c) => c.onchange = () => c.parentElement.classList.toggle("on", c.checked));
@@ -3190,11 +3203,12 @@ ACT.editUser = (t) => {
     if (f.pages && $("#uApprover", m)?.checked && !f.pages.includes("obf")) f.pages.push("obf");
     if (f.pages && !f.pages.length) return toast(L("Kam se kam 1 page chuno", "Pick at least 1 page"), true);
     if (u.id === S.me.id) delete f.role;
+    const anim = $("#uAnim", m); if (anim) f.anim_avatar = (f.role || u.role) === "admin" && anim.checked;
     const { error } = await sb.from("profiles").update(f).eq("id", u.id); if (error) throw error;
     if ((f.role || u.role) !== "admin") await saveApprover(u.id, !!$("#uApprover", m)?.checked);
     closeModal(); toast("Saved ✔"); VIEWS.team($("#page"));
   });
-  wirePageAccess(m); wireApprover(m);
+  wirePageAccess(m); wireApprover(m); wireAnim(m, u);
   $("#udel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(`${u.full_name} ko permanently delete? Uske saare leads pool mein chale jayenge. (Disable karna behtar hai)`, "Delete"))) return;
     try { await callFn("admin-users", { action: "delete", user_id: u.id }); toast("Deleted"); VIEWS.team($("#page")); } catch (e) { fail(e); }
@@ -3863,7 +3877,7 @@ ACT.profile = () => {
   const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
   // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
   const photoBtns = () => {
-    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}<span class="mu" style="font-size:12px;align-self:center">✨ ${L("GIF daalo toh animated photo", "Pick a GIF for an animated photo")}</span>`;
+    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}${canAnim(S.me) ? `<span class="mu" style="font-size:12px;align-self:center">✨ ${L("GIF daalo toh animated photo", "Pick a GIF for an animated photo")}</span>` : ""}`;
     $("#pfRm", m)?.addEventListener("click", async () => {
       if (!(await confirmBox(L("Apni photo hatani hai?", "Remove your photo?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
       try { await AV.setMyPhoto(null); photoBtns(); toast(L("Photo hata di", "Photo removed")); } catch (er) { toast(friendly(er), true); }
@@ -3873,7 +3887,7 @@ ACT.profile = () => {
   $("#pfFile", m).onchange = async (e) => {
     const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     const box = $(".pf-ph", m); box.classList.add("busy");
-    try { await AV.setMyPhoto(await AV.photoToDataUrl(f)); photoBtns(); toast(L("📷 Photo lag gayi", "📷 Photo updated")); }
+    try { await AV.setMyPhoto(await AV.photoToDataUrl(f, 160, canAnim(S.me))); photoBtns(); toast(L("📷 Photo lag gayi", "📷 Photo updated")); }
     catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /anim browser/.test(er?.message) ? L("Animated photo ke liye Chrome / Edge use karo (ya chhota GIF lo)", "For an animated photo use Chrome / Edge (or a smaller GIF)") : /too big/.test(er?.message) ? L("Photo bahut bhaari hai — dusri try karo", "That photo is too heavy — try another") : friendly(er), true); }
     finally { box.classList.remove("busy"); }
   };

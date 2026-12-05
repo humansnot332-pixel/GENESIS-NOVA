@@ -98,9 +98,9 @@ async function animToGif(file) {
 
 /** a photo file → a square WebP (JPEG where WebP can't be made) data URL, small enough to store;
  *  an animated GIF / WebP stays animated (a small square GIF) */
-export async function photoToDataUrl(file, size = 160) {
+export async function photoToDataUrl(file, size = 160, anim = true) {
   if (!/^image\//.test(file.type)) throw new Error("not an image");
-  if (/^image\/(gif|webp)$/.test(file.type)) { const a = await animToGif(file); if (a) return a; }   // null = just one frame
+  if (anim && /^image\/(gif|webp)$/.test(file.type)) { const a = await animToGif(file); if (a) return a; }   // null = just one frame
   const bmp = await createImageBitmap(file).catch(() => null);
   const src = bmp || await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
   const w = src.width, hh = src.height, s = Math.min(w, hh);

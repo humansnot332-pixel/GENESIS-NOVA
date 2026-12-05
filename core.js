@@ -77,6 +77,8 @@ export const ROLE = Object.fromEntries(ROLES);
 export const POSTS = { director: "Director", it_head: "IT Head" };
 export const ROLE_OPTS = [...ROLES, ["director", "Director (Admin access)"], ["it_head", "IT Head (Admin access)"]];
 export const postOf = (u) => (u?.role === "admin" ? Object.keys(POSTS).find((k) => POSTS[k] === u.designation) || null : null);
+// animated (GIF) profile photo: Admins only: the IT Head and the Director always, other Admins when switched on
+export const canAnim = (u) => u?.role === "admin" && (["Director", "IT Head"].includes(u.designation) || !!u.anim_avatar);
 export const roleLabel = (u) => (postOf(u) ? POSTS[postOf(u)] : ROLE[u?.role] || "");
 export const SOURCES = { manual: "Manual", import: "CSV import", legacy: "Old desk", google_places: "Auto · Google", osm: "Auto · OpenStreetMap", overture: "Auto · Overture Maps", indiamart: "IndiaMART", webform: "Website", webhook: "Webhook", website: "Website",
   erp: "ERP (ant.myerp)", email: "Email", tradeindia: "TradeIndia", justdial: "JustDial", exportersindia: "ExportersIndia", sulekha: "Sulekha" };
@@ -330,7 +332,7 @@ export async function callFn(name, body) {
 // ---------- team cache ----------
 export async function loadTeam() {
   const [{ data, error }, { data: teams }] = await Promise.all([
-    sb.from("profiles").select("id, email, full_name, role, active, daily_target, categories, last_seen, created_at, pages, designation, team_id, phone, whatsapp, birthday, location, about, avatar_at").order("full_name"),
+    sb.from("profiles").select("id, email, full_name, role, active, daily_target, categories, last_seen, created_at, pages, designation, team_id, phone, whatsapp, birthday, location, about, avatar_at, anim_avatar").order("full_name"),
     sb.from("teams").select("id, name, categories, manager_id").order("name")]);
   if (error) throw error;
   S.team = data || [];
