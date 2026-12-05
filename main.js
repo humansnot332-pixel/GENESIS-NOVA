@@ -980,7 +980,7 @@ VIEWS.dashboard = async (el) => {
   ${bdayHtml()}
   <div id="dashAtt"></div>
   <div class="kpis">
-    <div class="card kpi" data-act="go" data-go="today"><div class="l">Meri calls aaj</div><div class="v">${num(mine)}<span class="mu" style="font-size:15px;font-weight:500"> / ${target}</span></div><div class="meter"><i style="width:${Math.min(100, (mine / Math.max(1, target)) * 100)}%"></i></div></div>
+    ${isMgr() ? "" : `<div class="card kpi" data-act="go" data-go="today"><div class="l">Meri calls aaj</div><div class="v">${num(mine)}<span class="mu" style="font-size:15px;font-weight:500"> / ${target}</span></div><div class="meter"><i style="width:${Math.min(100, (mine / Math.max(1, target)) * 100)}%"></i></div></div>`}
     ${isMgr() ? `<div class="card kpi"><div class="l">Team calls aaj</div><div class="v">${num(s.team_calls_today)}</div><div class="s">${S.team.filter(online).length} log online</div></div>` : ""}
     <div class="card kpi" data-act="go" data-go="tasks"><div class="l">Follow-ups (24 ghante)</div><div class="v">${num(s.followups_due)}</div><div class="s" style="color:${s.overdue ? "var(--bad)" : ""}">${num(s.overdue)} overdue</div></div>
     <div class="card kpi" data-act="go" data-go="rfqs"><div class="l">Open RFQs</div><div class="v">${num(s.rfqs_open)}</div><div class="s">${num(s.rfqs_new)} ${L("naye", "new")}</div></div>
@@ -1062,9 +1062,10 @@ VIEWS.today = async (el) => {
       <div class="acts">${l.owner_id ? (l.phone ? `<a class="btn" href="${h(telHref(l.phone))}" data-stop>${ic("phone")} ${h(l.phone)}</a>` : "") : `<span class="badge">🔓 Free</span>`}<button class="btn primary" data-act="lead" data-id="${l.id}">${l.owner_id ? "Open" : "🔒 Lock & open"}</button></div>
     </div>`;
   el.innerHTML = `
-  <div class="card" style="padding:16px;margin-bottom:16px"><div class="row"><div><div class="mu">Aaj ka target</div><div style="font-size:24px;font-weight:700">${done} / ${target} calls</div></div>
+  ${isMgr() ? `<div class="row" style="margin-bottom:16px;justify-content:flex-end"><button class="btn primary" data-act="callNext" ${queueIds.length || poolIds.length ? "" : "disabled"}>${ic("next")} Next lead call karo</button></div>`
+  : `<div class="card" style="padding:16px;margin-bottom:16px"><div class="row"><div><div class="mu">Aaj ka target</div><div style="font-size:24px;font-weight:700">${done} / ${target} calls</div></div>
     <div style="flex:1;min-width:160px"><div class="meter" style="height:10px"><i style="width:${Math.min(100, (done / target) * 100)}%"></i></div></div>
-    <button class="btn primary" data-act="callNext" ${queueIds.length || poolIds.length ? "" : "disabled"}>${ic("next")} Next lead call karo</button></div></div>
+    <button class="btn primary" data-act="callNext" ${queueIds.length || poolIds.length ? "" : "disabled"}>${ic("next")} Next lead call karo</button></div></div>`}
   <div class="sec-t">⏰ Follow-ups due (${(due || []).length})</div>
   <div class="queue">${(due || []).map(card).join("") || '<div class="card empty">Koi follow-up due nahi</div>'}</div>
   <div class="sec-t" style="margin-top:22px">🆕 Fresh leads (${(fresh || []).length})</div>
@@ -3793,7 +3794,7 @@ ACT.profile = () => {
       <div class="pf-top">
         <div class="pf-ph">${AV.avatar(S.me, 84, "pf-av")}<label class="pf-cam" for="pfFile" title="${h(L("Photo badlo — GIF bhi chalega (animated)", "Change photo — a GIF works too (animated)"))}">📷</label>
           <input type="file" id="pfFile" accept="image/*" hidden></div>
-        <div class="pf-id"><b id="pfName">${h(S.me.full_name)}</b><span>${h(S.me.designation || roleLabel(S.me))}</span><small class="mu">${h(S.me.email)} · ${h(roleLabel(S.me))} · Target ${S.me.daily_target}${L("/din", "/day")}</small>
+        <div class="pf-id"><b id="pfName">${h(S.me.full_name)}</b><span>${h(S.me.designation || roleLabel(S.me))}</span><small class="mu">${h(S.me.email)} · ${h(roleLabel(S.me))}${isMgr() ? "" : ` · Target ${S.me.daily_target}${L("/din", "/day")}`}</small>
           <div class="row" id="pfBtns" style="gap:6px;margin-top:8px"></div></div>
       </div>
       <div class="sec-t">👤 ${L("Mere baare mein", "About me")}</div>
