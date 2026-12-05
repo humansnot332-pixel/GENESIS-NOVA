@@ -377,8 +377,7 @@ async function drawMe(el) {
   wireReqs(box, el); wireBal(box, el);
   $$("[data-at]", el).forEach((b) => b.onclick = () => b.dataset.at === "leave" ? leaveForm(data, el) : ticketForm(null, data, el));
   if (T && !A.user && T.first_seen && !T.out) liveTick(box, T, cfg);
-  $("#atPunch", box)?.addEventListener("click", (e) => punch(e.currentTarget, true, T, cfg, el));
-  $("#atPunchIn", box)?.addEventListener("click", (e) => punch(e.currentTarget, false, T, cfg, el));
+  $("#atPunch", box)?.addEventListener("click", (e) => punch(e.currentTarget, T, cfg, el));
   if (canTeam()) sb.rpc("attendance_team", { p_month: A.m }).then(({ data: t }) => { const n = (t?.pending?.leaves?.length || 0) + (t?.pending?.tickets?.length || 0); const b = $("#atPend", el); if (b && n) { b.textContent = n; b.classList.add("on"); } }, () => {});
 }
 
@@ -386,7 +385,7 @@ function todayCard(T, cfg) {
   const full = cfg.full_min || 510;
   return `<div class="card at-today"><div class="at-ring ${T.out && T.span_min >= full ? "done" : ""}" id="atRing" style="--p:${T.out ? Math.min(100, Math.round((T.span_min || 0) / full * 100)) : 0}"><div><b id="atWorked">${T.first_seen ? hm(T.span_min) : "—"}</b><span>/ ${hm(full)}</span></div></div>
     <div class="at-tdm"><div class="at-tdt at-tdh"><span>${T.first_seen ? `${L("Aaj", "Today")} · ${T.late ? `<span class="at-pill short">⏰ Late</span>` : `<span class="at-pill ok">✅ ${L("Time pe aaye", "On time")}</span>`}` : pill(T.status)}</span>
-        ${T.first_seen ? (T.out ? `<span class="at-outd">${L("Punch out", "Punched out")} · ${tm(T.out)}<button type="button" class="btn sm" id="atPunchIn">${L("Wapas punch in", "Punch in again")}</button></span>`
+        ${T.first_seen ? (T.out ? `<span class="at-outd">✓ ${L("Punch out ho gaya", "Punched out")} · ${tm(T.out)}</span>`
           : `<button type="button" class="btn at-punch" id="atPunch">${ic("power")}${L("Punch out", "Punch out")}</button>`) : ""}</div>
       <div class="at-tdr"><div><span>${L("Aaye", "In")}</span><b>${tm(T.first_seen)}</b></div><div><span>${T.out ? L("Punch out", "Punched out") : L("Abhi tak", "Last seen")}</span><b id="atLast">${tm(T.out || T.last_seen)}</b></div>
         <div><span>${L("Poora din hoga", "Full day at")}</span><b>${T.first_seen ? tm(new Date(new Date(T.first_seen).getTime() + full * 60e3)) : cfg.end}</b></div>
@@ -395,19 +394,17 @@ function todayCard(T, cfg) {
         : T.first_seen ? `<div class="at-loc bad">📍 ${h(L("Abhi office ke bahar se khula hai. Office pahunch ke CRM kholo (office ka Wi-Fi ya phone ka location on). Bahar ka kaam hai toh baad mein ticket raise karo.", "Opened from outside the office. Open the CRM once you're in (office Wi-Fi, or phone location on). Field work? Raise a ticket later."))}</div>` : "") : ""}
       <div class="mu" style="font-size:12px">${h(L("Jaate waqt Punch out dabao. Bhool gaye toh CRM aakhri baar jab khula tha wahi out time maana jayega. Kaam bahar se kiya toh baad mein ticket raise karo.", "Press Punch out when you leave. Forgot? The last time the CRM was open counts as your out time. Worked from outside? Raise a ticket later."))}</div></div></div>`;
 }
-// Punch out (fixes today's out time) / punch in again (same day: the day runs on)
-async function punch(btn, out, T, cfg, el) {
+// Punch out: once a day. It fixes today's out time; the CRM staying open later doesn't move it. (Punch in = the first CRM open of the day.)
+async function punch(btn, T, cfg, el) {
   const full = cfg.full_min || 510, min = T?.first_seen ? Math.max(0, Math.round((Date.now() - new Date(T.first_seen).getTime()) / 60e3)) : 0;
-  const msg = out ? (min < full
-      ? L(`Abhi ${hm(min)} hue hain (poora din ${hm(full)}). Abhi punch out kiya toh aaj ${min < (cfg.half_min || 270) ? "half day" : "short"} ginega. Punch out karna hai?`,
-          `You've done ${hm(min)} so far (a full day is ${hm(full)}). Punching out now counts today as ${min < (cfg.half_min || 270) ? "a half day" : "short"}. Punch out?`)
-      : L(`Aaj ${hm(min)} hue. Punch out karna hai? (${tm(new Date())})`, `${hm(min)} today. Punch out now? (${tm(new Date())})`))
-    : L("Wapas punch in karna hai? Out time hat jayega aur din yahan se aage chalega.", "Punch in again? Your out time is cleared and the day carries on from now.");
-  if (!(await confirmBox(msg, out ? L("Haan, punch out", "Yes, punch out") : L("Haan, punch in", "Yes, punch in"), { danger: out && min < full }))) return;
+  const short = min < full, half = min < (cfg.half_min || 270);
+  const msg = (short ? L(`Abhi sirf ${hm(min)} hue hain (poora din ${hm(full)}). Aaj ${half ? "half day" : "short"} ginega. `, `Only ${hm(min)} so far (a full day is ${hm(full)}). Today counts as ${half ? "a half day" : "short"}. `) : L(`Aaj ${hm(min)} hue. `, `${hm(min)} today. `))
+    + L(`Punch out sirf ek baar hota hai — uske baad aaj ka out time ${tm(new Date())} hi rahega.`, `You can punch out only once — today's out time will stay ${tm(new Date())}.`);
+  if (!(await confirmBox(msg, L("Haan, punch out", "Yes, punch out"), { title: L("Punch out karna hai?", "Punch out now?"), icon: "⏻", danger: short }))) return;
   await busy(btn, async () => {
-    const { error } = await sb.rpc("att_punch", { p_out: out });
+    const { error } = await sb.rpc("att_punch", { p_out: true });
     if (error) throw error;
-    toast(out ? L(`👋 Punch out ho gaya — ${tm(new Date())}`, `👋 Punched out — ${tm(new Date())}`) : L("✔ Wapas punch in", "✔ Punched in again"));
+    toast(L(`👋 Punch out ho gaya — ${tm(new Date())}`, `👋 Punched out — ${tm(new Date())}`));
     viewAttendance(el);
   });
 }
@@ -447,7 +444,8 @@ function dayModal(d, data, el) {
   const m = modal({ title: `📅 ${dLabel(d.day, { weekday: "long", day: "numeric", month: "long" })}`, body: `
     <div class="at-dm">${pill(d.status)}${d.late ? ` <span class="at-pill short">⏰ Late</span>` : ""}${d.holiday ? ` <span class="at-pill hol">🎉 ${h(d.holiday)}</span>` : ""}</div>
     <div class="at-dg"><div><span>${L("Punch in", "Punch in")}</span><b>${tm(d.first_seen)}</b></div>
-      <div><span>${L("Punch out", "Punch out")}</span><b>${tm(d.last_seen)}</b></div>
+      <div><span>${L("Punch out", "Punch out")}</span><b id="dmOut">—</b></div>
+      <div><span>${L("Aakhri baar CRM", "Last seen")}</span><b>${tm(d.last_seen)}</b></div>
       <div><span>${L("CRM active", "CRM active")}</span><b>${hm(d.active_min)}</b></div></div>
     ${span != null && !["leave", "wfh"].includes(d.status) ? `<div class="at-meter"><i style="width:${Math.min(100, Math.round(span / full * 100))}%"></i><span>${hm(span)} / ${hm(full)}</span></div>` : ""}
     ${d.status === "leave" && d.first_seen ? `<p class="mu" style="font-size:12.5px">ℹ️ ${h(L(`Is din leave thi — phir bhi CRM ${tm(d.first_seen)} se ${tm(d.last_seen)} tak khula tha. Attendance mein leave hi gini jayegi.`, `This was a leave day — the CRM was still open from ${tm(d.first_seen)} to ${tm(d.last_seen)}. The day counts as leave.`))}</p>` : ""}
@@ -458,6 +456,8 @@ function dayModal(d, data, el) {
     ${d.req_status ? `<p>🎫 ${L("Ticket", "Ticket")}: ${reqPill(d.req_status)}</p>` : ""}
     ${d.status === "short" ? `<p class="mu" style="font-size:12.5px">⏳ ${h(L("Short = 8h30 se kam, par half day nahi. Bahar / ghar se kaam kiya tha toh ticket raise karo.", "Short = under 8h30, but not a half day. Worked from outside / home? Raise a ticket."))}</p>` : ""}`,
     foot: `${canLeave ? `<button class="btn" id="dmLeave">🌴 ${L("Is din leave lo", "Leave on this day")}</button>` : ""}${canTicket ? `<button class="btn primary" id="dmTicket">🎫 ${L("Ticket raise karo", "Raise a ticket")}</button>` : ""}<button class="btn" data-close>${L("Band karo", "Close")}</button>` });
+  if (d.first_seen) sb.from("attendance").select("punched_out_at").eq("user_id", A.user || S.me.id).eq("day", d.day).maybeSingle()
+    .then(({ data: r }) => { const b = $("#dmOut", m); if (b && r?.punched_out_at) b.textContent = tm(r.punched_out_at); });
   $("#dmTicket", m)?.addEventListener("click", () => ticketForm(d, data, el));
   $("#dmLeave", m)?.addEventListener("click", () => leaveForm(data, el, d.day));
 }
