@@ -3813,10 +3813,11 @@ ACT.profile = () => {
       <label class="f" for="psig">${L("Har mail ke neeche apne aap lagega — mail likhte waqt delete nahi hota", "Added under every mail by itself — it can't be deleted by mistake while writing")}</label>
       <textarea class="input" id="psig" rows="7" maxlength="600" style="font-size:13px;line-height:1.5">${h(mySignature())}</textarea>
       <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" id="psigDef">↺ ${L("Default signature wapas lao", "Back to the default signature")}</button><span class="mu" style="font-size:12px">${L("Naam / designation / phone badle toh Default dabao", "Changed your name / designation / phone? Press Default")}</span></div>
-      <label class="f" style="margin-top:12px">🎨 ${L("Signature ka style", "Signature style")}</label>
-      <div class="sig-pick" role="radiogroup" aria-label="${h(L("Signature ka style", "Signature style"))}">${SIG_STYLES.map(([k, l]) => `<button type="button" class="btn sm ${k === sigStyle() ? "primary" : "soft"}" data-sigst="${k}" role="radio" aria-checked="${k === sigStyle()}">${h(l)}</button>`).join("")}</div>
+      <label class="f" style="margin-top:14px">${L("Signature design", "Signature design")}</label>
+      <div class="sig-pick" role="radiogroup" aria-label="${h(L("Signature design", "Signature design"))}">${SIG_STYLES.map(([k, l, d]) => `<button type="button" class="sig-opt ${k === sigStyle() ? "on" : ""}" data-sigst="${k}" role="radio" aria-checked="${k === sigStyle()}">
+        <span class="sig-sw sw-${k}" aria-hidden="true"><i></i><b></b><b></b></span><span class="sig-tx"><b>${h(l)}</b><small>${h(d)}</small></span></button>`).join("")}</div>
       <div class="sig-prev" id="psigPrev" aria-live="polite"></div>
-      <div class="mu" style="font-size:12px;margin-top:4px">${L("Outlook desktop app mein rang / animation thode simple dikhte hain (gradient ki jagah ek rang, GIF ka pehla frame). Gmail aur Outlook web mein poora dikhta hai.", "In the Outlook desktop app colours / animation look a bit simpler (one colour instead of a gradient, the GIF's first frame). Gmail and Outlook on the web show it all.")}</div>
+      <div class="mu" style="font-size:12px;margin-top:4px">${L("Gmail aur Outlook web mein design poora dikhta hai. Outlook desktop app mein gradient ki jagah ek rang aur animation ki jagah still dikhta hai.", "Shown in full in Gmail and Outlook on the web. The Outlook desktop app shows a solid colour instead of a gradient and a still image instead of motion.")}</div>
       <div class="sec-t">⚙️ ${L("Settings", "Settings")}</div>
       <div class="grid2"><div><label class="f">${L("Email kholne ke liye", "Open emails in")}</label><select class="input" id="pmp">${[["gmail", "Gmail"], ["outlook", "Outlook (web)"], ["mailto", L("Computer ka mail app", "Computer's mail app")]].map(([k, l]) => `<option value="${k}" ${k === S.me.mail_provider ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div><label class="f">Language / Bhasha</label><select class="input" id="plang"><option value="en" ${isEn() ? "selected" : ""}>English</option><option value="hinglish" ${isEn() ? "" : "selected"}>Hinglish</option></select></div></div>
@@ -3853,7 +3854,7 @@ ACT.profile = () => {
   const sigPrev = () => { $("#psigPrev", m).innerHTML = mailHtml($("#psig", m).value, { style: sigPick }); };
   m.querySelectorAll("[data-sigst]").forEach((b) => b.onclick = () => {
     sigPick = b.dataset.sigst;
-    m.querySelectorAll("[data-sigst]").forEach((x) => { const on = x === b; x.classList.toggle("primary", on); x.classList.toggle("soft", !on); x.setAttribute("aria-checked", on); });
+    m.querySelectorAll("[data-sigst]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
     sigPrev();
   });
   $("#psig", m).addEventListener("input", sigPrev); sigPrev();

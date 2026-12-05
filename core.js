@@ -503,7 +503,15 @@ function sigContact(line) {
 }
 // 6 looks — every one is tables + inline styles + bgcolor fallbacks (Outlook desktop ignores gradients / radius / animation;
 // it then shows the flat colour, and the first frame of a GIF)
-export const SIG_STYLES = [["simple", "Simple"], ["cool", "😎 Cool"], ["crazy", "🤪 Crazy"], ["mind", "🤯 Mind blowing"], ["animated", "✨ Animated"], ["woww", "🤩 Woww"]];
+// [key, name, one line] — the keys are stored in profiles.sig_style (migration 129), the names are only labels
+export const SIG_STYLES = [
+  ["simple", "Classic", "Clean text with a red accent line"],
+  ["cool", "Midnight", "Dark card with your initials"],
+  ["crazy", "Spectrum", "Bold name between colour stripes"],
+  ["mind", "Aurora", "Gradient header with contact buttons"],
+  ["animated", "Motion", "Subtle animated accent"],
+  ["woww", "Premium", "Gold-framed card"],
+];
 const sigAsset = (f) => new URL(f, location.href.split("#")[0]).href;
 const T = (inner, css = "") => `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate;${css}">${inner}</table>`;
 export function sigHtml(head, lines, style = "simple") {
@@ -522,7 +530,7 @@ export function sigHtml(head, lines, style = "simple") {
 
   if (style === "cool") {
     return hd + T(`<tr><td bgcolor="#0f172a" style="background:#0f172a;border-radius:14px;padding:16px 20px">${T(`<tr>
-      <td style="padding:0 16px 0 0;vertical-align:middle">${T(`<tr><td width="52" height="52" align="center" bgcolor="#22d3ee" style="width:52px;height:52px;border-radius:26px;background:#22d3ee;color:#0f172a;font-family:${MAIL_FONT};font-weight:800;font-size:17px;text-align:center;vertical-align:middle">${h(ini)}</td></tr>`)}</td>
+      <td style="padding:0 16px 0 0;vertical-align:middle">${T(`<tr><td width="52" height="52" align="center" bgcolor="#22d3ee" style="width:52px;min-width:52px;height:52px;border-radius:26px;background:#22d3ee;color:#0f172a;font-family:${MAIL_FONT};font-weight:800;font-size:17px;text-align:center;vertical-align:middle">${h(ini)}</td></tr>`)}</td>
       <td style="padding:0 0 0 16px;border-left:1px solid #334155;vertical-align:middle">${T(
         row(h(name), "font-size:13.5pt;font-weight:700;color:#ffffff;line-height:1.3")
         + desig.map((x) => row(h(x), "font-size:9.5pt;color:#94a3b8;line-height:1.5")).join("")
