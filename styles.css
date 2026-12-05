@@ -1772,20 +1772,22 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .sig-sw b:first-of-type { width: 70%; height: 4px; background: #334155; }
 .sig-sw i { position: absolute; }
 .sw-simple i { left: 4px; top: 7px; bottom: 7px; width: 2px; background: #d71920; }
-.sw-cool { background: #0f172a; border-color: #0f172a; padding-left: 17px; }
-.sw-cool i { left: 5px; top: 11px; width: 9px; height: 9px; border-radius: 50%; background: #22d3ee; }
-.sw-cool b { background: #475569; } .sw-cool b:first-of-type { background: #fff; }
-.sw-crazy { background: #fff7ed; padding-left: 6px; }
-.sw-crazy i { left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, #ef4444, #f97316, #facc15, #22c55e, #3b82f6, #a855f7); }
-.sw-crazy b:first-of-type { background: #111827; }
-.sw-mind { background: linear-gradient(120deg, #4f46e5, #7c3aed 40%, #db2777 75%, #f97316); border-color: transparent; padding-left: 6px; }
-.sw-mind b { background: rgba(255, 255, 255, .55); } .sw-mind b:first-of-type { background: #fff; }
-.sw-animated { padding-left: 6px; }
-.sw-animated i { left: 6px; right: 12px; bottom: 6px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #d71920, #f97316, #fff, #f97316); background-size: 200% 100%; animation: sigShine 2.2s linear infinite; }
-@keyframes sigShine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.sw-woww { border: 2px solid #f59e0b; padding-left: 6px; }
-.sw-woww i { right: 4px; top: 4px; width: 5px; height: 5px; border-radius: 50%; background: #d71920; }
-@media (prefers-reduced-motion: reduce) { .sw-animated i { animation: none; } }
+.sw-exec { padding-left: 19px; }
+.sw-exec i { left: 5px; top: 9px; width: 10px; height: 10px; border-radius: 2px; background: #d71920; }
+.sw-ledger { padding-left: 6px; }
+.sw-ledger b:first-of-type { width: 80%; height: 3px; letter-spacing: 2px; }
+.sw-ledger i { left: 6px; right: 6px; top: 17px; height: 1px; background: #e5e7eb; }
+.sw-card { border-top: 3px solid #d71920; padding-left: 6px; }
+.sw-card i { left: 0; right: 0; bottom: 0; height: 7px; background: #f3f4f6; border-top: 1px solid #e5e7eb; }
+.sw-sweep { padding-left: 6px; }
+.sw-sweep i { left: 6px; right: 8px; top: 15px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, #d71920 0 22%, #e5e7eb 22%); }
+.sw-sweep i::after { content: ""; position: absolute; top: 0; bottom: 0; width: 14px; background: linear-gradient(90deg, transparent, #d71920); animation: sigSweep 2.6s ease-in-out infinite; }
+@keyframes sigSweep { 0%, 35% { left: 22%; opacity: 0; } 40% { opacity: 1; } 85% { left: 100%; opacity: 1; } 100% { left: 100%; opacity: 0; } }
+.sw-rail i { left: 5px; top: 6px; bottom: 6px; width: 2px; background: #d71920; overflow: hidden; }
+.sw-rail i::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; background: #fecaca; animation: sigRail 2.6s ease-in-out infinite; }
+@keyframes sigRail { 0%, 40% { top: -8px; } 100% { top: 100%; } }
+.sig-mo { font-style: normal; font-size: 10px; font-weight: 600; color: #b91c1c; background: #fee2e2; border-radius: 999px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; }
+@media (prefers-reduced-motion: reduce) { .sw-sweep i::after, .sw-rail i::after { animation: none; } }
 .sig-prev { margin-top: 10px; background: #fff; color: #1f2937; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 4px 16px 14px; overflow-x: auto; max-width: 100%; }
 
 /* ---------- Team → page access picker ---------- */

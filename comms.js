@@ -284,7 +284,7 @@ function openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId
   try { w.document.title = "Outlook draft…"; w.document.body.innerHTML = `<div style="font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:22vh auto;text-align:center;color:#334">⏳ <b>${L("Outlook draft ban raha hai…", "Making your Outlook draft…")}</b><br><span style="color:#667">${L("Template + banner + open tracking ke saath. Bas 2-3 second…", "With the template, the banner and open tracking. Just 2-3 seconds…")}</span></div>`; } catch { /* ignore */ }
   const plainUrl = composeUrl("outlook", parts);
   const go = (url) => { if (w && !w.closed) w.location.href = url; else if (!openTab(url)) toastAction(L("Outlook draft ready", "Outlook draft ready"), L("Kholo", "Open"), () => openTab(url), 20000); };
-  const log = (track) => logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track }).catch(fail);
+  const log = (track, thread = null) => logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread }).catch(fail);
   closeModal();
   (async () => {
     let token;
@@ -317,7 +317,7 @@ function openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId
       if (!r.ok) throw new Error("Outlook " + r.status);
       const d = await r.json();
       if (!d.webLink) throw new Error("Outlook: no draft link");
-      go(d.webLink); log(tr); attachByHand(byHand);
+      go(d.webLink); log(tr, bulk ? null : d.conversationId || opts.reply?.thread_id || null); attachByHand(byHand);
     } catch {
       go(plainUrl); log(null); attachByHand(att);
       toast(L("Outlook draft nahi bana — bina banner ke Outlook khola", "Couldn't make the Outlook draft — opened Outlook without the banner"), true);
@@ -711,7 +711,7 @@ async function markSent(ids) {
   toast(L("✉️ Sent mein daal diya", "✉️ Marked as sent")); HOOK.softRefresh(); HOOK.refreshBadges();
 }
 
-async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track }) {
+async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread = null }) {
   const { lead, rfq, bulk, reply } = opts;
   let rows;
   if (bulk) rows = bulkList.map((l) => ({ direction: "out", lead_id: l.id, counterpart: l.email, subject, body: text, provider, template_id: tplId, bulk: true }));
@@ -719,6 +719,7 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
     direction: "out", lead_id: lead?.id || reply?.lead_id || null, rfq_id: rfq?.id || reply?.rfq_id || null,
     counterpart: toList.join(", "), cc: cc.join(", ") || null, subject, body: text, provider, template_id: tplId,
     ...(track?.token ? { track_token: track.token, track_links: track.links } : {}),
+    ...(thread ? { thread_id: String(thread).slice(0, 300) } : {}),   // Outlook conversation: a reply in it counts, whoever sends it
   }];
   // keep lead/RFQ links only where this user may work on them (RLS would reject otherwise)
   for (const r of rows) {
@@ -899,9 +900,9 @@ export async function viewInbox(el, params = {}) {
         <button class="btn sm ghost icon" id="ibGmail" title="${h(msOk ? "Gmail setup" : "Gmail connect")}" aria-label="${h(msOk ? "Gmail setup" : "Gmail connect")}">⚙️</button></div>`;
       const ol = `<div class="ib-acc ${olOn ? "on" : ""}">
         <span class="ib-dot ${olOn ? "ok" : ""}" aria-hidden="true"></span><b>Outlook</b>
-        <span class="mu" ${olFree && outlookServer() ? `title="${h(L("Aapka CRM email Gmail / free email hai — server sirf office (Microsoft 365) mailbox padh sakta hai", "Your CRM email is a Gmail / free address — the server can only read office (Microsoft 365) mailboxes"))}"` : ""}>${olOn ? (srv ? L("connected · auto", "connected · auto") : L("connected", "connected")) : olFree && srv ? L("office email chahiye", "needs an office email") : L("login nahi", "not logged in")}</span>
+        <span class="mu" ${olFree && outlookServer() ? `title="${h(L("Aapka CRM email Gmail / free email hai — server sirf office (Microsoft 365) mailbox padh sakta hai", "Your CRM email is a Gmail / free address — the server can only read office (Microsoft 365) mailboxes"))}"` : ""}>${olOn ? (srv ? L("connected · har minute", "connected · every minute") : L("connected", "connected")) : olFree && srv ? L("office email chahiye", "needs an office email") : L("login nahi", "not logged in")}</span>
         ${olReady && srv && linked && !olFree ? `<button class="btn sm ghost icon" id="ibOlOff" title="${h(L("Outlook logout — server aapka mailbox padhna band kar dega", "Outlook logout — the server stops reading your mailbox"))}" aria-label="Outlook logout">⏏</button>` : ""}
-        ${olReady && olFree && srv ? "" : olReady && srv && linked && !outlookConnected() ? `<button class="btn sm ghost" id="ibOutlook" title="${h(L("Replies server se apne aap aate hain. Ye sirf mail mein banner + open tracking ke liye ek baar Microsoft login hai", "Replies come in by themselves from the server. This one-time Microsoft sign-in is only for the banner + open tracking in your mails"))}">🔗 ${L("Tracking on karo", "Turn on tracking")}</button>` : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
+        ${olReady && olFree && srv ? "" : olReady && srv && linked && !olFree ? `<button class="btn sm ghost icon" id="ibOlNow" title="${h(L("Abhi sync karo", "Sync now"))}" aria-label="${h(L("Abhi sync karo", "Sync now"))}">🔄</button>` + (outlookConnected() ? "" : `<button class="btn sm ghost" id="ibOutlook" title="${h(L("Replies server se apne aap aate hain. Ye sirf mail mein banner + open tracking ke liye ek baar Microsoft login hai", "Replies come in by themselves from the server. This one-time Microsoft sign-in is only for the banner + open tracking in your mails"))}">🔗 ${L("Tracking on karo", "Turn on tracking")}</button>`) : olReady ? `<button class="btn sm ghost" id="ibOutlook" title="${h(outlookConnected() ? L("Abhi sync karo", "Sync now") : L("Outlook connect karo", "Connect Outlook"))}">${outlookConnected() ? "🔄 Sync" : "🔗 " + L("Connect", "Connect")}</button>` : `<button class="btn sm ghost" id="ibOutHelp">${L("Setup?", "Setup?")}</button>`}</div>`;
       return (S.me.mail_provider || "gmail") === "outlook" ? ol + gm : gm + ol;
     })()}
     </div>
@@ -959,6 +960,12 @@ export async function viewInbox(el, params = {}) {
   $("#ibGmail", el).onclick = () => gmailSetup(() => viewInbox(el));
   $("#ibUpd", el)?.addEventListener("click", () => gmailSetup(() => viewInbox(el)));
   $("#ibOutlook", el)?.addEventListener("click", (e) => busy(e.target, async () => { await outlookConnect(); viewInbox(el); }));
+  $("#ibOlNow", el)?.addEventListener("click", (e) => busy(e.target, async () => {
+    const n = await outlookNow(true);
+    toast(n ? L(`📩 ${n} naye Outlook replies`, `📩 ${n} new Outlook replies`) : L("✔ Outlook check ho gaya — naya reply nahi", "✔ Outlook checked — no new replies"));
+    viewInbox(el);
+  }));
+  if ($("#ibOlNow", el)) outlookNow(false).then((n) => { if (n && el.isConnected) { HOOK.refreshBadges(); viewInbox(el); } });   // opening the Inbox = a fresh look
   $("#ibOutHelp", el)?.addEventListener("click", outlookHelp);
   $("#ibOlOff", el)?.addEventListener("click", async () => {
     if (!(await confirmBox(L("Outlook se logout karna hai? Server aapka mailbox padhna band kar dega (replies / RFQ nahi aayenge). Dobara Connect karke on kar sakte ho.", "Log out of Outlook? The server stops reading your mailbox (no replies / RFQs). You can Connect again any time."), L("Haan, logout", "Yes, log out")))) return;
@@ -1508,7 +1515,17 @@ export async function outlookConnect() {
   startOutlookAutoSync(); HOOK.refreshBadges();
   return n;
 }
-const outlookServer = () => S.settings?.outlook?.server === true;   // the server reads Outlook every 5 min (migration 124)
+// "Sync now" for my own mailbox through the server (edge function action "me"; the server allows it every 20 s)
+let olNowAt = 0;
+async function outlookNow(force) {
+  if (!force && Date.now() - olNowAt < 60e3) return 0;
+  olNowAt = Date.now();
+  const { data, error } = await sb.functions.invoke("outlook-sync", { body: { action: "me" } });
+  if (error) { if (force) throw error; return 0; }
+  if (data?.ok === false && force) throw new Error(data.error || "Outlook sync fail");
+  return Number(data?.replies) || 0;
+}
+const outlookServer = () => S.settings?.outlook?.server === true;   // the server reads Outlook every minute (migrations 124, 138)
 export function startOutlookAutoSync() {
   clearInterval(outlookTimer);
   if (!outlookReady()) return;
