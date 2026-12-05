@@ -701,8 +701,12 @@ function askSentLater(ids, subject, many) {
 }
 async function confirmSent(a) {
   const yes = await confirmBox(a.many ? L(`${a.many} logon ko mail bhej diya?`, `Did the mail to ${a.many} people go out?`) : L(`“${a.subject || "(no subject)"}” — Send dabaya?`, `“${a.subject || "(no subject)"}” — did you press Send?`),
-    L("✓ Haan, bhej diya", "✓ Yes, sent it"), { title: L("Mail bhej diya?", "Mail sent?"), icon: "✉️", cancel: L("Nahi / abhi nahi", "No / not yet") });
-  if (!yes) return toast(L("📝 Draft mein rakha — Inbox → Sent → “Confirm karo” se baad mein bata sakte ho", "📝 Kept as a draft — confirm it later in Inbox → Sent → “To confirm”"));
+    L("✓ Haan, bhej diya", "✓ Yes, sent it"), { title: L("Mail bhej diya?", "Mail sent?"), icon: "✉️", cancel: L("Nahi / abhi nahi", "No / not yet"), focusNo: true });
+  if (!yes) {
+    // remembered: opening your own draft again no longer counts as "the customer opened it" (migration 140)
+    sb.rpc("mail_not_sent", { p_ids: a.ids }).then(({ error }) => error && console.warn(error));
+    return toast(L("📝 Draft mein rakha — Inbox → Sent → “Confirm karo” se baad mein bata sakte ho", "📝 Kept as a draft — confirm it later in Inbox → Sent → “To confirm”"));
+  }
   await markSent(a.ids);
 }
 async function markSent(ids) {
@@ -720,6 +724,7 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
     counterpart: toList.join(", "), cc: cc.join(", ") || null, subject, body: text, provider, template_id: tplId,
     ...(track?.token ? { track_token: track.token, track_links: track.links } : {}),
     ...(thread ? { thread_id: String(thread).slice(0, 300) } : {}),   // Outlook conversation: a reply in it counts, whoever sends it
+    ...(fu && lead ? { fu_days: 3 } : {}),     // the lead's follow-up date is set when the mail is really sent (migration 140)
   }];
   // keep lead/RFQ links only where this user may work on them (RLS would reject otherwise)
   for (const r of rows) {
@@ -736,7 +741,6 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
   if (lead && !bulk && canWork(lead)) {
     const upd = {};
     if (!lead.email && toList[0]) upd.email = toList[0];
-    if (fu && (!lead.next_follow_up || new Date(lead.next_follow_up) < new Date())) upd.next_follow_up = new Date(Date.now() + 3 * 864e5).toISOString();
     if (Object.keys(upd).length) await sb.from("leads").update(upd).eq("id", lead.id);
   }
   if (rfq && !rfq.email && toList[0] && canWork(rfq)) await sb.from("rfqs").update({ email: toList[0] }).eq("id", rfq.id);

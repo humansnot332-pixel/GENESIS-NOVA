@@ -271,7 +271,7 @@ export function confirmBox(text, okLabel = L("Haan, karo", "Yes, do it"), opt = 
     w.querySelector(".cfm-scrim").onclick = () => end(false);
     w.querySelector("[data-no]").onclick = () => end(false);
     w.querySelector("[data-yes]").onclick = () => end(true);
-    document.body.append(w); w.querySelector("[data-yes]").focus();
+    document.body.append(w); w.querySelector(opt.focusNo ? "[data-no]" : "[data-yes]").focus();
   });
 }
 
