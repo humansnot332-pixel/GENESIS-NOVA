@@ -10,7 +10,13 @@ import { sb, S, h, initials } from "./core.js";
 const KEY = "crm_avatars_v1";
 let MEM = null;
 const store = () => { if (MEM) return MEM; try { MEM = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { MEM = {}; } return MEM; };
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(MEM || {})); } catch { /* full / private window — pictures just load again */ } };
+const keep = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(MEM || {})); }
+  catch {   // full: keep the small still pictures, the animated GIFs (bigger) just load again next time
+    try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(MEM || {}).filter(([, v]) => !String(v?.img).startsWith("data:image/gif"))))); }
+    catch { /* private window — pictures just load again */ }
+  }
+};
 const person = (id) => S.teamById?.get(id) || (S.me?.id === id ? S.me : null);
 const hue = (id) => { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) % 360; return n; };
 
@@ -42,9 +48,59 @@ export function syncAvatars() {
   return syncing;
 }
 
-/** a photo file → a square WebP (JPEG where WebP can't be made) data URL, small enough to store */
+// ---------------------------------------------------------------- animated pictures (GIF / animated WebP)
+// re-made as a small square GIF (crop + resize every frame, fewer colours / frames until it fits); migration 130
+export const ANIM_MAX = 250000;                     // data URL characters (≈ 180 KB)
+const readUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+async function isAnimated(file) {      // only for browsers without ImageDecoder
+  const b = new Uint8Array(await file.slice(0, 4 * 1048576).arrayBuffer());
+  if (file.type === "image/webp") return new TextDecoder("latin1").decode(b.subarray(0, 64)).includes("ANIM");
+  let n = 0; for (let i = 0; i < b.length - 2; i++) if (b[i] === 0x21 && b[i + 1] === 0xf9 && b[i + 2] === 0x04 && ++n > 1) return true;   // 2+ frame headers
+  return false;
+}
+async function animToGif(file) {
+  if (file.size > 40 * 1048576) throw new Error("too big");
+  if (typeof ImageDecoder === "undefined") {          // old browser: keep a small GIF as it is (not cropped)
+    if (!(await isAnimated(file).catch(() => false))) return null;
+    if (file.type === "image/gif" && file.size * 1.37 < ANIM_MAX) return readUrl(file);
+    throw new Error("anim browser");
+  }
+  const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+  await dec.tracks.ready;
+  const total = Math.min(dec.tracks.selectedTrack?.frameCount || 1, 180);
+  if (total < 2) { dec.close(); return null; }
+  const { GIFEncoder, quantize, applyPalette } = await import("./gifenc.min.js");
+  const raw = [];                                     // [VideoFrame, ms]
+  for (let i = 0; i < total; i++) { const { image } = await dec.decode({ frameIndex: i }); raw.push([image, Math.max(20, Math.round((image.duration || 100000) / 1000))]); }
+  dec.close();
+  try {
+    // try the nicest first: size, keep every k-th frame, colours
+    for (const [size, k, cols] of [[128, 1, 128], [112, 1, 96], [112, 2, 64], [96, 2, 64], [96, 3, 48], [80, 3, 32], [64, 4, 32]]) {
+      const c = document.createElement("canvas"); c.width = c.height = size;
+      const g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high";
+      const gif = GIFEncoder();
+      for (let i = 0; i < raw.length; i += k) {
+        const [img] = raw[i], w = img.displayWidth, hh = img.displayHeight, s = Math.min(w, hh);
+        let ms = 0; for (let j = i; j < Math.min(i + k, raw.length); j++) ms += raw[j][1];
+        g.fillStyle = "#fff"; g.fillRect(0, 0, size, size);
+        g.drawImage(img, (w - s) / 2, (hh - s) / 2.4, s, s, 0, 0, size, size);
+        const { data } = g.getImageData(0, 0, size, size);
+        const palette = quantize(data, cols), index = applyPalette(data, palette);
+        gif.writeFrame(index, size, size, { palette, delay: ms });
+      }
+      gif.finish();
+      const url = await readUrl(new Blob([gif.bytes()], { type: "image/gif" }));
+      if (url.length < ANIM_MAX) return url;
+    }
+    throw new Error("too big");
+  } finally { raw.forEach(([f]) => f.close()); }
+}
+
+/** a photo file → a square WebP (JPEG where WebP can't be made) data URL, small enough to store;
+ *  an animated GIF / WebP stays animated (a small square GIF) */
 export async function photoToDataUrl(file, size = 160) {
   if (!/^image\//.test(file.type)) throw new Error("not an image");
+  if (/^image\/(gif|webp)$/.test(file.type)) { const a = await animToGif(file); if (a) return a; }   // null = just one frame
   const bmp = await createImageBitmap(file).catch(() => null);
   const src = bmp || await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
   const w = src.width, hh = src.height, s = Math.min(w, hh);

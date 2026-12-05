@@ -3791,7 +3791,7 @@ ACT.profile = () => {
   const m = modal({
     title: L("Mera profile", "My profile"), body: `
       <div class="pf-top">
-        <div class="pf-ph">${AV.avatar(S.me, 84, "pf-av")}<label class="pf-cam" for="pfFile" title="${h(L("Photo badlo", "Change photo"))}">📷</label>
+        <div class="pf-ph">${AV.avatar(S.me, 84, "pf-av")}<label class="pf-cam" for="pfFile" title="${h(L("Photo badlo — GIF bhi chalega (animated)", "Change photo — a GIF works too (animated)"))}">📷</label>
           <input type="file" id="pfFile" accept="image/*" hidden></div>
         <div class="pf-id"><b id="pfName">${h(S.me.full_name)}</b><span>${h(S.me.designation || roleLabel(S.me))}</span><small class="mu">${h(S.me.email)} · ${h(roleLabel(S.me))} · Target ${S.me.daily_target}${L("/din", "/day")}</small>
           <div class="row" id="pfBtns" style="gap:6px;margin-top:8px"></div></div>
@@ -3833,7 +3833,7 @@ ACT.profile = () => {
   const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
   // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
   const photoBtns = () => {
-    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}`;
+    $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}<span class="mu" style="font-size:12px;align-self:center">✨ ${L("GIF daalo toh animated photo", "Pick a GIF for an animated photo")}</span>`;
     $("#pfRm", m)?.addEventListener("click", async () => {
       if (!(await confirmBox(L("Apni photo hatani hai?", "Remove your photo?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
       try { await AV.setMyPhoto(null); photoBtns(); toast(L("Photo hata di", "Photo removed")); } catch (er) { toast(friendly(er), true); }
@@ -3844,7 +3844,7 @@ ACT.profile = () => {
     const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     const box = $(".pf-ph", m); box.classList.add("busy");
     try { await AV.setMyPhoto(await AV.photoToDataUrl(f)); photoBtns(); toast(L("📷 Photo lag gayi", "📷 Photo updated")); }
-    catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /too big/.test(er?.message) ? L("Photo bahut bhaari hai — dusri try karo", "That photo is too heavy — try another") : friendly(er), true); }
+    catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /anim browser/.test(er?.message) ? L("Animated photo ke liye Chrome / Edge use karo (ya chhota GIF lo)", "For an animated photo use Chrome / Edge (or a smaller GIF)") : /too big/.test(er?.message) ? L("Photo bahut bhaari hai — dusri try karo", "That photo is too heavy — try another") : friendly(er), true); }
     finally { box.classList.remove("busy"); }
   };
   // signature style: pick → live preview of the real mail HTML
