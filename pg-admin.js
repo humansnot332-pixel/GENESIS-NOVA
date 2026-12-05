@@ -330,7 +330,7 @@ function wireBannerCard(el) {
       <label class="f">${isNew ? L("Banner image *", "Banner image *") : L("Naya image (optional — khaali chhodo to wahi rahega)", "New image (optional — leave empty to keep it)")}</label>
       <input class="input" type="file" id="bnFile" accept="image/png,image/jpeg,image/gif,image/webp">
       <label class="f">${L("Banner pe click karne se kya khule", "Link when the banner is clicked")}</label><input class="input" id="bnLink" maxlength="300" value="${h(b?.link || S.settings.company?.website_url || "https://www.genesisinfoserve.com")}">
-      <div class="sigprev" style="margin-top:12px"><img id="bnPrev" src="${h(b?.url || "")}" alt="" style="width:100%;max-width:600px;${b?.url ? "" : "display:none"}"></div>`,
+      <div class="sigprev" style="margin-top:12px"><img id="bnPrev" src="${h(b?.url || "")}" alt="" style="width:100%;max-width:760px;${b?.url ? "" : "display:none"}"></div>`,
       foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="bnSave">Save</button>` });
     let picked = null;
     $("#bnFile", m).onchange = (e) => {

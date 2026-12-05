@@ -486,7 +486,7 @@ export const bannerCfg = () => {
 };
 export const bannerUrl = () => bannerCfg().url || new URL("email-banner.png", location.href.split("#")[0]).href;
 export const bannerOn = () => bannerCfg().on !== false;
-export const bannerHtml = (src) => `<a href="${h(bannerCfg().link || "#")}" target="_blank" rel="noopener noreferrer"><img src="${h(src || bannerUrl())}" alt="Geninfo — Genesis Infoserve" width="600" style="display:block;width:600px;max-width:100%;height:auto;border:0;border-radius:4px"></a>`;
+export const bannerHtml = (src) => `<a href="${h(bannerCfg().link || "#")}" target="_blank" rel="noopener noreferrer"><img src="${h(src || bannerUrl())}" alt="Geninfo — Genesis Infoserve" width="760" style="display:block;width:760px;max-width:100%;height:auto;border:0;border-radius:4px"></a>`;
 // ---------- the whole mail as HTML: message + a styled signature + the banner on its own row ----------
 // Tables + inline styles only: Outlook desktop ignores display:block on images and most CSS, so the banner sits in
 // its own table row (it used to land on the same line as the phone number).
@@ -531,72 +531,72 @@ export function sigHtml(head, lines, style = "simple") {
   const link = (x, color, extra = "") => x.c.replace('style="color:#1d4ed8;text-decoration:none"', `style="color:${color};text-decoration:none;${extra}"`);
   const kind = (x) => (/@/.test(x.l) ? "E" : /^[+\d]/.test(x.l) ? "M" : "W");
   const word = { E: "Email", M: "Mobile", W: "Web" };
-  const hd = head ? `<div style="font-family:${MAIL_FONT};font-size:10.5pt;color:#4b5563;margin:18px 0 10px">${h(head)}</div>` : `<div style="height:16px"></div>`;
+  const hd = head ? `<div style="font-family:${MAIL_FONT};font-size:13pt;color:#4b5563;margin:18px 0 10px">${h(head)}</div>` : `<div style="height:16px"></div>`;
   const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
   const nameRow = (css) => (name ? row(h(name), css) : "");
   const desigRows = (css) => desig.map((x) => row(h(x), css)).join("");
   const coRows = (css) => co.map((x) => row(h(x), css)).join("");
   // contacts as "M  +91 …" lines, the letter in brand red — a two-cell table, not an inline-block span:
   // Outlook (web + desktop) drops inline-block, which put the letter on its own line above the number
-  const labelled = (pad = "padding-top:2px") => contacts.map((x) => row(T(`<tr><td width="18" style="width:18px;min-width:18px;padding:0;font-family:${MAIL_FONT};font-size:9.5pt;line-height:1.45;color:#d71920;font-weight:700;vertical-align:top;white-space:nowrap">${kind(x)}</td><td style="padding:0;font-family:${MAIL_FONT};font-size:9.5pt;line-height:1.45;vertical-align:top;white-space:nowrap">${link(x, "#1f2937")}</td></tr>`), pad)).join("");
+  const labelled = (pad = "padding-top:2px") => contacts.map((x) => row(T(`<tr><td width="22" style="width:22px;min-width:22px;padding:0;font-family:${MAIL_FONT};font-size:12pt;line-height:1.45;color:#d71920;font-weight:700;vertical-align:top;white-space:nowrap">${kind(x)}</td><td style="padding:0;font-family:${MAIL_FONT};font-size:12pt;line-height:1.45;vertical-align:top;white-space:nowrap">${link(x, "#1f2937")}</td></tr>`), pad)).join("");
 
   if (style === "exec") {
     return hd + T(`<tr>
-      <td style="padding:2px 14px 0 0;vertical-align:top">${T(`<tr><td width="46" height="46" align="center" bgcolor="#d71920" style="width:46px;min-width:46px;height:46px;border-radius:6px;background:#d71920;color:#ffffff;font-family:${MAIL_FONT};font-weight:700;font-size:15px;letter-spacing:.5px;text-align:center;vertical-align:middle">${h(ini)}</td></tr>`)}</td>
+      <td style="padding:2px 14px 0 0;vertical-align:top">${T(`<tr><td width="56" height="56" align="center" bgcolor="#d71920" style="width:56px;min-width:56px;height:56px;border-radius:6px;background:#d71920;color:#ffffff;font-family:${MAIL_FONT};font-weight:700;font-size:18px;letter-spacing:.5px;text-align:center;vertical-align:middle">${h(ini)}</td></tr>`)}</td>
       <td style="padding:0 0 0 14px;border-left:1px solid #e5e7eb;vertical-align:top">${T(
-        nameRow("font-size:12.5pt;font-weight:700;color:#111827;line-height:1.3")
-        + desigRows("font-size:9.5pt;color:#6b7280;line-height:1.45")
-        + coRows("font-size:9pt;font-weight:700;color:#111827;letter-spacing:.4px;padding:5px 0 4px")
+        nameRow("font-size:15.5pt;font-weight:700;color:#111827;line-height:1.3")
+        + desigRows("font-size:12pt;color:#6b7280;line-height:1.45")
+        + coRows("font-size:11pt;font-weight:700;color:#111827;letter-spacing:.4px;padding:5px 0 4px")
         + labelled())}</td></tr>`);
   }
   if (style === "ledger") {
     return hd + T(
-      nameRow("font-size:11.5pt;font-weight:700;color:#111827;letter-spacing:1.6px;text-transform:uppercase;line-height:1.35")
-      + desigRows("font-size:9.5pt;color:#6b7280;line-height:1.45")
-      + coRows("font-size:9pt;font-weight:700;color:#d71920;letter-spacing:.5px;padding-top:3px")
-      + (contacts.length ? `<tr><td style="padding:9px 0 0">${T(`<tr><td height="1" bgcolor="#e5e7eb" style="height:1px;line-height:1px;font-size:0;background:#e5e7eb;width:300px">&nbsp;</td></tr>`, "width:300px")}</td></tr>`
-        + `<tr><td style="padding:7px 0 0">${T(contacts.map((x) => `<tr><td style="padding:1px 12px 1px 0;font-family:${MAIL_FONT};font-size:7.5pt;font-weight:700;color:#9ca3af;letter-spacing:1px;text-transform:uppercase;white-space:nowrap">${word[kind(x)]}</td><td style="padding:1px 0;font-family:${MAIL_FONT};font-size:9.5pt">${link(x, "#1f2937")}</td></tr>`).join(""))}</td></tr>` : ""));
+      nameRow("font-size:14.5pt;font-weight:700;color:#111827;letter-spacing:1.6px;text-transform:uppercase;line-height:1.35")
+      + desigRows("font-size:12pt;color:#6b7280;line-height:1.45")
+      + coRows("font-size:11pt;font-weight:700;color:#d71920;letter-spacing:.5px;padding-top:3px")
+      + (contacts.length ? `<tr><td style="padding:9px 0 0">${T(`<tr><td height="1" bgcolor="#e5e7eb" style="height:1px;line-height:1px;font-size:0;background:#e5e7eb;width:375px">&nbsp;</td></tr>`, "width:375px")}</td></tr>`
+        + `<tr><td style="padding:7px 0 0">${T(contacts.map((x) => `<tr><td style="padding:1px 12px 1px 0;font-family:${MAIL_FONT};font-size:9.5pt;font-weight:700;color:#9ca3af;letter-spacing:1px;text-transform:uppercase;white-space:nowrap">${word[kind(x)]}</td><td style="padding:1px 0;font-family:${MAIL_FONT};font-size:12pt">${link(x, "#1f2937")}</td></tr>`).join(""))}</td></tr>` : ""));
   }
   if (style === "card") {
-    return hd + T(`<tr><td style="border:1px solid #e5e7eb;border-top:3px solid #d71920;border-radius:6px;padding:0;min-width:300px">${T(
+    return hd + T(`<tr><td style="border:1px solid #e5e7eb;border-top:3px solid #d71920;border-radius:6px;padding:0;min-width:375px">${T(
         `<tr><td style="padding:12px 18px 10px">${T(
-          nameRow("font-size:12.5pt;font-weight:700;color:#111827;line-height:1.3")
-          + desigRows("font-size:9.5pt;color:#6b7280;line-height:1.45")
-          + coRows("font-size:9pt;font-weight:700;color:#d71920;letter-spacing:.4px;padding-top:5px"))}</td></tr>`
-        + (contacts.length ? `<tr><td bgcolor="#f9fafb" style="background:#f9fafb;border-top:1px solid #eef0f2;border-radius:0 0 6px 6px;padding:7px 18px;font-family:${MAIL_FONT};font-size:9pt">${contacts.map((x) => link(x, "#374151")).join(`<span style="color:#d1d5db">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`)}</td></tr>` : ""), "width:100%")}</td></tr>`);
+          nameRow("font-size:15.5pt;font-weight:700;color:#111827;line-height:1.3")
+          + desigRows("font-size:12pt;color:#6b7280;line-height:1.45")
+          + coRows("font-size:11pt;font-weight:700;color:#d71920;letter-spacing:.4px;padding-top:5px"))}</td></tr>`
+        + (contacts.length ? `<tr><td bgcolor="#f9fafb" style="background:#f9fafb;border-top:1px solid #eef0f2;border-radius:0 0 6px 6px;padding:7px 18px;font-family:${MAIL_FONT};font-size:11pt">${contacts.map((x) => link(x, "#374151")).join(`<span style="color:#d1d5db">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`)}</td></tr>` : ""), "width:100%")}</td></tr>`);
   }
   if (style === "sweep") {
     return hd + T(
-      nameRow("font-size:13pt;font-weight:700;color:#111827;line-height:1.3")
-      + row(`<img src="${h(sigAsset("sig-sweep.gif"))}" width="260" height="3" alt="" style="display:block;width:260px;height:3px;border:0">`, "padding:6px 0 7px")
-      + desigRows("font-size:9.5pt;color:#6b7280;line-height:1.45")
-      + coRows("font-size:9pt;font-weight:700;color:#111827;letter-spacing:.4px;padding:4px 0 3px")
+      nameRow("font-size:16pt;font-weight:700;color:#111827;line-height:1.3")
+      + row(`<img src="${h(sigAsset("sig-sweep.gif"))}" width="325" height="3" alt="" style="display:block;width:325px;height:3px;border:0">`, "padding:6px 0 7px")
+      + desigRows("font-size:12pt;color:#6b7280;line-height:1.45")
+      + coRows("font-size:11pt;font-weight:700;color:#111827;letter-spacing:.4px;padding:4px 0 3px")
       + labelled());
   }
   if (style === "rail") {
-    const n = (name ? 1 : 0) + desig.length + co.length + contacts.length, tall = Math.max(48, Math.min(200, 10 + n * 19));
+    const n = (name ? 1 : 0) + desig.length + co.length + contacts.length, tall = Math.max(60, Math.min(250, 12 + n * 24));
     return hd + T(`<tr>
       <td width="3" bgcolor="#d71920" style="padding:0;vertical-align:top;width:3px;background:#d71920"><img src="${h(sigAsset("sig-rail.gif"))}" width="3" height="${tall}" alt="" style="display:block;width:3px;height:${tall}px;border:0"></td>
       <td style="padding:0 0 0 14px;vertical-align:top">${T(
-        nameRow("font-size:12.5pt;font-weight:700;color:#111827;line-height:1.3")
-        + desigRows("font-size:9.5pt;color:#6b7280;line-height:1.45")
-        + coRows("font-size:9pt;font-weight:700;color:#d71920;letter-spacing:.4px;padding:4px 0 3px")
+        nameRow("font-size:15.5pt;font-weight:700;color:#111827;line-height:1.3")
+        + desigRows("font-size:12pt;color:#6b7280;line-height:1.45")
+        + coRows("font-size:11pt;font-weight:700;color:#d71920;letter-spacing:.4px;padding:4px 0 3px")
         + labelled())}</td></tr>`);
   }
   // simple (default)
   return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;margin-top:18px">
-    ${head ? row(h(head), "font-size:10.5pt;color:#4b5563;padding-bottom:10px") : ""}
+    ${head ? row(h(head), "font-size:13pt;color:#4b5563;padding-bottom:10px") : ""}
     <tr><td style="border-left:3px solid #d71920;padding:1px 0 1px 12px"><table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse">
-      ${name ? row(h(name), "font-size:12.5pt;font-weight:bold;color:#111827;line-height:1.35") : ""}
-      ${more.map((x) => isCo(x) ? row(h(x), "font-size:9.5pt;font-weight:bold;color:#111827;letter-spacing:.4px;padding-top:6px")
-        : row(h(x), "font-size:10pt;color:#6b7280;line-height:1.4")).join("")}
-      ${contacts.length ? row(contacts.map((x) => x.c).join(`<span style="color:#d1d5db">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`), "font-size:10pt;padding-top:5px") : ""}
+      ${name ? row(h(name), "font-size:15.5pt;font-weight:bold;color:#111827;line-height:1.35") : ""}
+      ${more.map((x) => isCo(x) ? row(h(x), "font-size:12pt;font-weight:bold;color:#111827;letter-spacing:.4px;padding-top:6px")
+        : row(h(x), "font-size:12.5pt;color:#6b7280;line-height:1.4")).join("")}
+      ${contacts.length ? row(contacts.map((x) => x.c).join(`<span style="color:#d1d5db">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`), "font-size:12.5pt;padding-top:5px") : ""}
     </table></td></tr></table>`;
 }
 export const sigStyle = () => (SIG_STYLES.some(([k]) => k === S.me?.sig_style) ? S.me.sig_style : "simple");
 export function mailHtml(md, { banner = false, src = null, style = sigStyle() } = {}) {
   const { body, head, lines } = splitSig(md);
-  return `<div style="font-family:${MAIL_FONT};font-size:10.5pt;line-height:1.55;color:#1f2937">${mdToHtml(body)}${sigHtml(head, lines, style)}`
+  return `<div style="font-family:${MAIL_FONT};font-size:13pt;line-height:1.55;color:#1f2937">${mdToHtml(body)}${sigHtml(head, lines, style)}`
     + (banner ? `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;margin-top:16px"><tr><td style="padding:0">${bannerHtml(src)}</td></tr></table>` : "")
     + `</div>`;
 }
