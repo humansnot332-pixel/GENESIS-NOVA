@@ -1758,3 +1758,26 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .sw-woww i { right: 4px; top: 4px; width: 5px; height: 5px; border-radius: 50%; background: #d71920; }
 @media (prefers-reduced-motion: reduce) { .sw-animated i { animation: none; } }
 .sig-prev { margin-top: 10px; background: #fff; color: #1f2937; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 4px 16px 14px; overflow-x: auto; max-width: 100%; }
+
+/* ---------- Team → page access picker ---------- */
+.pa-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.pa-n { font-size: 12px; color: var(--mu); font-variant-numeric: tabular-nums; }
+.pa-pre { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; margin-bottom: 10px; max-width: 100%; }
+.pa-pre button { border: 0; background: var(--surface); color: var(--tx-2); font: inherit; font-size: 12.5px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.pa-pre button + button { border-left: 1px solid var(--line-2); }
+.pa-pre button:hover { background: var(--hover); color: var(--tx); }
+.pa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; align-items: start; }
+.pa-g { border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 6px 8px; background: var(--surface); }
+.pa-gh { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.pa-gh b { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--mu); font-weight: 650; }
+.pa-gt { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+.pa-gt:hover { text-decoration: underline; }
+.pa-it { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px; cursor: pointer; font-size: 13px; color: var(--tx-2); }
+.pa-it:hover { background: var(--hover); }
+.pa-it.on { color: var(--tx); }
+.pa-it input, .pa-perm input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; }
+.pa-perm { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer; }
+.pa-perm input { margin-top: 2px; }
+.pa-perm.on { border-color: var(--accent); background: var(--accent-soft); }
+.pa-perm b { display: block; font-size: 13px; font-weight: 600; }
+.pa-perm small { display: block; font-size: 12px; color: var(--mu); margin-top: 2px; }

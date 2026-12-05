@@ -3064,32 +3064,51 @@ VIEWS.team = async (el) => {
 const catChecks = (sel = []) => `<div class="chips">${CATEGORIES.map((c) => `<label class="chip ${sel.includes(c) ? "on" : ""}"><input type="checkbox" class="sr" name="categories" data-multi="1" value="${h(c)}" ${sel.includes(c) ? "checked" : ""}>${h(c)}</label>`).join("")}</div><div class="mu" style="font-size:12px;margin-top:4px">Kuch select nahi = saari categories</div>`;
 const pwOk = (p) => p && p.length >= 10 && /[a-z]/i.test(p) && /\d/.test(p);
 // page access picker (Team → add / edit user)
+const PA_GROUPS = [
+  [L("Sales", "Sales"), ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks"]],
+  [L("Quotation aur order", "Quotes & orders"), ["quotes", "obf", "orders", "purchase"]],
+  [L("After-sales", "After-sales"), ["renewals", "support"]],
+  [L("Setup", "Setup"), ["products", "templates", "requests"]],
+  [L("Reports", "Reports"), ["reports", "sales", "daily", "attendance"]],
+];
 function pageAccessHtml(role, pages) {
-  const sel = pages || rolePages(role);
-  return `<div id="paBox" ${role === "admin" ? "hidden" : ""}><label class="f">${L("Kaun se pages dikhenge", "Pages this person can open")}</label>
-    <div class="row" style="gap:6px;margin-bottom:6px"><button type="button" class="btn sm" data-pa="def">${L("Role ke hisaab se", "Role default")}</button>
-      <button type="button" class="btn sm" data-pa="calling">📞 ${L("Sirf calling (3 pages)", "Calling only (3 pages)")}</button><button type="button" class="btn sm" data-pa="all">${L("Sab", "All")}</button><button type="button" class="btn sm ghost" data-pa="none">${L("Koi nahi", "None")}</button></div>
-    <div class="chips">${PAGEABLE.map((r) => `<label class="chip ${sel.includes(r) ? "on" : ""}"><input type="checkbox" class="sr" name="pages" data-multi="1" value="${r}" ${sel.includes(r) ? "checked" : ""}>${h(TITLES[r])}</label>`).join("")}</div>
-    <div class="mu" style="font-size:12px;margin-top:4px">${L("Data ke rules role se hi chalte hain (jaise cost price sirf Manager ko). Ye sirf menu mein dikhne wale pages tay karta hai.", "Data rules still follow the role (e.g. cost price only for Managers). This only decides which menu pages show.")}</div></div>
+  const sel = pages || rolePages(role), known = PA_GROUPS.flatMap((g) => g[1]);
+  const groups = [...PA_GROUPS.map(([t, ks]) => [t, ks.filter((k) => PAGEABLE.includes(k))]), [L("Baaki", "Other"), PAGEABLE.filter((k) => !known.includes(k))]].filter((g) => g[1].length);
+  return `<div id="paBox" ${role === "admin" ? "hidden" : ""}>
+    <div class="pa-head"><label class="f" style="margin:0">${L("Kaun se pages dikhenge", "Pages this person can open")}</label><span class="pa-n" id="paN"></span></div>
+    <div class="pa-pre"><button type="button" data-pa="def">${L("Role ke hisaab se", "Role default")}</button><button type="button" data-pa="calling">${L("Sirf calling", "Calling only")}</button><button type="button" data-pa="all">${L("Sab", "All")}</button><button type="button" data-pa="none">${L("Koi nahi", "None")}</button></div>
+    <div class="pa-grid">${groups.map(([t, ks], i) => `<div class="pa-g"><div class="pa-gh"><b>${h(t)}</b><button type="button" class="pa-gt" data-pg="${i}"></button></div>
+      ${ks.map((r) => `<label class="pa-it ${sel.includes(r) ? "on" : ""}"><input type="checkbox" name="pages" data-multi="1" data-g="${i}" value="${r}" ${sel.includes(r) ? "checked" : ""}><span>${h(TITLES[r])}</span></label>`).join("")}</div>`).join("")}</div>
+    <div class="mu" style="font-size:12px;margin-top:8px">${L("Data ke rules role se hi chalte hain (jaise cost price sirf Manager ko). Ye sirf menu mein dikhne wale pages tay karta hai.", "Data rules still follow the role (e.g. cost price only for Managers). This only decides which menu pages show.")}</div></div>
     <div id="paAdmin" class="mu" style="font-size:12.5px;margin-top:10px" ${role === "admin" ? "" : "hidden"}>${L("Admin ko hamesha saare pages dikhte hain.", "Admins always see every page.")}</div>`;
 }
 function wirePageAccess(m) {
-  const set = (list) => $$("[name=pages]", m).forEach((c) => { c.checked = list.includes(c.value); c.parentElement.classList.toggle("on", c.checked); });
+  const boxes = () => $$("[name=pages]", m);
+  const sync = () => {
+    boxes().forEach((c) => c.parentElement.classList.toggle("on", c.checked));
+    const n = boxes().filter((c) => c.checked).length, nEl = $("#paN", m);
+    if (nEl) nEl.textContent = L(`${n} / ${boxes().length} pages`, `${n} of ${boxes().length} pages`);
+    $$("[data-pg]", m).forEach((b) => { const g = boxes().filter((c) => c.dataset.g === b.dataset.pg); b.textContent = g.every((c) => c.checked) ? L("Hatao", "Clear") : L("Sab", "All"); });
+  };
+  const set = (list) => { boxes().forEach((c) => { c.checked = list.includes(c.value); }); sync(); };
   const role = () => { const v = $("[name=role]", m)?.value; return POSTS[v] ? "admin" : v; };
   $$("[data-pa]", m).forEach((b) => b.onclick = () => set(b.dataset.pa === "def" ? rolePages(role()) : b.dataset.pa === "calling" ? ["today", "leads", "tasks"] : b.dataset.pa === "all" ? PAGEABLE : []));
+  $$("[data-pg]", m).forEach((b) => b.onclick = () => { const g = boxes().filter((c) => c.dataset.g === b.dataset.pg), on = !g.every((c) => c.checked); g.forEach((c) => { c.checked = on; }); sync(); });
+  boxes().forEach((c) => c.addEventListener("change", sync));
   $("[name=role]", m)?.addEventListener("change", () => { const a = role() === "admin"; $("#paBox", m).hidden = a; $("#paAdmin", m).hidden = !a; set(rolePages(role())); });
+  sync();
 }
 // OBF approvers (the Director): Admins always; others listed in settings obf.approvers
 const isApprover = (id) => S.teamById?.get(id)?.role === "admin" || (S.settings.obf?.approvers || []).includes(id);
 const approverHtml = (role, on) => `<div class="sec-t" style="margin-top:16px">${L("Khaas permission", "Special permission")}</div>
-  <label class="chip ${on || role === "admin" ? "on" : ""}" id="apChip"><input type="checkbox" class="sr" id="uApprover" ${on || role === "admin" ? "checked" : ""} ${role === "admin" ? "disabled" : ""}>✅ ${L("OBF approve kar sakta hai (Director)", "Can approve OBFs (Director)")}</label>
-  <div class="mu" style="font-size:12px;margin-top:4px">${L("Customer ke order (OBF) ki approval request + roz subah ki hisaab list isko jaati hai. Admin hamesha approve kar sakta hai.", "Gets the OBF approval requests and the morning money list. Admins can always approve.")}</div>`;
+  <label class="pa-perm ${on || role === "admin" ? "on" : ""}" id="apChip"><input type="checkbox" id="uApprover" ${on || role === "admin" ? "checked" : ""} ${role === "admin" ? "disabled" : ""}>
+    <span><b>${L("OBF approve kar sakta hai (Director)", "Can approve OBFs (Director)")}</b><small>${L("Customer ke order (OBF) ki approval request + roz subah ki hisaab list isko jaati hai. Admin hamesha approve kar sakta hai.", "Gets the OBF approval requests and the morning money list. Admins can always approve.")}</small></span></label>`;
 function wireApprover(m) {
   const box = $("#uApprover", m), chip = $("#apChip", m); if (!box) return;
   box.onchange = () => {
     chip.classList.toggle("on", box.checked);
     const pg = $('[name=pages][value="obf"]', m);      // a Director must be able to open the OBF page
-    if (box.checked && pg && !pg.checked) { pg.checked = true; pg.parentElement.classList.add("on"); }
+    if (box.checked && pg && !pg.checked) { pg.checked = true; pg.dispatchEvent(new Event("change")); }
   };
   $("[name=role]", m)?.addEventListener("change", (e) => { const a = e.target.value === "admin"; box.disabled = a; if (a) box.checked = true; chip.classList.toggle("on", box.checked); });
 }
