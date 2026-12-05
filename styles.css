@@ -1474,6 +1474,11 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .at-ring > div { position: relative; text-align: center; display: flex; flex-direction: column; } .at-ring b { font-size: 18px; } .at-ring span { font-size: 11px; color: var(--mu); }
 .at-ring.done { background: conic-gradient(#16a34a 100%, #16a34a 0); }
 .at-tdm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; } .at-tdt { font-weight: 700; font-size: 15px; }
+.at-tdh { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.at-punch { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; color: var(--bad, #b91c1c); border-color: color-mix(in srgb, var(--bad, #b91c1c) 35%, var(--line-2)); background: color-mix(in srgb, var(--bad, #b91c1c) 7%, var(--surface)); }
+.at-punch:hover { background: color-mix(in srgb, var(--bad, #b91c1c) 13%, var(--surface)); }
+.at-punch svg { width: 16px; height: 16px; }
+.at-outd { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--mu); }
 .at-tdr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .at-tdr > div, .at-dg > div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
 .at-tdr span, .at-dg span { font-size: 11.5px; color: var(--mu); } .at-tdr b, .at-dg b { font-size: 15px; }
