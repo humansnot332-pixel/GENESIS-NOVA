@@ -536,8 +536,9 @@ export function sigHtml(head, lines, style = "simple") {
   const nameRow = (css) => (name ? row(h(name), css) : "");
   const desigRows = (css) => desig.map((x) => row(h(x), css)).join("");
   const coRows = (css) => co.map((x) => row(h(x), css)).join("");
-  // contacts as "M  +91 …" lines, the letter in brand red
-  const labelled = (pad = "padding-top:2px") => contacts.map((x) => row(`<span style="color:#d71920;font-weight:700;display:inline-block;width:16px">${kind(x)}</span>${link(x, "#1f2937")}`, `font-size:9.5pt;line-height:1.45;${pad}`)).join("");
+  // contacts as "M  +91 …" lines, the letter in brand red — a two-cell table, not an inline-block span:
+  // Outlook (web + desktop) drops inline-block, which put the letter on its own line above the number
+  const labelled = (pad = "padding-top:2px") => contacts.map((x) => row(T(`<tr><td width="18" style="width:18px;min-width:18px;padding:0;font-family:${MAIL_FONT};font-size:9.5pt;line-height:1.45;color:#d71920;font-weight:700;vertical-align:top;white-space:nowrap">${kind(x)}</td><td style="padding:0;font-family:${MAIL_FONT};font-size:9.5pt;line-height:1.45;vertical-align:top;white-space:nowrap">${link(x, "#1f2937")}</td></tr>`), pad)).join("");
 
   if (style === "exec") {
     return hd + T(`<tr>
@@ -575,7 +576,7 @@ export function sigHtml(head, lines, style = "simple") {
   if (style === "rail") {
     const n = (name ? 1 : 0) + desig.length + co.length + contacts.length, tall = Math.max(48, Math.min(200, 10 + n * 19));
     return hd + T(`<tr>
-      <td width="3" style="padding:0;vertical-align:top;width:3px"><img src="${h(sigAsset("sig-rail.gif"))}" width="3" height="${tall}" alt="" style="display:block;width:3px;height:${tall}px;border:0"></td>
+      <td width="3" bgcolor="#d71920" style="padding:0;vertical-align:top;width:3px;background:#d71920"><img src="${h(sigAsset("sig-rail.gif"))}" width="3" height="${tall}" alt="" style="display:block;width:3px;height:${tall}px;border:0"></td>
       <td style="padding:0 0 0 14px;vertical-align:top">${T(
         nameRow("font-size:12.5pt;font-weight:700;color:#111827;line-height:1.3")
         + desigRows("font-size:9.5pt;color:#6b7280;line-height:1.45")
