@@ -194,7 +194,7 @@ const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e)
 let warmed = false;
 function warmPages() {
   if (warmed) return; warmed = true;
-  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "welcome.js", "hr.js", "sales.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
+  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "chat.js", "welcome.js", "hr.js", "sales.js", "adsk.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
     if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
     const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
   }, i * 120));
@@ -345,6 +345,7 @@ const NAV = [
   ["pipeline", "Pipeline", "kanban"],
   ["rfqs", "RFQs", "inbox"],
   ["inbox", "Inbox (replies)", "mail"],
+  ["chat", "Team Chat", "chat", () => !!S.me],
   ["tasks", "Follow-ups & tasks", "check"],
   ["quotes", "Quotations", "file"],
   ["obf", "OBF (order booking)", "check"],
@@ -358,9 +359,9 @@ const NAV = [
   ["Insights"],
   ["reports", "Reports", "chart"],
   ["sales", "Customer sales", "rupee"],
+  ["autodesk", "Autodesk health", "pulse"],
   ["daily", "Daily report", "clock"],
   ["attendance", "Attendance", "calendar"],
-  ["rules", "Office Rules", "list", () => !!S.me],
   ["myfile", "My Documents", "folder", () => !!S.me],
   ["hr", "People Desk", "briefcase"],
   ["Admin", () => isMgr()],
@@ -381,10 +382,10 @@ const ROLE_PAGES = {
   telecaller: ["dashboard", "today", "leads", "tasks", "quotes", "obf", "templates", "requests", "inbox", "daily", "attendance"],
   presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
   // back office: order booking → orders / payments → vendor POs → renewals / support (no calling, no lead pool)
-  backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "daily", "attendance"],
+  backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "autodesk", "daily", "attendance"],
   // HR: attendance admin for everyone (leaves, tickets, payroll, holidays) — no sales data
   hr: ["dashboard", "inbox", "tasks", "daily", "attendance", "hr"],
-  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "daily", "attendance"],
+  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "autodesk", "daily", "attendance"],
 };
 // People Desk (HR files, salaries) only when given: by default only Admins and the HR role
 const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => p !== "hr"));
@@ -398,7 +399,7 @@ const navHtml = () => NAV.map((n) => {
           if (n.length <= 2 && typeof n[0] === "string" && !n[2]) return (n[1] && !n[1]()) ? "" : `<div class="nav-h">${h(n[0])}</div>`;
           if (n[3] && !n[3]()) return "";
           if (!canSee(n[0])) return "";
-          return `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[2])}<span>${h(n[1])}</span>${n[0] === "rfqs" ? '<span class="badge info" id="rfqBadge" hidden></span>' : ""}${n[0] === "today" ? '<span class="badge warn" id="dueBadge" hidden></span>' : ""}${n[0] === "inbox" ? '<span class="badge acc" id="inboxBadge" hidden></span>' : ""}${n[0] === "requests" ? '<span class="badge warn" id="reqBadge" hidden></span>' : ""}${n[0] === "support" ? '<span class="badge warn" id="tktBadge" hidden></span>' : ""}${n[0] === "renewals" ? '<span class="badge bad" id="renBadge" hidden></span>' : ""}${n[0] === "obf" ? '<span class="badge warn" id="obfBadge" hidden></span>' : ""}${n[0] === "myfile" ? '<span class="badge warn" id="hrBadge" hidden></span>' : ""}${n[0] === "hr" ? '<span class="badge warn" id="hrdBadge" hidden></span>' : ""}</a>`;
+          return `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[2])}<span>${h(n[1])}</span>${n[0] === "rfqs" ? '<span class="badge info" id="rfqBadge" hidden></span>' : ""}${n[0] === "chat" ? '<span class="badge acc" id="chatBadge" hidden></span>' : ""}${n[0] === "today" ? '<span class="badge warn" id="dueBadge" hidden></span>' : ""}${n[0] === "inbox" ? '<span class="badge acc" id="inboxBadge" hidden></span>' : ""}${n[0] === "requests" ? '<span class="badge warn" id="reqBadge" hidden></span>' : ""}${n[0] === "support" ? '<span class="badge warn" id="tktBadge" hidden></span>' : ""}${n[0] === "renewals" ? '<span class="badge bad" id="renBadge" hidden></span>' : ""}${n[0] === "obf" ? '<span class="badge warn" id="obfBadge" hidden></span>' : ""}${n[0] === "myfile" ? '<span class="badge warn" id="hrBadge" hidden></span>' : ""}${n[0] === "hr" ? '<span class="badge warn" id="hrdBadge" hidden></span>' : ""}</a>`;
         }).join("");
 function tidyNav() {
   $$(".nav .nav-h").forEach((hd) => { hd.hidden = false; const nx = hd.nextElementSibling; if (!nx || nx.classList.contains("nav-h")) hd.hidden = true; });
@@ -488,7 +489,7 @@ async function refreshBadges(force = true) {
     const { data, error } = await sb.rpc("badge_counts");
     if (error || !data) return;
     const set = (id, n) => { const b = $(id); if (b) { b.hidden = !n; b.textContent = n > 99 ? "99+" : n || ""; FX.bump(b); } };
-    set("#rfqBadge", data.rfqs); set("#dueBadge", data.due); set("#inboxBadge", data.replies); set("#bellBadge", data.notif);
+    set("#rfqBadge", data.rfqs); set("#chatBadge", data.chat); set("#dueBadge", data.due); set("#inboxBadge", data.replies); set("#bellBadge", data.notif);
     set("#reqBadge", data.requests); set("#tktBadge", data.tickets); set("#renBadge", data.renewals); set("#obfBadge", data.obf);
     const c = $("#lockChip");
     if (c) {
@@ -689,7 +690,9 @@ function subscribeRealtime() {
       else if (["leads", "today", "tasks"].includes(S.route) && (onScreen("leads", id) || (S.route === "leads" && p.eventType === "INSERT"))) liveRefresh(1500);
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${S.me.id}` }, (p) => {
-      toast(p.new.title + (p.new.body ? " — " + p.new.body : ""));
+      // team chat: no pop-up while that very chat is open on screen
+      if (!(String(p.new.kind).startsWith("chat") && S.route === "chat" && location.hash === "#/chat/" + p.new.ref_id && document.visibilityState === "visible"))
+        toast(p.new.title + (p.new.body ? " — " + p.new.body : ""));
       badgesSoon(300);
       if (p.new.kind === "access") reloadMe(true);
       if (p.new.kind === "mail_open" && S.route === "inbox") liveRefresh(300);
@@ -700,6 +703,7 @@ function subscribeRealtime() {
       badgesSoon(300);
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => loadAnnouncement())
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => badgesSoon(700))   // only my chats arrive (row rules)
     .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
       if (!["erp_access", "privacy"].includes(p.new?.key || p.old?.key)) return;
       accessKey = null; accessChanged(p.new?.updated_by !== S.me.id);
@@ -842,9 +846,18 @@ VIEWS.purchase = (el) => VPO().then((m) => m.viewPurchase(el));
 VIEWS.support = (el, soft, params) => viewSupport(el, soft, params);
 VIEWS.daily = (el) => viewDaily(el);
 VIEWS.attendance = (el) => import("./attendance.js").then((m) => m.viewAttendance(el));
-VIEWS.rules = (el) => import("./rules.js").then((m) => m.viewRules(el));
+VIEWS.chat = (el) => import("./chat.js").then((m) => m.viewChat(el));
+// 💬 Chat on a Lead / RFQ / Quote / OBF → that record's team chat, in a side panel (the window behind stays open)
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-recchat]"); if (!b) return;
+  e.preventDefault(); const [t, id] = b.dataset.recchat.split(":");
+  import("./chat.js").then((m) => m.openChatPanel(t, +id)).catch(fail);
+});
+// Office Rules live inside Attendance (tab) — old #/rules links open that tab
+VIEWS.rules = () => import("./attendance.js").then((m) => { m.atTab("rules"); location.replace("#/attendance"); });
 VIEWS.myfile = (el, _, p) => import("./hr.js").then((m) => m.viewMyFile(el, p));
 VIEWS.hr = (el, _, p) => import("./hr.js").then((m) => m.viewHr(el, p));
+VIEWS.autodesk = (el) => import("./adsk.js").then((m) => m.viewAdsk(el, S.params || {}));
 VIEWS.sales = (el) => import("./sales.js").then((x) => x.viewSales(el, { barChart, openLead }));
 VIEWS.duplicates = (el) => viewDuplicates(el);
 ACT.go = (t) => { location.hash = "#/" + t.dataset.go; };
@@ -1150,6 +1163,7 @@ async function openLead(id, opt = {}) {
         ${l.phone ? (see ? `<a class="btn primary" href="${h(telHref(l.phone))}">${ic("phone")} ${h(l.phone)}</a><button class="btn icon" data-copy="${h(l.phone)}" title="Copy" aria-label="Copy number">${ic("copy")}</button>`
           : lk.free ? `<button class="btn primary" data-lk="claimcall">${ic("phone")} Lock & call</button>` : `<span class="btn" aria-disabled="true">${ic("phone")} ${h(maskPhone(l.phone))}</span>`) : ""}
         ${see || lk.free ? `<button class="btn" data-comp="email">${ic("mail")} Email</button><button class="btn" data-comp="whatsapp">${ic("wa")} WhatsApp</button>` : ""}
+        <button class="btn" data-recchat="lead:${l.id}" title="${h(L("Is lead ke baare mein team se baat", "Talk to the team about this lead"))}">💬 Chat</button>
         ${see ? (l.alt_phones || []).map((p) => `<a class="btn sm" href="${h(telHref(p))}">${h(p)}</a>`).join("") : ""}
       </div>
     </div>
@@ -1191,6 +1205,7 @@ async function openLead(id, opt = {}) {
         ${(tasks || []).map((t) => `<label class="row check" style="padding:6px 0"><input type="checkbox" data-tdone="${t.id}"> <span style="flex:1">${h(t.title)}</span> ${followBadge(t.due_at)}</label>`).join("") || '<div class="mu" style="padding:8px 0">Koi open task nahi</div>'}
       </div></div>
 
+      <div id="lFiles"></div>
       <div id="lpanel"></div>
 
       <div class="row sec">
@@ -1213,6 +1228,9 @@ async function openLead(id, opt = {}) {
       </div></div>
     </div>`;
   document.body.append(scrim, d);
+  // files kept on the lead (e.g. a PO photo saved from the team chat)
+  import("./files.js").then(async (F) => { const rows = await F.loadFiles("lead_id", l.id), box = d.querySelector("#lFiles"); if (!box || !rows.length) return;
+    box.innerHTML = `<div class="card sec"><div class="card-h"><h3>📁 ${L("Files", "Files")} (${rows.length})</h3></div><div class="card-b">${F.filesHtml(rows)}</div></div>`; F.wireFiles(box, rows); }).catch(() => {});
   if (keepTop) { const b = d.querySelector(".drawer-b"); if (b) b.scrollTop = keepTop; }
   const reopen = () => openLead(id, opt);
   leadPanel($("#lpanel", d), l, reopen, panelP).catch(() => {});
@@ -1892,7 +1910,7 @@ function rfqForm(r) {
     </div><label class="f">Details</label><textarea class="input" name="details" maxlength="5000">${h(r.details || "")}</textarea></fieldset>
     ${r.source && r.source !== "manual" ? `<p class="mu">Source: ${h(SOURCES[r.source] || r.source)} ${r.source_ref ? "· " + h(r.source_ref) : ""}</p>` : ""}</form>
     ${isNew ? "" : `<details class="card sec" id="rfH"><summary>🔐 ${L("Lock history", "Lock history")}</summary><div class="card-b" style="padding:4px 16px"><div class="mu">…</div></div></details>`}`,
-    foot: `${!isNew && isAdmin() ? `<button class="btn danger" id="rfDel" title="${h(L("Admin: ye RFQ hamesha ke liye hatao", "Admin: delete this RFQ for good"))}">${ic("trash")}</button>` : ""}${r.lead_id ? `<button class="btn" id="rfLead">Lead kholo</button>` : ""}${!isNew && work && r.phone ? `<a class="btn primary" id="rfCall" href="${h(telHref(r.phone))}">${ic("phone")} Call</a>` : ""}${!isNew && (work || lk.free) ? `<button class="btn" id="rfMail">${ic("mail")} Email</button><button class="btn" id="rfWa">${ic("wa")} WhatsApp</button><button class="btn" id="rfQ">${ic("file")} Quotation</button>` : ""}<span class="sp" style="flex:1"></span><button class="btn" data-close>Cancel</button>${work ? `<button class="btn primary" id="rfS">Save</button>` : ""}`,
+    foot: `${!isNew && isAdmin() ? `<button class="btn danger" id="rfDel" title="${h(L("Admin: ye RFQ hamesha ke liye hatao", "Admin: delete this RFQ for good"))}">${ic("trash")}</button>` : ""}${r.lead_id ? `<button class="btn" id="rfLead">Lead kholo</button>` : ""}${!isNew ? `<button class="btn" data-recchat="rfq:${r.id}">💬 Chat</button>` : ""}${!isNew && work && r.phone ? `<a class="btn primary" id="rfCall" href="${h(telHref(r.phone))}">${ic("phone")} Call</a>` : ""}${!isNew && (work || lk.free) ? `<button class="btn" id="rfMail">${ic("mail")} Email</button><button class="btn" id="rfWa">${ic("wa")} WhatsApp</button><button class="btn" id="rfQ">${ic("file")} Quotation</button>` : ""}<span class="sp" style="flex:1"></span><button class="btn" data-close>Cancel</button>${work ? `<button class="btn primary" id="rfS">Save</button>` : ""}`,
   });
   const reload = async () => { const { data } = await sb.from("rfqs").select("*").eq("id", r.id).single(); if (data) rfqForm(data); };
   // ---- a new RFQ: "this customer already has an open RFQ / is already a lead" — checked while typing, like Add lead

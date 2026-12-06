@@ -3,7 +3,7 @@
 //   Me:   today (live hours vs the full day), the month as a calendar (click a day), leave, attendance tickets
 //   Team: (Admin / Director / IT Head; a team Manager his team) approvals, the team's month grid
 //   All the rules (timing, week off, leave, holidays, location, automatic + written rules) live on
-//   #/rules — rules.js (migration 139); this page only shows what they did (att_rule_hits / att_payroll.rule_cut)
+//   Office Rules tab (rules.js, migration 139); this page only shows what they did (att_rule_hits / att_payroll.rule_cut)
 //   Migration 121: Salary sheet (+ Excel), dashboard "Aaj office" card, late rule, morning reminder,
 //         office location check (office internet IP / phone GPS)
 //   Leave balance (migration 120): casual leave every month + comp-off (reward) — own card for everyone,
@@ -311,18 +311,20 @@ function workingDays(from, to, cfg, hol) {
   return n;
 }
 
+export const atTab = (t) => { A.tab = t; A.user = null; };
 export async function viewAttendance(el) {
   A.m ||= monthOf(todayIso());
   if (A.tab === "team" && !canTeam()) A.tab = "me";
   el.innerHTML = `<div class="at-top">
-      ${canTeam() ? `<div class="qtabs at-tabs" role="tablist"><button class="qtab ${A.tab === "me" ? "on" : ""}" data-at-tab="me" role="tab" aria-selected="${A.tab === "me"}">${ic("calendar")}${L("Mera attendance", "My attendance")}</button><button class="qtab ${A.tab === "team" ? "on" : ""}" data-at-tab="team" role="tab" aria-selected="${A.tab === "team"}">${ic("users")}Team<span class="qtab-n" id="atPend"></span></button></div>` : ""}
-      <div class="at-mon"><button class="btn sm" data-am="-1" aria-label="Previous month">‹</button><b>${h(mLabel(A.m))}</b><button class="btn sm" data-am="1" aria-label="Next month" ${A.m >= monthOf(todayIso()) ? "disabled" : ""}>›</button></div>
+      <div class="qtabs at-tabs" role="tablist"><button class="qtab ${A.tab === "me" ? "on" : ""}" data-at-tab="me" role="tab" aria-selected="${A.tab === "me"}">${ic("calendar")}${L("Mera attendance", "My attendance")}</button>${canTeam() ? `<button class="qtab ${A.tab === "team" ? "on" : ""}" data-at-tab="team" role="tab" aria-selected="${A.tab === "team"}">${ic("users")}Team<span class="qtab-n" id="atPend"></span></button>` : ""}<button class="qtab ${A.tab === "rules" ? "on" : ""}" data-at-tab="rules" role="tab" aria-selected="${A.tab === "rules"}">📋 ${L("Office Rules", "Office Rules")}</button></div>
+      ${A.tab === "rules" ? "" : `<div class="at-mon"><button class="btn sm" data-am="-1" aria-label="Previous month">‹</button><b>${h(mLabel(A.m))}</b><button class="btn sm" data-am="1" aria-label="Next month" ${A.m >= monthOf(todayIso()) ? "disabled" : ""}>›</button></div>`}
       <span class="sp" style="flex:1"></span>
-      <button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button><a class="btn" href="#/rules" title="${h(L("Office rules", "Office rules"))}">📋 ${L("Rules", "Rules")}</a></div>
+      <button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button></div>
     <div id="atBody"><div class="skel"><div class="sk-row"><i></i><i></i><i></i></div></div></div>`;
   $$("[data-at-tab]", el).forEach((b) => b.onclick = () => { A.tab = b.dataset.atTab; A.user = null; viewAttendance(el); });
   $$("[data-am]", el).forEach((b) => b.onclick = () => { A.m = addMonth(A.m, +b.dataset.am); viewAttendance(el); });
   if (A.tab === "team") return drawTeam(el);
+  if (A.tab === "rules") return import("./rules.js").then((m) => m.viewRules($("#atBody", el)));   // Office Rules live inside Attendance
   return drawMe(el);
 }
 

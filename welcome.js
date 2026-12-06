@@ -116,7 +116,7 @@ function slides(cfg, lp = {}, coSet = {}, OR = {}) {
         ${cfg?.loc?.on ? `<div>📍 <span><b>${h(L("Location", "Location"))}</b> ${h(L("CRM office se kholo — bahar se khula toh din nahi ginega", "Open the CRM from the office — outside doesn't count"))}</span></div>` : ""}
         ${(OR.text || []).map((t) => `<div>📜 <span><b>${h(t.title)}</b> ${h(t.body || "")}</span></div>`).join("")}
       </div>
-      <p class="wl-foot">📋 ${h(L("Saare rules kabhi bhi: menu → Office Rules", "All the rules any time: menu → Office Rules"))}</p>` },
+      <p class="wl-foot">📋 ${h(L("Saare rules kabhi bhi: menu → Attendance → Office Rules", "All the rules any time: menu → Attendance → Office Rules"))}</p>` },
     { k: "work", tab: L("Aapka kaam", "Your work"), html: `
       <h2 class="wl-h">${h(L("Aapka roz ka kaam", "How your day goes"))}</h2>
       ${me.daily_target ? `<div class="wl-goal"><b>${me.daily_target}</b><span>${h(L("calls roz ka target", "calls a day — your target"))}</span></div>` : ""}
