@@ -194,7 +194,7 @@ const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e)
 let warmed = false;
 function warmPages() {
   if (warmed) return; warmed = true;
-  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "chat.js", "welcome.js", "hr.js", "sales.js", "adsk.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
+  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "chat.js", "welcome.js", "hr.js", "sales.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
     if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
     const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
   }, i * 120));
@@ -359,7 +359,6 @@ const NAV = [
   ["Insights"],
   ["reports", "Reports", "chart"],
   ["sales", "Customer sales", "rupee"],
-  ["autodesk", "Autodesk health", "pulse"],
   ["daily", "Daily report", "clock"],
   ["attendance", "Attendance", "calendar"],
   ["myfile", "My Documents", "folder", () => !!S.me],
@@ -382,10 +381,10 @@ const ROLE_PAGES = {
   telecaller: ["dashboard", "today", "leads", "tasks", "quotes", "obf", "templates", "requests", "inbox", "daily", "attendance"],
   presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
   // back office: order booking → orders / payments → vendor POs → renewals / support (no calling, no lead pool)
-  backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "autodesk", "daily", "attendance"],
+  backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "daily", "attendance"],
   // HR: attendance admin for everyone (leaves, tickets, payroll, holidays) — no sales data
   hr: ["dashboard", "inbox", "tasks", "daily", "attendance", "hr"],
-  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "autodesk", "daily", "attendance"],
+  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "daily", "attendance"],
 };
 // People Desk (HR files, salaries) only when given: by default only Admins and the HR role
 const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => p !== "hr"));
@@ -857,7 +856,6 @@ document.addEventListener("click", (e) => {
 VIEWS.rules = () => import("./attendance.js").then((m) => { m.atTab("rules"); location.replace("#/attendance"); });
 VIEWS.myfile = (el, _, p) => import("./hr.js").then((m) => m.viewMyFile(el, p));
 VIEWS.hr = (el, _, p) => import("./hr.js").then((m) => m.viewHr(el, p));
-VIEWS.autodesk = (el) => import("./adsk.js").then((m) => m.viewAdsk(el, S.params || {}));
 VIEWS.sales = (el) => import("./sales.js").then((x) => x.viewSales(el, { barChart, openLead }));
 VIEWS.duplicates = (el) => viewDuplicates(el);
 ACT.go = (t) => { location.hash = "#/" + t.dataset.go; };

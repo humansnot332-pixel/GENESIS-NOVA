@@ -17,7 +17,7 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kol
 const daysTo = (d) => Math.round((new Date(d + "T00:00:00") - new Date(today() + "T00:00:00")) / 864e5);
 
 export const autodeskCardHtml = () => `<div class="card sec adsk" id="adskCard"><div class="card-h"><h3><span class="adsk-logo" aria-hidden="true">A</span> ${L("Autodesk — subscriptions & renewals", "Autodesk — subscriptions & renewals")}</h3><span class="sp"></span>
-  <a class="btn sm" href="#/autodesk">🅰 ${L("Customer health", "Customer health")}</a><span class="badge warn" id="adskState">⏳ ${L("Autodesk ki keys ka wait", "Waiting for Autodesk keys")}</span></div>
+  <span class="badge warn" id="adskState">⏳ ${L("Autodesk ki keys ka wait", "Waiting for Autodesk keys")}</span></div>
   <div class="card-b"><div class="adsk-load mu">${L("Autodesk data dekh rahe hain…", "Looking at the Autodesk data…")}</div></div></div>`;
 
 export async function wireAutodesk(el, { openLead } = {}) {

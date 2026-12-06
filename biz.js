@@ -871,7 +871,6 @@ export async function leadPanel(box, lead, reopen, pre) {
       ${qn > 0 ? `<div class="row" style="padding:4px 0 8px"><button class="btn sm ghost" data-lp="allq">📄 ${qn > (qs || []).length ? L(`Sab ${qn} quotations dekho`, `See all ${qn} quotations`) : L("Quotations page par dekho", "Open in Quotations")}</button></div>` : ""}
       ${!(rn || []).length && !due.length && !(od || []).length && !(tk || []).length && !qn ? `<div class="mu" style="padding:8px 0">${L("Koi renewal, order, payment ya ticket nahi", "No renewals, orders, dues or tickets")}${vs?.length ? ` · 📍 ${vs.length} visits` : ""}</div>` : vs?.length ? `<div class="mu" style="padding:6px 0;font-size:12px">📍 ${vs.length} ${L("visits", "visits")}</div>` : ""}
     </div></div>`;
-  import("./adsk.js").then((m) => m.adskLine(box, lead.id)).catch(() => {});
   $$("[data-lp]", box).forEach((b) => b.onclick = () => {
     if (b.dataset.lp === "visit") return checkIn(lead, reopen);
     if (b.dataset.lp === "ren") return renewalForm({ lead_id: lead.id, owner_id: lead.owner_id || S.me.id }, reopen);
