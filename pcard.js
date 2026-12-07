@@ -16,7 +16,7 @@ const person = (id) => S.teamById?.get(id) || (S.me?.id === id ? S.me : null);
 const hue = (id) => { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) % 360; return n; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const wide = () => matchMedia("(min-width: 760px)").matches;
+const wide = () => matchMedia("(min-width: 820px) and (min-height: 520px)").matches;   // laptop / desktop: a big card in the middle
 
 // ---------------------------------------------------------------- intro pictures (kept in memory per change)
 const INTRO = new Map();      // `${id}|${intro_at}` → { img, w, h }
@@ -80,14 +80,17 @@ function cardHtml(u, sig) {
     tm.length ? `<div class="pc-li"><span class="k">👥</span><span class="v">${h(teamName(u.team_id))}<small>${tm.length} ${h(L("log", tm.length === 1 ? "person" : "people"))}</small></span><span class="pc-stack">${tm.filter((x) => x.id !== u.id).slice(0, 3).map((x) => AV.avatar(x, 24)).join("")}</span></div>` : "",
     u.joined_on ? `<div class="pc-li"><span class="k">🗓</span><span class="v">${h(L("Joined ", "Joined ") + dmy(u.joined_on))}${newbie ? ` <span class="pc-new">🌱 ${h(L("Naya", "New"))}</span>` : ""}<small>${h(tenure(u.joined_on))}</small></span></div>` : ""].join("");
   return `
+  <div class="pc-hero">
   <div class="pc-cover"${sig ? "" : ` style="--avh:${hue(u.id)}"`}><span class="pc-shine"></span>
     <button type="button" class="pc-x" data-x aria-label="${h(L("Band karo", "Close"))}">✕</button>
     ${sig ? `<span class="pc-wm">GENESIS<br>NOVA</span><span class="pc-tag">✦ Signature</span>` : ""}</div>
   <div class="pc-pic ${on && !sig ? "on" : ""}">${AV.avatar(u, 128, "pc-av")}</div>
-  <div class="pc-body">
+  <div class="pc-head">
     <div class="pc-nm">${h(u.full_name)}${sig ? `<span class="pc-seal" title="Signature">✓</span>` : ""}${me ? `<span class="pc-you">${h(L("Aap", "You"))}</span>` : ""}</div>
     <div class="pc-ds">${h(role)}${u.team_id && teamName(u.team_id) ? " · " + h(teamName(u.team_id)) : sig ? " · Genesis Infoserve" : ""}</div>
     ${chips ? `<div class="pc-chips">${chips}</div>` : ""}
+  </div></div>
+  <div class="pc-main">
     ${sig && u.sig_note ? `<div class="pc-note"><span class="q">“</span><div class="hd">${h(L(`${u.full_name.split(" ")[0]} ka message`, `A note from ${u.full_name.split(" ")[0]}`))}</div><p>${h(u.sig_note)}</p></div>` : ""}
     ${u.about ? `<div class="pc-about">${h(u.about)}</div>` : ""}
     ${sig && hl.length ? `<div class="pc-hl">${hl.map((x) => `<div><b>${h(x.v || "")}</b><span>${h(x.l || "")}</span></div>`).join("")}</div>` : ""}
@@ -100,7 +103,9 @@ function cardHtml(u, sig) {
     ${me && sig ? `<div class="pc-own"><div class="t">✦ ${h(L("Sirf aapko dikhta hai", "Only you see this"))}</div>
       ${sw("pcIntro", u.sig_intro !== false, h(L("Intro chalao (card khulne se pehle)", "Play my intro (before my card opens)")))}
       ${sw("pcSound", u.sig_sound !== false, h(L("Snap ki aawaz", "Snap sound")))}
-      ${u.intro_at ? `<button type="button" class="btn sm" data-replay>▶ ${h(L("Intro dekho", "Watch my intro"))}</button>` : `<div class="mu">${h(L("Intro photo / GIF abhi nahi lagaya — Profile badlo → ✦ Signature", "No intro picture yet — Edit profile → ✦ Signature"))}</div>`}</div>` : ""}
+      <div class="pc-own-b">${u.intro_at ? `<button type="button" class="btn sm" data-replay>▶ ${h(L("Intro dekho", "Watch my intro"))}</button>` : ""}
+        <label class="btn sm ${u.intro_at ? "" : "pc-cta"}">🎞 ${h(u.intro_at ? L("Intro badlo", "Change intro") : L("Intro photo / GIF lagao", "Add an intro picture / GIF"))}<input type="file" accept="image/*" data-introf hidden></label></div>
+      ${u.intro_at ? "" : `<div class="mu">${h(L("Intro photo lagate hi card khulne se pehle animation chalega.", "Once you add an intro picture, the animation plays before your card opens."))}</div>`}</div>` : ""}
   </div>`;
 }
 
@@ -120,13 +125,14 @@ export async function openPerson(id, from = null, { intro = true } = {}) {
   if (ROOT) { ROOT.remove(); ROOT = null; }
   const sig = canAnim(u);
   const root = document.createElement("div");
-  root.className = `pc-root ${wide() ? "side" : "up"}`;
+  root.className = `pc-root ${wide() ? "wide" : "up"}`;
   root.innerHTML = `<div class="pc-dim" data-x></div><div class="pc-sheet ${sig ? "sig" : ""}" role="dialog" aria-modal="true" aria-label="${h(u.full_name)}">${cardHtml(u, sig)}</div>`;
   document.body.appendChild(root); ROOT = root;
   document.addEventListener("keydown", onKey);
   const sheet = root.querySelector(".pc-sheet");
   wire(root, u);
   if (sig && u.intro_at) introOf(u).then((p) => { const c = sheet.querySelector(".pc-cover"); if (p && c) { c.style.backgroundImage = `url("${p.img}")`; c.classList.add("img"); } }).catch(() => {});
+  else if (sig) { const c = sheet.querySelector(".pc-cover"), a = AV.avatarImg(u.id); if (c && a) { c.style.backgroundImage = `url("${a}")`; c.classList.add("img", "soft"); } }
 
   let pic = null;
   if (sig && intro && u.sig_intro !== false && u.intro_at && !calm()) {
@@ -162,6 +168,17 @@ function wire(root, u) {
       : (v ? L("🔊 Snap ki aawaz ON", "🔊 Snap sound ON") : L("🔇 Snap ki aawaz OFF", "🔇 Snap sound OFF")));
   };
   root.querySelector("#pcIntro")?.addEventListener("change", (e) => save("sig_intro", e.target));
+  root.querySelector("[data-introf]")?.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    const lb = e.target.closest("label"); lb.classList.add("busy");
+    try {
+      await setMyIntro(await introFromFile(f));
+      if (S.me.sig_intro === false) { await sb.from("profiles").update({ sig_intro: true }).eq("id", S.me.id); S.me.sig_intro = true; const t = S.teamById?.get(S.me.id); if (t) t.sig_intro = true; }
+      toast(L("🎞 Intro lag gaya — dekho", "🎞 Intro saved — watch it"));
+      openPerson(S.me.id, root.querySelector(".pc-pic"), { intro: true });
+    } catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /too big/.test(er?.message) ? L("Bahut bhaari hai (GIF 2 MB tak) — chhota GIF lo", "Too heavy (GIF up to 2 MB) — use a smaller GIF") : friendly(er), true); }
+    finally { lb.classList.remove("busy"); }
+  });
   root.querySelector("#pcSound")?.addEventListener("change", (e) => save("sig_sound", e.target));
 }
 
@@ -194,11 +211,12 @@ async function playIntro(root, sheet, u, pic, from) {
   if (u.sig_sound !== false) snapSound();
   box.classList.add("snap"); glow.classList.add("go");
   await wait(160);
-  // the card rises; the picture glides into the ring and melts into it
+  // the card comes in; the picture glides into the ring and melts into it
+  const ringEl = sheet.querySelector(".pc-pic");
+  sheet.style.transition = "none"; root.classList.add("on"); const ring = rectOf(ringEl);
+  root.classList.remove("on"); void sheet.offsetWidth; sheet.style.transition = "";
   root.classList.add("on");
   await wait(40);
-  const ringEl = sheet.querySelector(".pc-pic"), m = new DOMMatrix(getComputedStyle(sheet).transform), r = rectOf(ringEl);
-  const ring = { left: r.left - m.m41, top: r.top - m.m42, width: r.width, height: r.height };
   fr.classList.replace("in", "go"); Object.assign(fr.style, { transform: toward(ring), opacity: 0, filter: "blur(3px)" });
   box.classList.add("out");
   await wait(380);
