@@ -238,7 +238,7 @@ async function loadProformas(el, seq) {
       <td class="sub" style="max-width:320px">${h(itemsOf(p).slice(0, 160))}</td><td class="num">${h(inr(+p.grand_total))}</td>
       <td>${p.status === "sent" ? `<span class="badge good">🏆 ${L("Bheja · Won", "Sent · Won")}</span>` : p.status === "cancelled" ? `<span class="badge">Cancelled</span>` : `<span class="badge warn">${L("Draft — bheja nahi", "Draft — not sent")}</span>`}</td>
       <td class="sub">${h(userName(p.owner_id))}</td><td class="sub">${h(dOnly(p.sent_at || p.created_at))}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="PDF">👁</button> <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="PDF">👁</button> <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   const total = count ?? data.length;
   $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahe hain · bhejte hi quotation apne aap Won`, `Showing ${num(data.length)} of ${num(total)} · sending one marks its quotation Won`)}</span></div>` : "";
   const pf = (id) => data.find((x) => x.id === +id);
@@ -255,6 +255,14 @@ async function loadProformas(el, seq) {
     const { proformaMail } = await import("./proforma.js");
     proformaMail({ pi: p, q: qq, lead: lead || undefined, reply: mail && mail.user_id === S.me.id ? mail : null, mailAt: mail?.created_at, openComposer, refresh: () => loadQuotes(el) });
   }); });
+  $$("[data-pfd]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); (async () => {
+    const p = pf(b.dataset.pfd);
+    if (!(await confirmBox(L(`Proforma ${p.pi_no} delete karna hai?${p.status === "sent" ? " Quotation / lead ka Won status waise hi rahega." : ""}`, `Delete proforma ${p.pi_no}?${p.status === "sent" ? " The quotation / lead stay Won." : ""}`), L("Haan, delete karo", "Yes, delete"), { danger: true, icon: "🗑" }))) return;
+    const { data: gone, error: e3 } = await sb.from("proformas").delete().eq("id", p.id).select("id");
+    if (e3) return fail(e3);
+    if (!gone?.length) return toast(L("Delete nahi hua — sirf banane wala ya Manager delete kar sakta hai", "Not deleted — only its maker or a Manager can delete it"), true);
+    toast(L(`🗑 Proforma ${p.pi_no} delete ho gaya`, `🗑 Proforma ${p.pi_no} deleted`)); loadQuotes(el);
+  })().catch(fail); });
   $$("[data-pfs]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); (async () => {
     const p = pf(b.dataset.pfs);
     if (!(await confirmBox(L(`${p.pi_no} customer ko bhej diya? Quotation aur lead Won ho jayenge.`, `Was ${p.pi_no} sent to the customer? The quotation and the lead become Won.`), L("Haan, Won karo", "Yes, mark Won")))) return;
