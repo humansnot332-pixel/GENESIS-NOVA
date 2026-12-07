@@ -130,15 +130,23 @@ function startLive() {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, (p) => onMsg(p.new, true))
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_messages" }, (p) => onMsg(p.new, false))
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_members" }, (p) => onMember(p.new))
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "chat_members" }, (p) => { if (p.old?.user_id === me()) chatGone(p.old.chat_id); })
     .subscribe();
 }
 let listT = null;
-const listSoon = (ms = 400) => { clearTimeout(listT); listT = setTimeout(async () => { try { await loadList(true); ST.views.forEach((v) => v.drawList?.()); } catch { /* next time */ } }, ms); };
+const listSoon = (ms = 400) => { clearTimeout(listT); listT = setTimeout(async () => { try { await loadList(true); ST.views.forEach((v) => { if (v.chat && !v.isPanel && !ST.byId.has(v.chat.id)) v.gone?.(); v.drawList?.(); }); } catch { /* next time */ } }, ms); };
 function onMsg(m, isNew) {
   if (!m?.chat_id) return;
   let known = ST.byId.has(m.chat_id);
   ST.views.forEach((v) => v.chat?.id === m.chat_id && v.gotMsg(m, isNew));
   if (!known || isNew || m.sent) listSoon(known ? 350 : 50);
+}
+// a group was deleted (by someone else, or by me in another tab)
+function chatGone(id) {
+  if (!id) return;
+  ST.byId.delete(id); ST.list = ST.list.filter((c) => c.id !== id);
+  ST.views.forEach((v) => { if (v.chat?.id === id) v.gone?.(); v.drawList?.(); });
+  listSoon(300);
 }
 function onMember(r) {
   const c = ST.byId.get(r.chat_id); if (!c) return;
@@ -379,6 +387,14 @@ function makeView(root, opt = {}) {
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && root.isConnected && v.chat) markRead(); });
 
+  v.isPanel = !!opt.panel;
+  v.gone = (msg) => {
+    v.chat = null;
+    if (opt.panel) { opt.panel.remove(); if (msg !== false) toast(L("🗑 Ye chat delete ho gaya", "🗑 This chat was deleted")); return; }
+    opt.page?.classList.remove("open");
+    root.innerHTML = `<div class="ch-empty"><i>🗑</i><b>${h(msg || L("Ye chat delete ho gaya", "This chat was deleted"))}</b></div>`;
+    if (/^#\/chat\/\d+/.test(location.hash)) history.replaceState(null, "", "#/chat");
+  };
   v.drawTicks = () => { $$1("[data-tk]", root).forEach((s) => { const m = v.byId.get(+s.dataset.tk); if (m) s.outerHTML = ticksHtml(m); }); bindTicks(); };
   function ticksHtml(m) {
     if (m.user_id !== me() || m.kind === "system" || m.deleted_at) return "";
@@ -567,17 +583,40 @@ function makeView(root, opt = {}) {
     const c = v.chat;
     const rows = memIds(c).map((id) => `<div class="ch-pp">${avatar(person(id) || { id }, 30)}<span><b>${h(full(id))}</b>${id === me() ? ` (${h(L("aap", "you"))})` : ""}<br><small class="mu">${h(lastSeen(person(id)))}</small></span></div>`).join("");
     const canAdd = ["group", "record"].includes(c.kind), canLeave = ["group", "record", "tag"].includes(c.kind);
+    const canDrop = c.kind === "group" && (c.created_by === me() || isAdmin()), canClear = ["dm", "tag"].includes(c.kind);
     const w = layer(L("Is chat mein kaun hai", "Who is in this chat"),
       `<p class="mu" style="margin:0 0 10px;font-size:12.5px">👁 ${h(L("Sirf ye log is chat ko padh sakte hain — Admin bhi nahi, jab tak woh member na ho.", "Only these people can read this chat — not even an Admin unless they are a member."))}</p>${rows}
        <label class="row check" style="margin-top:12px"><input type="checkbox" id="chMute" ${c.muted ? "checked" : ""}> 🔕 ${h(L("Mute — notification nahi (sirf @tag / urgent aayega)", "Mute — no notifications (only @tags / urgent)"))}</label>
        ${c.kind === "group" ? `<div class="row" style="margin-top:10px"><input class="input" id="chName" value="${h(c.name || "")}" maxlength="80"><button class="btn sm" id="chRen">${h(L("Naam badlo", "Rename"))}</button></div>` : ""}`,
-      `${canLeave ? `<button class="btn danger" id="chLeave">${h(L("Chat chhodo", "Leave chat"))}</button>` : ""}<span class="sp" style="flex:1"></span>${canAdd ? `<button class="btn primary" id="chAdd">＋ ${h(L("Log jodo", "Add people"))}</button>` : ""}<button class="btn" data-cancel>${h(L("Theek hai", "Done"))}</button>`);
+      `${canLeave ? `<button class="btn danger" id="chLeave">${h(L("Chat chhodo", "Leave chat"))}</button>` : ""}${canDrop ? `<button class="btn danger" id="chDrop">🗑 ${h(L("Group delete karo", "Delete group"))}</button>` : ""}${canClear ? `<button class="btn danger" id="chClear">🗑 ${h(L("Chat delete karo", "Delete chat"))}</button>` : ""}<span class="sp" style="flex:1"></span>${canAdd ? `<button class="btn primary" id="chAdd">＋ ${h(L("Log jodo", "Add people"))}</button>` : ""}<button class="btn" data-cancel>${h(L("Theek hai", "Done"))}</button>`);
     paintAvatars(w);
     $1("#chMute", w).onchange = async (e) => { if (await rpc("chat_mute", { p_chat: c.id, p_on: e.target.checked })) { c.muted = e.target.checked; listSoon(50); } };
     $1("#chRen", w)?.addEventListener("click", async () => { if (await rpc("chat_rename", { p_chat: c.id, p_name: $1("#chName", w).value })) { w.close(); await loadList(true); v.chat = ST.byId.get(c.id); drawShell(); drawMsgs(true); } });
     $1("#chLeave", w)?.addEventListener("click", async () => {
       if (!(await confirmBox(L("Ye chat chhod doge? Purane messages nahi dikhenge.", "Leave this chat? You won't see its messages any more."), L("Haan, chhodo", "Yes, leave"), { danger: true }))) return;
       if (await rpc("chat_leave", { p_chat: c.id })) { w.close(); await loadList(true); ST.views.forEach((x) => x.drawList?.()); if (opt.panel) opt.panel.remove(); else { root.innerHTML = `<div class="ch-empty"><i>👋</i></div>`; v.chat = null; } }
+    });
+    $1("#chDrop", w)?.addEventListener("click", async (e) => {
+      if (!(await confirmBox(L(`Group “${c.name || ""}” SABKE liye delete ho jayega — saare messages aur files hamesha ke liye. Wapas nahi aayega.`, `Delete the group “${c.name || ""}” for EVERYONE? All its messages and files go for good. This can't be undone.`), L("Haan, group delete karo", "Yes, delete the group"), { danger: true, icon: "🗑" }))) return;
+      e.target.disabled = true;
+      try { // files first (only while the group still exists may I remove them)
+        const paths = [], root0 = `chat/${c.id}`;
+        const { data: dirs } = await sb.storage.from(BUCKET).list(root0, { limit: 1000 });
+        for (const d of dirs || []) {
+          if (d.id) { paths.push(`${root0}/${d.name}`); continue; }
+          const { data: fs } = await sb.storage.from(BUCKET).list(`${root0}/${d.name}`, { limit: 1000 });
+          (fs || []).forEach((f) => paths.push(`${root0}/${d.name}/${f.name}`));
+        }
+        for (let i = 0; i < paths.length; i += 100) await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+      } catch { /* the group still goes; a leftover file is unreadable once the group is gone */ }
+      if (await rpc("chat_drop", { p_chat: c.id })) { w.close(); toast(L("🗑 Group delete ho gaya", "🗑 Group deleted")); chatGone(c.id); }
+      else e.target.disabled = false;
+    });
+    $1("#chClear", w)?.addEventListener("click", async (e) => {
+      if (!(await confirmBox(L("Ye chat sirf AAPKE liye delete hogi — purane messages aapko nahi dikhenge, doosre ke paas rahenge. Naya message aaya to chat wapas dikhegi (sirf naye messages).", "Delete this chat for YOU only? You won't see the old messages; the other person keeps them. If a new message comes, the chat comes back with only the new messages."), L("Haan, delete karo", "Yes, delete"), { danger: true, icon: "🗑" }))) return;
+      e.target.disabled = true;
+      if (await rpc("chat_clear", { p_chat: c.id })) { w.close(); toast(L("🗑 Chat delete ho gayi", "🗑 Chat deleted")); chatGone(c.id); }
+      else e.target.disabled = false;
     });
     $1("#chAdd", w)?.addEventListener("click", () => { w.close(); pickPeople({ title: L("Log jodo", "Add people"), skip: memIds(c), ok: L("Jodo", "Add") }, async (ids) => { if (await rpc("chat_add", { p_chat: c.id, p_users: ids })) { await loadList(true); v.chat = ST.byId.get(c.id); drawShell(); drawMsgs(true); } }); });
   }

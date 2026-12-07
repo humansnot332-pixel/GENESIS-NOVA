@@ -301,6 +301,7 @@ const D = [
   ["Kisi ko chuno", "Pick someone"], ["Zyada log — group banao (60 tak)", "Too many people — make a group (up to 60)"],
   ["Naam 80 akshar tak", "Name: up to 80 characters"], ["Naam 1–80 akshar", "Name: 1–80 characters"],
   ["Ye record aapko nahi dikhta", "You can't see this record"], ["Aap is chat mein nahi ho", "You're not in this chat"],
+  ["Sirf group banane wala ya Admin group delete kar sakta hai", "Only the person who made the group, or an Admin, can delete it"], ["Sirf group delete hota hai", "Only a group can be deleted"], ["Ye chat delete nahi hota — group ho to chhodo", "This chat can't be deleted — leave it if it is a group"],
   ["Announcements mein sirf Admin likh sakte hain", "Only Admins can write in Announcements"],
   ["Message 4000 akshar tak", "Message: up to 4000 characters"], ["Ek baar mein 10 files tak", "Up to 10 files at a time"],
   ["File ka path galat hai", "Wrong file path"], ["Poll: sawaal + 2 se 6 options", "Poll: a question + 2 to 6 options"],
