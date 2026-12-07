@@ -296,12 +296,28 @@ details.card > summary::after { content: "▾"; float: right; color: var(--mu); 
 details.card[open] > summary { border-bottom: 1px solid var(--line); }
 
 /* ---------- toast ---------- */
-.toasts { position: fixed; z-index: 100; bottom: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; }
-.toast {
-  background: var(--tx); color: var(--bg); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow-lg);
-  font-weight: 500; animation: pop2 .18s ease-out; max-width: 90vw;
-}
-.toast.bad { background: var(--bad); color: #fff; }
+.toasts { position: fixed; z-index: 1400; top: 72px; right: 20px; display: grid; justify-items: end; pointer-events: none; }
+.toasts[data-pos="top"] { right: auto; left: 50%; transform: translateX(-50%); justify-items: center; top: 14px; }
+.toast { pointer-events: auto; position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(420px, calc(100vw - 32px));
+  background: var(--surface); color: var(--tx); border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 11px 12px 13px 12px; border-radius: 12px;
+  box-shadow: 0 14px 36px -12px rgba(15, 23, 42, .35); font-weight: 500; font-size: 14px; cursor: default;
+  animation: tInR .42s cubic-bezier(.16, 1, .3, 1) both; }
+.toasts[data-pos="top"] .toast { animation-name: tInT; }
+.toast.out { animation: tOutR .3s cubic-bezier(.4, 0, 1, 1) forwards; } .toasts[data-pos="top"] .toast.out { animation-name: tOutT; }
+.toast .t-ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--accent); color: var(--on-accent); }
+.toast .t-msg { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.toast .t-more { flex: none; font-size: 11px; font-weight: 750; color: var(--mu); background: var(--surface-2); border-radius: 999px; padding: 1px 7px; }
+.toast .t-x { flex: none; border: 0; background: none; color: var(--mu); cursor: pointer; font-size: 13px; padding: 2px 4px; border-radius: 6px; } .toast .t-x:hover { background: var(--hover); color: var(--tx); }
+.toast .t-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); opacity: .5; transform-origin: left; animation: tBar linear forwards; }
+.toast.hold .t-bar { animation-play-state: paused; }
+.toast.bad { border-left-color: var(--bad); } .toast.bad .t-ic { background: var(--bad); color: #fff; } .toast.bad .t-bar { background: var(--bad); }
+@keyframes tInR { from { opacity: 0; transform: translateX(calc(100% + 40px)); } }
+@keyframes tOutR { to { opacity: 0; transform: translateX(calc(100% + 40px)); } }
+@keyframes tInT { from { opacity: 0; transform: translateY(-130%); } }
+@keyframes tOutT { to { opacity: 0; transform: translateY(-130%); } }
+@keyframes tBar { to { transform: scaleX(0); } }
+@media (max-width: 640px) { .toasts, .toasts[data-pos] { left: 12px; right: 12px; top: 10px; transform: none; justify-items: stretch; } .toast, .toasts .toast { width: auto; max-width: none; animation-name: tInT; } .toast.out, .toasts .toast.out { animation-name: tOutT; } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast.out { animation-duration: .01s !important; } .toast .t-bar { display: none; } }
 @keyframes pop2 { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---------- command palette ---------- */
@@ -537,8 +553,7 @@ fieldset[disabled] .input { opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .rt-gone { animation: none; opacity: 0; } }
 
 /* undo toast + recent changes */
-.toast.act { display: flex; align-items: center; gap: 14px; }
-.toast.act button { border: 0; border-radius: 8px; padding: 5px 10px; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; background: var(--accent); color: var(--on-accent); white-space: nowrap; }
+.toast .t-btn { flex: none; border: 0; border-radius: 8px; padding: 5px 10px; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; background: var(--accent); color: var(--on-accent); white-space: nowrap; }
 .hlist { display: grid; }
 .hrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
 .hrow:last-child { border-bottom: 0; }
@@ -898,7 +913,6 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .drawer { animation: slide .24s cubic-bezier(.2,.8,.2,1); }
 .modal { animation: pop .2s cubic-bezier(.2,.8,.2,1); }
 .btn:active:not(:disabled), .chip:active, .nav a:active { transform: scale(.97); }
-.toast { animation: pop2 .24s cubic-bezier(.2,.8,.2,1); }
 .card, .kpi { will-change: auto; }
 @media (prefers-reduced-motion: reduce) {
   #nprog, .skel, .sk-bar i, .sk-row i, .page.enter .tbl tbody tr { animation: none !important; transition: none !important; }

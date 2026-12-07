@@ -198,24 +198,50 @@ const P = {
 export const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n] || ""}"/></svg>`;
 
 // ---------- toast ----------
-export function toast(msg, bad = false, ms = 0) {
+// ---------- toasts: ONE at a time, sliding in from the top centre ----------
+// The rest wait in a queue ("+2" on the card); the same text twice in a row is shown once. Hover pauses, ✕ / click closes.
+const TQ = []; let TNOW = null;
+const toastBox = () => {
   let w = document.querySelector(".toasts");
-  if (!w) { w = document.createElement("div"); w.className = "toasts"; w.setAttribute("role", "status"); document.body.append(w); }
-  const t = document.createElement("div");
-  t.className = "toast" + (bad ? " bad" : ""); t.textContent = msg; w.append(t);
-  setTimeout(() => t.remove(), ms || (bad ? 5200 : 3200));
+  if (!w) { w = document.createElement("div"); w.className = "toasts"; w.setAttribute("role", "status"); w.setAttribute("aria-live", "polite"); document.body.append(w); }
+  w.dataset.pos = "top";          // owner's pick (v200): from the top centre
+  return w;
+};
+function toastQueue(x) {
+  if ((TNOW && TNOW.msg === x.msg && !TNOW.gone) || TQ.some((y) => y.msg === x.msg)) return;
+  TQ.push(x); toastMore(); toastNext();
 }
+function toastMore() { const m = TNOW?.el?.querySelector(".t-more"); if (m) { m.textContent = TQ.length ? "+" + TQ.length : ""; m.hidden = !TQ.length; } }
+function toastNext() {
+  if (TNOW || !TQ.length) return;
+  const x = TQ.shift(), w = toastBox(), t = document.createElement("div");
+  t.className = "toast" + (x.bad ? " bad" : "") + (x.act ? " act" : "");
+  const ic = document.createElement("span"); ic.className = "t-ic"; ic.textContent = x.bad ? "!" : x.act ? "↩" : "✓"; ic.setAttribute("aria-hidden", "true");
+  const s = document.createElement("span"); s.className = "t-msg"; s.textContent = x.msg;
+  if (/^\p{Extended_Pictographic}/u.test(x.msg.trim()) && !x.bad) t.append(s); else t.append(ic, s);   // the message has its own emoji → no second icon
+  if (x.act) { const b = document.createElement("button"); b.type = "button"; b.className = "t-btn"; b.textContent = x.act.label; b.onclick = (e) => { e.stopPropagation(); close(); x.act.fn(); }; t.append(b); }
+  const more = document.createElement("span"); more.className = "t-more"; more.hidden = true; t.append(more);
+  const x2 = document.createElement("button"); x2.type = "button"; x2.className = "t-x"; x2.setAttribute("aria-label", "Close"); x2.textContent = "✕"; t.append(x2);
+  // a waiting queue makes each one shorter, so nothing is shown minutes late
+  const ms = Math.max(1600, (x.ms || (x.bad ? 5200 : 3200)) * (TQ.length >= 3 ? 0.5 : TQ.length ? 0.75 : 1));
+  const bar = document.createElement("i"); bar.className = "t-bar"; bar.style.animationDuration = ms + "ms"; t.append(bar);
+  w.append(t); TNOW = { msg: x.msg, el: t, gone: false }; toastMore();
+  let left = ms, start = Date.now(), timer = setTimeout(close, ms);
+  // pause only when the pointer really moves onto it (a toast that slides in under a still mouse keeps running)
+  let held = false;
+  t.onpointermove = () => { if (held) return; held = true; clearTimeout(timer); left -= Date.now() - start; t.classList.add("hold"); };
+  t.onpointerleave = () => { if (!held) return; held = false; start = Date.now(); timer = setTimeout(close, Math.max(600, left)); t.classList.remove("hold"); };
+  t.onclick = (e) => { if (!x.act || e.target === x2) close(); };
+  function close() {
+    if (TNOW?.el !== t || TNOW.gone) return; TNOW.gone = true; clearTimeout(timer);
+    t.classList.add("out");
+    const done = () => { t.remove(); if (TNOW?.el === t) TNOW = null; setTimeout(toastNext, 140); };
+    t.addEventListener("animationend", done, { once: true }); setTimeout(done, 400);
+  }
+}
+export function toast(msg, bad = false, ms = 0) { toastQueue({ msg: String(msg ?? ""), bad, ms }); }
 // toast with one action button (e.g. "↩ Undo"); stays a bit longer so it can be clicked
-export function toastAction(msg, label, fn, ms = 8000) {
-  let w = document.querySelector(".toasts");
-  if (!w) { w = document.createElement("div"); w.className = "toasts"; w.setAttribute("role", "status"); document.body.append(w); }
-  const t = document.createElement("div"); t.className = "toast act";
-  const s = document.createElement("span"); s.textContent = msg;
-  const b = document.createElement("button"); b.type = "button"; b.textContent = label;
-  b.onclick = () => { t.remove(); fn(); };
-  t.append(s, b); w.append(t);
-  setTimeout(() => t.remove(), ms);
-}
+export function toastAction(msg, label, fn, ms = 8000) { toastQueue({ msg: String(msg ?? ""), ms, act: { label, fn } }); }
 export const fail = (e) => { console.error(e); toast(friendly(e), true); };
 export function friendly(e) {
   const m = String(e?.message || e || "Error");
