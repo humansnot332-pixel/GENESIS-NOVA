@@ -390,6 +390,7 @@ const ROLE_PAGES = {
 // People Desk (HR files, salaries) only when given: by default only Admins and the HR role
 const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => p !== "hr"));
 function canSee(r) {
+  if (r === "rules") r = "attendance"; // Office Rules is a tab of Attendance (old #/rules links)
   if (!PAGEABLE.includes(r) || isAdmin()) return true;
   return (S.me?.pages || rolePages(S.me?.role)).includes(r);
 }
