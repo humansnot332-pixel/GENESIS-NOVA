@@ -2306,3 +2306,7 @@ a.ad-lp { text-decoration: none; color: inherit; } a.ad-lp:hover { background: v
 .dir-acts { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
 .dir-acts .btn { display: inline-flex; align-items: center; gap: 5px; } .dir-acts .btn svg { width: 14px; height: 14px; }
 @media (max-width: 560px) { .toolbar:has(.dir-q) { flex-wrap: wrap; } .dir-q { max-width: none; width: 100%; flex: 1 1 100%; } }
+/* Team Chat: settings + actions above the member list (v192) */
+.ch-set { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.ch-set .row .input { flex: 1; min-width: 0; }
+.ch-set-acts { display: flex; flex-wrap: wrap; gap: 8px; }

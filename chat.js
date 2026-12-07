@@ -584,11 +584,16 @@ function makeView(root, opt = {}) {
     const rows = memIds(c).map((id) => `<div class="ch-pp">${avatar(person(id) || { id }, 30)}<span><b>${h(full(id))}</b>${id === me() ? ` (${h(L("aap", "you"))})` : ""}<br><small class="mu">${h(lastSeen(person(id)))}</small></span></div>`).join("");
     const canAdd = ["group", "record"].includes(c.kind), canLeave = ["group", "record", "tag"].includes(c.kind);
     const canDrop = c.kind === "group" && (c.created_by === me() || isAdmin()), canClear = ["dm", "tag"].includes(c.kind);
+    const acts = `${canAdd ? `<button class="btn primary sm" id="chAdd">＋ ${h(L("Log jodo", "Add people"))}</button>` : ""}${canLeave ? `<button class="btn danger sm" id="chLeave">${h(L("Chat chhodo", "Leave chat"))}</button>` : ""}${canDrop ? `<button class="btn danger sm" id="chDrop">🗑 ${h(L("Group delete karo", "Delete group"))}</button>` : ""}${canClear ? `<button class="btn danger sm" id="chClear">🗑 ${h(L("Chat delete karo", "Delete chat"))}</button>` : ""}`;
     const w = layer(L("Is chat mein kaun hai", "Who is in this chat"),
-      `<p class="mu" style="margin:0 0 10px;font-size:12.5px">👁 ${h(L("Sirf ye log is chat ko padh sakte hain — Admin bhi nahi, jab tak woh member na ho.", "Only these people can read this chat — not even an Admin unless they are a member."))}</p>${rows}
-       <label class="row check" style="margin-top:12px"><input type="checkbox" id="chMute" ${c.muted ? "checked" : ""}> 🔕 ${h(L("Mute — notification nahi (sirf @tag / urgent aayega)", "Mute — no notifications (only @tags / urgent)"))}</label>
-       ${c.kind === "group" ? `<div class="row" style="margin-top:10px"><input class="input" id="chName" value="${h(c.name || "")}" maxlength="80"><button class="btn sm" id="chRen">${h(L("Naam badlo", "Rename"))}</button></div>` : ""}`,
-      `${canLeave ? `<button class="btn danger" id="chLeave">${h(L("Chat chhodo", "Leave chat"))}</button>` : ""}${canDrop ? `<button class="btn danger" id="chDrop">🗑 ${h(L("Group delete karo", "Delete group"))}</button>` : ""}${canClear ? `<button class="btn danger" id="chClear">🗑 ${h(L("Chat delete karo", "Delete chat"))}</button>` : ""}<span class="sp" style="flex:1"></span>${canAdd ? `<button class="btn primary" id="chAdd">＋ ${h(L("Log jodo", "Add people"))}</button>` : ""}<button class="btn" data-cancel>${h(L("Theek hai", "Done"))}</button>`);
+      `<div class="ch-set">
+         ${c.kind === "group" ? `<div class="row"><input class="input" id="chName" value="${h(c.name || "")}" maxlength="80" aria-label="${h(L("Group ka naam", "Group name"))}"><button class="btn sm" id="chRen">${h(L("Naam badlo", "Rename"))}</button></div>` : ""}
+         <label class="row check"><input type="checkbox" id="chMute" ${c.muted ? "checked" : ""}> 🔕 ${h(L("Mute — notification nahi (sirf @tag / urgent aayega)", "Mute — no notifications (only @tags / urgent)"))}</label>
+         ${acts ? `<div class="ch-set-acts">${acts}</div>` : ""}
+       </div>
+       <div class="ch-sec">${h(L("Members", "Members"))} · ${memIds(c).length}</div>
+       <p class="mu" style="margin:0 0 10px;font-size:12.5px">👁 ${h(L("Sirf ye log is chat ko padh sakte hain — Admin bhi nahi, jab tak woh member na ho.", "Only these people can read this chat — not even an Admin unless they are a member."))}</p>${rows}`,
+      `<button class="btn" data-cancel>${h(L("Theek hai", "Done"))}</button>`);
     paintAvatars(w);
     $1("#chMute", w).onchange = async (e) => { if (await rpc("chat_mute", { p_chat: c.id, p_on: e.target.checked })) { c.muted = e.target.checked; listSoon(50); } };
     $1("#chRen", w)?.addEventListener("click", async () => { if (await rpc("chat_rename", { p_chat: c.id, p_name: $1("#chName", w).value })) { w.close(); await loadList(true); v.chat = ST.byId.get(c.id); drawShell(); drawMsgs(true); } });
