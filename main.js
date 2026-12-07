@@ -394,6 +394,8 @@ function canSee(r) {
   return (S.me?.pages || rolePages(S.me?.role)).includes(r);
 }
 const firstPage = () => PAGEABLE.find(canSee) || "dashboard";
+// a page can sit in the menu more than once (Team: Admin section for Admins, Insights for everyone else) — open if any entry allows it
+const navOk = (r) => { const its = NAV.filter((n) => n[0] === r); return !its.length || its.some((n) => !n[3] || n[3]()); };
 
 const navHtml = () => NAV.map((n) => {
           if (n.length <= 2 && typeof n[0] === "string" && !n[2]) return (n[1] && !n[1]()) ? "" : `<div class="nav-h">${h(n[0])}</div>`;
@@ -432,8 +434,7 @@ async function reloadMe(force = false) {
     const nav = $(".nav"); if (nav) { nav.innerHTML = navHtml(); tidyNav(); }
     const rl = $(".side-foot .me small"); if (rl) rl.textContent = S.me.designation || roleLabel(S.me);
     refreshBadges();
-    const navItem = NAV.find((n) => n[0] === S.route);
-    if (!canSee(S.route) || (navItem?.[3] && !navItem[3]())) route(); else softRefresh(200);
+    if (!canSee(S.route) || !navOk(S.route)) route(); else softRefresh(200);
   })().catch(() => {}).finally(() => { meP = null; meAt = Date.now(); });
   return meP;
 }
@@ -521,8 +522,7 @@ function route() {
   const [r, ...rest] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
   S.route = VIEWS[r] ? r : "dashboard";
   S.params = { id: rest[0] };
-  const navItem = NAV.find((n) => n[0] === S.route);
-  if (navItem?.[3] && !navItem[3]()) { location.hash = "#/" + firstPage(); return; }
+  if (!navOk(S.route)) { location.hash = "#/" + firstPage(); return; }
   if (!canSee(S.route)) { if (S.route !== firstPage() && Date.now() - (route.warned || 0) > 2000 && (route.warned = Date.now())) toast(L("Ye page aapke liye band hai — Admin se access maango", "You don't have access to this page — ask your Admin"), true); location.hash = "#/" + firstPage(); return; }
   $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === S.route)); FX.navGlide();
   $("#title").textContent = TITLES[S.route] || "";
