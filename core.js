@@ -253,7 +253,7 @@ export function confirmBox(text, okLabel = L("Haan, karo", "Yes, do it"), opt = 
     const w = document.createElement("div"); w.className = "cfm-layer";
     w.innerHTML = `<div class="cfm-scrim"></div><div class="cfm" role="alertdialog" aria-modal="true" aria-labelledby="cfmT" aria-describedby="cfmD">
       <div class="cfm-ic ${opt.danger ? "bad" : ""}" aria-hidden="true">${opt.icon || (opt.danger ? "⚠️" : "❔")}</div>
-      <div class="cfm-t" id="cfmT">${h(opt.title || L("Pakka?", "Are you sure?"))}</div><p id="cfmD">${h(text)}</p>
+      <div class="cfm-t" id="cfmT">${h(opt.title || L("Pakka?", "Are you sure?"))}</div><p id="cfmD">${h(text)}</p>${opt.extra || ""}
       <div class="cfm-f"><button type="button" class="btn" data-no>${h(opt.cancel || L("Nahi", "Cancel"))}</button><button type="button" class="btn ${opt.danger ? "cfm-bad" : "primary"}" data-yes>${h(okLabel)}</button></div></div>`;
     let over = false;
     const end = (v) => {
@@ -261,7 +261,7 @@ export function confirmBox(text, okLabel = L("Haan, karo", "Yes, do it"), opt = 
       removeEventListener("keydown", key, true);
       w.classList.add("out"); setTimeout(() => w.remove(), 170);
       if (back && back.isConnected) back.focus?.({ preventScroll: true });
-      res(v);
+      res(v && opt.collect ? opt.collect(w) : v);
     };
     const key = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); }
@@ -272,6 +272,7 @@ export function confirmBox(text, okLabel = L("Haan, karo", "Yes, do it"), opt = 
     w.querySelector(".cfm-scrim").onclick = () => end(false);
     w.querySelector("[data-no]").onclick = () => end(false);
     w.querySelector("[data-yes]").onclick = () => end(true);
+    opt.onMount?.(w);
     document.body.append(w); w.querySelector(opt.focusNo ? "[data-no]" : "[data-yes]").focus();
   });
 }

@@ -109,15 +109,15 @@ function mailBody(pi, q, hi) {
   const lines = pi.picked.map((i) => { const it = inc[i - 1]; return it ? `${i}. ${it.desc} — ${it.qty} × ${inr(+it.price || 0)}` : ""; }).filter(Boolean).join("\n");
   const SIGN = "Best Regards,\n\n{{my_name}}\n{{my_designation}}\nGENESIS INFOSERVE PVT. LTD.\n{{my_email}}\n{{my_phone}}";
   return hi
-    ? `Namaste {{contact_name|Sir/Madam}},\n\nApproval ke liye dhanyavaad! Aapke mail ke hisaab se approved items ki quotation **${q.quote_no}** attach hai:\n\n${lines}\n\n**Total: ${inr(+pi.grand_total)} (GST ke saath)**\n\nPurchase Order ya payment bhej dijiye, hum order process kar dete hain — bank details quotation pe hain.\n\n${SIGN}`
-    : `Dear {{contact_name|Sir/Madam}},\n\nThank you for your approval. As per your mail, please find attached our quotation **${q.quote_no}** for the approved items:\n\n${lines}\n\n**Total: ${inr(+pi.grand_total)} (incl. GST)**\n\nKindly send us your Purchase Order or arrange the payment so that we can process the order — our bank details are on the quotation.\n\n${SIGN}`;
+    ? `Namaste {{contact_name|Sir/Madam}},\n\nApproval ke liye dhanyavaad! Aapke approved items ka **Proforma Invoice** (quotation **${q.quote_no}** ke against) attach hai:\n\n${lines}\n\n**Total: ${inr(+pi.grand_total)} (GST ke saath)**\n\nPurchase Order ya payment bhej dijiye, hum order process kar dete hain — bank details proforma pe hain.\n\n${SIGN}`
+    : `Dear {{contact_name|Sir/Madam}},\n\nThank you for your approval. As per your mail, please find attached our **Proforma Invoice** for the approved items (against our quotation **${q.quote_no}**):\n\n${lines}\n\n**Total: ${inr(+pi.grand_total)} (incl. GST)**\n\nKindly send us your Purchase Order or arrange the payment so that we can process the order — our bank details are on the proforma.\n\n${SIGN}`;
 }
 
 /** the mail with the approved-items quotation attached; once it is sent the quotation is WON (proforma_sent) */
 export function proformaMail({ pi, q, lead, reply = null, rfq = null, mailAt = null, hi = false, openComposer, refresh }) {
   openComposer({ channel: "email", ...(reply ? { reply } : {}), lead, rfq: rfq || undefined,
-    draft: { body: mailBody(pi, q, hi), ...(reply ? {} : { subject: `Quotation ${q.quote_no} – approved items – Genesis Infoserve` }) },
-    attach: { name: `Quotation ${q.quote_no}.pdf`, line: false, make: () => HOOK.proformaPdf(pi, q, { mailAt: mailAt || reply?.created_at || null }) },
+    draft: { body: mailBody(pi, q, hi), ...(reply ? {} : { subject: `Proforma Invoice – Quotation ${q.quote_no} – Genesis Infoserve` }) },
+    attach: { name: `Proforma Invoice ${q.quote_no}.pdf`, line: false, make: () => HOOK.proformaPdf(pi, q, { mailAt: mailAt || reply?.created_at || null }) },
     onSent: async () => {
       const { error } = await sb.rpc("proforma_sent", { p_id: pi.id });
       if (error) return fail(error);
@@ -189,7 +189,7 @@ export async function drawDeal(box, ctx) {
       if (lead && ctx.ensureWork && !(await ctx.ensureWork("lead", lead))) return;
       const { data: pi, error } = await sb.rpc("proforma_make", { p_quote: q.id, p_pick: pickNow(), p_email: r?.id ?? null });
       if (error) throw error;
-      toast(L(`📄 Quotation ${q.quote_no} (item ${pi.picked.join(", ")}) tayyar — mail mein PDF lagi hai. Bhejte hi quotation Won ho jayegi.`, `📄 Quotation ${q.quote_no} (item${pi.picked.length > 1 ? "s" : ""} ${pi.picked.join(", ")}) ready — the mail has the PDF. Sending it marks the quotation Won.`), false, 7000);
+      toast(L(`🧾 Proforma (quotation ${q.quote_no}, item ${pi.picked.join(", ")}) tayyar — mail mein PDF lagi hai. Bhejte hi quotation Won ho jayegi.`, `🧾 Proforma (quotation ${q.quote_no}, item${pi.picked.length > 1 ? "s" : ""} ${pi.picked.join(", ")}) ready — the mail has the PDF. Sending it marks the quotation Won.`), false, 7000);
       proformaMail({ pi, q, lead: lead || undefined, reply: r, rfq: r?.rfqs, mailAt: r?.created_at || null, hi, openComposer: ctx.openComposer, refresh: ctx.refresh });
     });
     $$("[data-dlo]", box).forEach((a) => a.onclick = (e) => { e.preventDefault(); const p = (old || []).find((x) => x.id === +a.dataset.dlo); if (p) show(p).catch(fail); });

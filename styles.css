@@ -1342,6 +1342,14 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .cfm-ic.bad { background: color-mix(in srgb, var(--bad, #dc2626) 13%, transparent); }
 .cfm-t { font-weight: 700; font-size: 16px; }
 .cfm p { margin: 6px 0 18px; color: var(--tx-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cfm:has(.qdel) { width: min(480px, 100%); max-height: 90vh; overflow-y: auto; }
+.qdel { text-align: left; margin: -6px 0 16px; font-size: 13.5px; }
+.qdel-h { font-weight: 600; margin-bottom: 8px; }
+.qdel-r { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
+.qdel-r input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--bad, #dc2626); flex: none; }
+.qdel-r.off { opacity: .7; cursor: default; }
+.qdel-f { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.qdel-n { font-size: 12px; margin-top: 6px; }
 .cfm-f { display: flex; gap: 10px; } .cfm-f .btn { flex: 1; height: 40px; }
 .btn.cfm-bad { background: var(--bad, #dc2626); border-color: var(--bad, #dc2626); color: #fff; } .btn.cfm-bad:hover { filter: brightness(.94); }
 .cfm-layer.out .cfm { animation: cfmOut .16s ease forwards; } .cfm-layer.out .cfm-scrim { animation: fadeOut .16s ease forwards; }

@@ -262,18 +262,40 @@ async function loadProformas(el, seq) {
   })().catch(fail); });
 }
 ACT.newQuote = () => quoteEditor({ to_party: { state: "Maharashtra" }, items: [] });
+// 🗑 delete a quotation — and choose what goes with it: its Proforma(s), OBF(s), Vendor PO(s), Order(s) (migration 149)
 ACT.delQuote = async (t) => {
-  const no = t.dataset.no || "", co = t.dataset.co || "";
-  const { data: obs } = await sb.from("obfs").select("obf_no, status").eq("quotation_id", +t.dataset.id);
-  const ob = (obs || []).map((o) => `OBF ${o.obf_no || "(draft)"}`).join(", ");
-  if (!(await confirmBox(L(`Quotation ${no}${co ? " (" + co + ")" : ""} permanently delete karni hai?${ob ? ` Iska ${ob} bhi delete hoga.` : ""} Ye wapas nahi aayegi.`,
-    `Delete quotation ${no}${co ? " (" + co + ")" : ""} permanently?${ob ? ` Its ${ob} is deleted too.` : ""} This cannot be undone.`), L("Haan, delete karo", "Yes, delete")))) return;
-  const { data, error } = await sb.from("quotations").delete().eq("id", +t.dataset.id).select("id, lead_id, quote_no");
+  const id = +t.dataset.id, no = t.dataset.no || "", co = t.dataset.co || "";
+  const { data: k, error: e1 } = await sb.rpc("quote_links", { p_id: id });
+  if (e1) return fail(/Permission denied/.test(e1.message) ? { message: L("Sirf banane wala ya Manager delete kar sakta hai", "Only its creator or a Manager can delete it") } : e1);
+  const KIND = {
+    proforma: [L("Proforma", "Proforma"), () => true, ""],
+    obf: ["OBF", (x) => k.admin || !["pending", "approved"].includes(x.status), L("Director ke paas / approve ho chuka — sirf Admin", "with the Director / approved — Admin only")],
+    vpo: ["Vendor PO", () => k.admin, L("sirf Admin", "Admin only")],
+    order: [L("Order", "Order"), () => k.all, L("sirf Manager / Admin", "Manager / Admin only")],
+  };
+  const has = Object.keys(KIND).filter((x) => (k[x] || []).length);
+  const ok = (x) => k[x].every(KIND[x][1]);
+  const extra = has.length ? `<div class="qdel">
+      <div class="qdel-h">${L("Is quotation se jude hue — kya saath mein delete karna hai?", "Linked to this quotation — delete these too?")}</div>
+      ${has.map((x) => `<label class="qdel-r ${ok(x) ? "" : "off"}"><input type="checkbox" data-qk="${x}" ${ok(x) ? "checked" : "disabled"}>
+        <span><b>${h(KIND[x][0])}</b> <span class="mu">${k[x].map((r) => h(r.no || "#" + r.id) + (r.status ? " · " + h(r.status) : "") + (r.invoices ? " · " + r.invoices + " invoice" : "")).join(", ")}</span>
+        ${ok(x) ? "" : `<br><span class="mu">🔒 ${h(KIND[x][2])}</span>`}</span></label>`).join("")}
+      <div class="qdel-f"><button type="button" class="btn sm ghost" data-qall>☑ ${L("Sab chuno (pura delete)", "Select all (delete everything)")}</button><button type="button" class="btn sm ghost" data-qnone>☐ ${L("Sirf quotation", "Quotation only")}</button></div>
+      <div class="mu qdel-n">${L("Jo tick nahi kiya woh rahega — bas quotation se link hat jayega.", "Anything left unticked stays — only its link to the quotation goes.")}</div></div>` : "";
+  const pick = await confirmBox(L(`Quotation ${no}${co ? " (" + co + ")" : ""} permanently delete karni hai?`, `Delete quotation ${no}${co ? " (" + co + ")" : ""} permanently?`),
+    L("Haan, delete karo", "Yes, delete"), { danger: true, icon: "🗑", title: L("Quotation delete", "Delete quotation"), extra, focusNo: !!has.length,
+      onMount: (w) => {
+        const boxes = () => [...w.querySelectorAll("[data-qk]:not(:disabled)")];
+        w.querySelector("[data-qall]")?.addEventListener("click", () => boxes().forEach((c) => (c.checked = true)));
+        w.querySelector("[data-qnone]")?.addEventListener("click", () => boxes().forEach((c) => (c.checked = false)));
+      },
+      collect: (w) => Object.fromEntries([...w.querySelectorAll("[data-qk]")].map((c) => [c.dataset.qk, c.checked])) });
+  if (!pick) return;
+  const { data: d, error } = await sb.rpc("quote_delete", { p_id: id, p_proforma: !!pick.proforma, p_obf: !!pick.obf, p_vpo: !!pick.vpo, p_order: !!pick.order });
   if (error) return fail(error);
-  if (!data?.length) return toast(L("Delete nahi hui — sirf banane wala ya Manager delete kar sakta hai", "Not deleted — only its creator or a Manager can delete it"), true);
-  const d = data[0];
-  if (d.lead_id) sb.from("activities").insert({ lead_id: d.lead_id, kind: "system", body: `🗑 Quotation ${d.quote_no} delete ki` }).then(() => {}, () => {});
-  closeModal(); toast(L(`🗑 Quotation ${no} delete ho gayi`, `🗑 Quotation ${no} deleted`));
+  const also = [["proforma", "Proforma"], ["obf", "OBF"], ["vpo", "Vendor PO"], ["order", "Order"]].filter(([x]) => d?.[x] > 0).map(([x, l]) => `${l} ×${d[x]}`).join(", ");
+  closeModal(); toast(L(`🗑 Quotation ${no} delete ho gayi${also ? " + " + also : ""}`, `🗑 Quotation ${no} deleted${also ? " + " + also : ""}`));
+  softRefresh();
   if (S.route === "quotes") loadQuotes($("#page")).catch(() => {});
 };
 ACT.quote = async (t) => {
@@ -909,11 +931,14 @@ async function quotePdfPrint(q) {
 // the customer approved some lines → the SAME quotation (same number, same layout) with only those lines
 HOOK.proformaPdf = async (pi, q, { mailAt = null } = {}) => {
   const day = (v) => (v ? niceDay(String(v).slice(0, 10)) : "");
-  const doc = { ...q, items: (pi.items || []).map(({ sr, ...it }) => ({ ...it, opt: false })), show_optional: false };
-  const ref = `Approved item${pi.picked.length > 1 ? "s" : ""} <b>${h(pi.picked.join(", "))}</b> of this quotation${mailAt ? ", as per your mail of " + h(day(mailAt)) : ""}.`;
+  // a PROFORMA INVOICE (its own heading, date = the day it was made), against the quotation — only the approved lines
+  const piDay = String(pi.created_at || new Date().toISOString()).slice(0, 10);
+  const doc = { ...q, quote_no: pi.pi_no || q.quote_no, quote_date: piDay, items: (pi.items || []).map(({ sr, ...it }) => ({ ...it, opt: false })), show_optional: false };
+  const qd = q.quote_date ? niceDay(q.quote_date) : dOnly(q.created_at);
+  const ref = `Against our Quotation No. <b>${h(q.quote_no || "")}</b> dated ${h(qd)} — approved item${pi.picked.length > 1 ? "s" : ""} <b>${h(pi.picked.join(", "))}</b>${mailAt ? ", as per your mail of " + h(day(mailAt)) : ""}.`;
   const rep = await quoteRep(q);
-  const r = await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref }), { title: "Quotation " + (q.quote_no || "") });
-  return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q) };
+  const r = await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });
+  return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q).replace(/^Quotation/i, "Proforma Invoice") };
 };
 // the quotation document (Print / PDF): fills `pr`
 function quoteDoc(q, pr, { link = null, pick = null, rep = null, title = "QUOTATION", ref = "" } = {}) {
@@ -953,7 +978,7 @@ function quoteDoc(q, pr, { link = null, pick = null, rep = null, title = "QUOTAT
     <p><b>Bank:</b> ${h(co.bank || "")} · A/c ${h(co.acno || "")} · ${h(co.branch || "")} · IFSC ${h(co.ifsc || "")}</p>
     ${rep?.name ? `<p class="qrep"><b>Prepared by:</b> ${h(rep.name)}${rep.designation ? ", " + h(rep.designation) : ""}${rep.phone ? " · 📞 " + h(rep.phone) : ""}${rep.email ? " · ✉ " + h(rep.email) : ""}</p>` : ""}
     <p>For <b>${h(co.name || "")}</b><br><br>Authorised Signatory<br><span style="font-size:11px">Contact: ${h(co.contact || "")} ${h(co.mobile || "")} · ${h(co.email || "")}</span></p>
-    <div class="qannex" data-pr="annex"><div class="hd2"><b>ANNEXURE</b><span>Quotation No. ${h(q.quote_no || "")} · ${h(dOnly(q.created_at || new Date()))}</span></div><div class="rich"></div></div></div>`;
+    <div class="qannex" data-pr="annex"><div class="hd2"><b>ANNEXURE</b><span>${title === "PROFORMA INVOICE" ? "Proforma" : "Quotation"} No. ${h(q.quote_no || "")} · ${h(dOnly(q.created_at || new Date()))}</span></div><div class="rich"></div></div></div>`;
   const put = (k, html) => { const b = $(`[data-pr="${k}"]`, pr); if (html) renderRich($(".rich", b), html); else b.remove(); };
   put("terms", q.terms_html || textToHtml(q.notes));
   put("annex", q.annexure_html);
