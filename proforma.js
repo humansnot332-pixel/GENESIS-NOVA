@@ -4,7 +4,7 @@
 //  then ONE click: Proforma Invoice (PI/26/0001, prices + GST from the quotation itself) + a reply mail
 //  with the PDF attached, ready to send. Nothing is typed again, nothing can be priced differently.
 // =====================================================================
-import { sb, h, inr, toast, fail, busy, HOOK, openTab } from "./core.js";
+import { sb, h, inr, toast, fail, busy, HOOK, openTab, modal, closeModal } from "./core.js";
 import { saveBlob } from "./qpdf.js";
 import { L } from "./i18n.js";
 import { isHinglishText } from "./lprod.js";
@@ -126,56 +126,71 @@ export function proformaMail({ pi, q, lead, reply = null, rfq = null, mailAt = n
     } });
 }
 
+/** 🧾 Proforma from the quotation editor: the same tick card in a window, every line ticked, a new mail (not a reply) */
+export async function proformaFromQuote(q, { lead = null, openComposer, ensureWork, refresh }) {
+  if (!mainItems(q).length) return toast(L("Quotation mein koi item nahi", "The quotation has no items"), true);
+  const m = modal({ title: `🧾 Proforma — ${q.quote_no}`, wide: true, body: `<div class="dealcard pf-modal" aria-live="polite"></div>` });
+  const shown = await drawDeal($(".dealcard", m), { r: null, lead, force: true, quotes: [q], openComposer, ensureWork, refresh });
+  if (shown !== true && m.isConnected) closeModal();
+}
+
 /**
  * The card in the Inbox mail view. ctx: { r, lead, text, openComposer, ensureWork, refresh }
  * Shows only when the mail looks like an answer to a quotation (an approval or a choice of lines).
  * Returns true when it is shown (the "make quotation" suggestions are then hidden — the quote exists).
+ * ctx.force (the 🧾 Proforma button): show it even when the mail is not an approval — every line ticked,
+ *   the salesperson unticks what is not wanted. ctx.quotes: use these quotations instead of the lead's (the quotation editor).
+ *   r may be null (no mail: a new mail, not a reply). Returns "none" when there is no quotation to make it from.
  */
 export async function drawDeal(box, ctx) {
-  const { r, lead, text } = ctx;
-  if (!box || !lead) return false;
-  const { data: quotes } = await sb.from("quotations")
+  const { lead, text = "", force = false } = ctx, r = ctx.r || null;
+  if (!box || (!lead && !ctx.quotes)) return false;
+  const quotes = ctx.quotes || (await sb.from("quotations")
     .select("sent_at, import_batch, id, quote_no, quote_date, created_at, items, to_party, status, grand_total, round_off, show_optional, note_customer, payment_terms, delivery, validity_days, ref, site, amc, owner_id, lead_id, terms_html, annexure_html, notes")
-    .eq("lead_id", lead.id).neq("status", "lost").order("created_at", { ascending: false }).limit(25);
-  const ranked = rankQuotes((quotes || []).filter((q) => mainItems(q).length), r, text);
-  if (!ranked.length || !box.isConnected) return false;
-  let q = ranked[0], P = parsePick(text, mainItems(q));
+    .eq("lead_id", lead.id).neq("status", "lost").order("created_at", { ascending: false }).limit(25)).data;
+  const ranked = rankQuotes((quotes || []).filter((q) => mainItems(q).length), r || {}, text);
+  if (!ranked.length) return force ? "none" : false;
+  if (!box.isConnected) return false;
+  const pickOf = (q) => { const p = parsePick(text, mainItems(q)); return p.pick.length || !force ? p : { pick: mainItems(q).map((_, i) => i + 1), how: "manual", approve: false, except: false, said: "" }; };
+  let q = ranked[0], P = pickOf(q);
   if (!P.pick.length) return false;              // not an approval / choice of lines → nothing to suggest
   let sel = new Set(P.pick);
-  const { data: old } = await sb.from("proformas").select("id, pi_no, picked, grand_total, status, quotation_id, created_at, items").eq("lead_id", lead.id).order("id", { ascending: false }).limit(10);
+  const piq = sb.from("proformas").select("id, pi_no, picked, grand_total, status, quotation_id, created_at, items").order("id", { ascending: false }).limit(10);
+  const { data: old } = await (lead ? piq.eq("lead_id", lead.id) : piq.in("quotation_id", ranked.map((x) => x.id)));
 
   const draw = () => {
     const inc = mainItems(q), T = totals(q, [...sel]), hi = isHinglishText(text);
-    const why = P.how === "all" ? L("Customer ne poori quotation approve ki", "The customer approved the whole quotation")
+    const why = P.how === "manual" ? L("Jo items proforma mein chahiye unpe tick rakho, baaki hatao", "Keep the items the proforma is for ticked, untick the rest")
+      : P.how === "all" ? L("Customer ne poori quotation approve ki", "The customer approved the whole quotation")
       : P.how?.startsWith("names") ? L("Customer ne mail mein ye items naam se likhe", "The customer named these items in the mail")
       : L(`Customer ne approve kiye: item ${P.pick.join(", ")}`, `The customer approved: item${P.pick.length > 1 ? "s" : ""} ${P.pick.join(", ")}`);
     const mine = (old || []).filter((p) => p.quotation_id === q.id);
     box.hidden = false;
     box.innerHTML = `
       <div class="deal-h"><span class="t">📄 ${L("Proforma bana do", "Make the proforma")}</span>
-        <span class="badge ${P.approve ? "good" : "info"}">${P.approve ? "✅ " + L("Approval mila", "Approved") : "☑ " + L("Items chune", "Items chosen")}</span>
+        ${P.how === "manual" ? "" : `<span class="badge ${P.approve ? "good" : "info"}">${P.approve ? "✅ " + L("Approval mila", "Approved") : "☑ " + L("Items chune", "Items chosen")}</span>`}
         ${ranked.length > 1 ? `<select class="input" id="dlQ" aria-label="${h(L("Kaunsi quotation", "Which quotation"))}">${ranked.slice(0, 8).map((x) => `<option value="${x.id}" ${x.id === q.id ? "selected" : ""}>${h(x.quote_no)} · ${h(new Date(x.quote_date || x.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))} · ${h(inr(+x.grand_total || 0))}</option>`).join("")}</select>`
           : `<span class="mu" style="margin-left:auto;font-size:12.5px">${h(q.quote_no)}</span>`}</div>
-      <div class="deal-why">${h(why)}${P.said ? ` — <q>${h(P.said)}</q>` : ""} <span class="mu">· ${L("galat ho toh tick badal do", "tick / untick to correct it")}</span></div>
+      <div class="deal-why">${h(why)}${P.said ? ` — <q>${h(P.said)}</q>` : ""} ${P.how === "manual" ? "" : ` <span class="mu">· ${L("galat ho toh tick badal do", "tick / untick to correct it")}</span>`}</div>
       <div class="deal-lines">${inc.map((it, i) => `<label class="deal-line ${sel.has(i + 1) ? "on" : ""}"><input type="checkbox" data-dl="${i + 1}" ${sel.has(i + 1) ? "checked" : ""}><span class="dl-sr">#${i + 1}</span><span>${h(it.desc)} <span class="mu">· ${h(it.qty)} × ${h(inr(+it.price || 0))}</span></span><span class="amt">${h(inr(lineAmt(it)))}</span></label>`).join("")}</div>
       <div class="deal-foot"><span class="sum">${sel.size} ${L("item", sel.size === 1 ? "item" : "items")} · ${h(inr(T.sub))} + GST = <b>${h(inr(T.grand))}</b></span><span class="sp"></span>
         <button type="button" class="btn sm" id="dlView" ${sel.size ? "" : "disabled"}>👁 ${L("Proforma dekho", "Preview")}</button>
-        <button type="button" class="btn sm primary" id="dlGo" ${sel.size ? "" : "disabled"}>✉️ ${L("Proforma + reply mail banao", "Make proforma + reply")}</button></div>
+        <button type="button" class="btn sm primary" id="dlGo" ${sel.size ? "" : "disabled"}>✉️ ${r ? L("Proforma + reply mail banao", "Make proforma + reply") : L("Proforma + mail banao", "Make proforma + mail")}</button></div>
       ${mine.length ? `<div class="deal-old mu">${L("Pehle bane", "Already made")}: ${mine.map((p) => `<a href="#" data-dlo="${p.id}">${h(p.pi_no)}</a> (item ${h(p.picked.join(", "))} · ${h(inr(+p.grand_total))}${p.status === "sent" ? " · 🏆 " + L("bheja, Won", "sent, Won") : ""})`).join(" · ")}</div>` : ""}`;
-    $("#dlQ", box)?.addEventListener("change", (e) => { q = ranked.find((x) => x.id === +e.target.value) || q; P = parsePick(text, mainItems(q)); sel = new Set(P.pick); draw(); });
+    $("#dlQ", box)?.addEventListener("change", (e) => { q = ranked.find((x) => x.id === +e.target.value) || q; P = pickOf(q); sel = new Set(P.pick); draw(); });
     $$("[data-dl]", box).forEach((c) => c.onchange = () => { c.checked ? sel.add(+c.dataset.dl) : sel.delete(+c.dataset.dl); draw(); });
     const pickNow = () => [...sel].sort((a, b) => a - b);
-    const show = async (pi) => { const a = await HOOK.proformaPdf(pi, q, { mailAt: r.created_at }); const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+    const show = async (pi) => { const a = await HOOK.proformaPdf(pi, q, { mailAt: r?.created_at || null }); const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000); };
     $("#dlView", box).onclick = (e) => busy(e.target, async () => {     // a preview: nothing is saved, no number is used
       const inc2 = mainItems(q), pk = pickNow(), T2 = totals(q, pk);
       await show({ pi_no: q.quote_no, picked: pk, items: pk.map((i) => ({ ...inc2[i - 1], sr: i })), grand_total: T2.grand, created_at: new Date().toISOString() });
     });
     $("#dlGo", box).onclick = (e) => busy(e.target, async () => {
       if (lead && ctx.ensureWork && !(await ctx.ensureWork("lead", lead))) return;
-      const { data: pi, error } = await sb.rpc("proforma_make", { p_quote: q.id, p_pick: pickNow(), p_email: r.id });
+      const { data: pi, error } = await sb.rpc("proforma_make", { p_quote: q.id, p_pick: pickNow(), p_email: r?.id ?? null });
       if (error) throw error;
-      toast(L(`📄 Quotation ${q.quote_no} (item ${pi.picked.join(", ")}) tayyar — reply mail mein PDF lagi hai. Bhejte hi quotation Won ho jayegi.`, `📄 Quotation ${q.quote_no} (item${pi.picked.length > 1 ? "s" : ""} ${pi.picked.join(", ")}) ready — the reply has the PDF. Sending it marks the quotation Won.`), false, 7000);
-      proformaMail({ pi, q, lead, reply: r, rfq: r.rfqs, mailAt: r.created_at, hi, openComposer: ctx.openComposer, refresh: ctx.refresh });
+      toast(L(`📄 Quotation ${q.quote_no} (item ${pi.picked.join(", ")}) tayyar — mail mein PDF lagi hai. Bhejte hi quotation Won ho jayegi.`, `📄 Quotation ${q.quote_no} (item${pi.picked.length > 1 ? "s" : ""} ${pi.picked.join(", ")}) ready — the mail has the PDF. Sending it marks the quotation Won.`), false, 7000);
+      proformaMail({ pi, q, lead: lead || undefined, reply: r, rfq: r?.rfqs, mailAt: r?.created_at || null, hi, openComposer: ctx.openComposer, refresh: ctx.refresh });
     });
     $$("[data-dlo]", box).forEach((a) => a.onclick = (e) => { e.preventDefault(); const p = (old || []).find((x) => x.id === +a.dataset.dlo); if (p) show(p).catch(fail); });
   };

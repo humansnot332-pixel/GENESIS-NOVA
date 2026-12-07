@@ -435,7 +435,7 @@ function outlookCard(o, ro) {
   const ok = /^[0-9a-f-]{36}$/i.test(o.client_id || ""), cp = (v) => `<button class="btn sm" data-copy="${h(v)}">${ic("copy")} Copy</button>`;
   return `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>📩 Outlook / Microsoft 365 setup</h3><span class="sp"></span>
     <span class="badge ${ok ? "good" : "warn"}">${ok ? L("Setup ho gaya", "Set up") : L("Setup baaki", "Not set up")}</span></div><div class="card-b">
-    <p class="mu" style="margin-top:0">${h(L("Isse customers ke Outlook replies CRM Inbox mein aate hain. Ek baar Microsoft 365 Admin karega (~10 min, free). CRM sirf mail padhta hai — na bhejta, na delete karta.", "This brings customers' Outlook replies into the CRM Inbox. A Microsoft 365 admin does it once (~10 min, free). The CRM only reads mail — it never sends or deletes."))}</p>
+    <p class="mu" style="margin-top:0">${h(L("Isse customers ke Outlook replies CRM Inbox mein aate hain. Ek baar Microsoft 365 Admin karega (~10 min, free). CRM mail padhta hai aur Outlook mein draft banata hai — khud kabhi bhejta ya delete nahi karta.", "This brings customers' Outlook replies into the CRM Inbox. A Microsoft 365 admin does it once (~10 min, free). The CRM reads mail and makes drafts in Outlook — it never sends or deletes by itself."))}</p>
     <ol class="steps">
       <li>${L("Kholo", "Open")} <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener noreferrer"><b>Entra → App registrations → New registration</b></a> ${L("(office admin account se)", "(with the office admin account)")}</li>
       <li>Name: <span class="mono">Genesis CRM</span> ${cp("Genesis CRM")} · ${L("Supported accounts", "Supported accounts")}: <b>Accounts in this organizational directory only</b></li>
@@ -451,7 +451,7 @@ function outlookCard(o, ro) {
         <span class="badge ${o.server ? "good" : ""}" id="olSrvOn">${o.server ? L("Chalu · har minute", "On · every minute") : L("Band", "Off")}</span></div>
       <ol class="steps">
         ${ok ? "" : `<li>${L("Pehle upar wale steps karke Client ID + Tenant ID <b>Save</b> karo", "First do the steps above and <b>Save</b> the Client ID + Tenant ID")} — <b style="color:var(--bad)">${L("abhi baaki", "not done yet")}</b></li>`}
-        <li>${L("Usi app mein", "In the same app")}: <b>API permissions → Add a permission → Microsoft Graph → Application permissions → Mail.Read</b> → Add → <b>Grant admin consent</b></li>
+        <li>${L("Usi app mein", "In the same app")}: <b>API permissions → Add a permission → Microsoft Graph → Application permissions → Mail.Read + Mail.ReadWrite</b> → Add → <b>Grant admin consent</b> <span class="mu">(${L("Mail.ReadWrite se server har user ka Outlook draft banata hai — kisi ko browser mein login nahi karna padta, kabhi expire nahi hota", "with Mail.ReadWrite the server makes every user's Outlook draft — nobody has to log in in the browser, it never expires")})</span></li>
         <li><b>Certificates &amp; secrets → New client secret</b> (24 months) → ${L("uski <b>Value</b> copy karke neeche daalo", "copy its <b>Value</b> and paste it below")}</li>
         <li>${L("Directory (tenant) ID upar bhara hona chahiye", "The Directory (tenant) ID above must be filled")}${o.tenant_id ? " ✔" : ` — <b style="color:var(--bad)">${L("abhi khaali hai", "empty right now")}</b>`}</li>
         <li><b>${L("Server sync test karo", "Test server sync")}</b> — ${L("pass hote hi har minute apne aap chalega", "once it passes it runs every minute by itself")}</li></ol>
@@ -460,6 +460,7 @@ function outlookCard(o, ro) {
         <button class="btn" id="olSecSave">${L("Secret save karo", "Save secret")}</button>
         <button class="btn primary" id="olSrvTest"${ok ? "" : " disabled"}>${L("Server sync test karo", "Test server sync")}</button></div>
       <div id="olSrvSt" class="mu" style="font-size:12.5px;margin-top:8px"></div>
+      <div id="olDrSt" style="margin-top:8px"></div>
       <div id="olSrvRes"></div>
       <p class="mu" style="font-size:12px;margin:8px 0 0">${h(L("Application permission se app company ke mailboxes padh sakta hai; CRM sirf un logon ke inbox dekhta hai jinka mail app Outlook hai, aur unmein se sirf customers ke replies + enquiry mails rakhta hai. Chaho toh Exchange mein ApplicationAccessPolicy se ise sirf CRM users tak limit kar do.", "With an application permission the app can read the company's mailboxes; the CRM only looks at the inboxes of people whose mail app is Outlook, and keeps only customers' replies + enquiry mails. You can limit it to CRM users with an Exchange ApplicationAccessPolicy."))}</p>
     </div>` : ""}
@@ -487,8 +488,22 @@ async function olSrvStatus(el) {
     toast(L("✔ Band ho gaya", "✔ Turned off")); olSrvStatus(el).catch(() => {});
   });
 }
+// can the server make Outlook drafts? (Mail.ReadWrite application permission)
+async function olDraftStatus(el) {
+  const box = $("#olDrSt", el); if (!box) return;
+  box.innerHTML = `<span class="badge">✏️ ${L("Draft permission check ho raha hai…", "Checking the draft permission…")}</span>`;
+  const { data, error } = await sb.functions.invoke("outlook-draft", { body: { action: "check" } });
+  let d = data; if (error) { try { d = await error.context.json(); } catch { d = { ok: false, error: error.message }; } }
+  if (!box.isConnected) return;
+  box.innerHTML = d?.drafts
+    ? `<span class="badge good">✏️ ${L("Outlook drafts server se ban rahe hain ✔ — kisi user ko login nahi karna", "Outlook drafts are made by the server ✔ — no user needs to log in")}</span>`
+    : d?.ok ? `<div class="banner" style="margin:0;background:var(--warn-soft, #fff4e0);border-color:transparent"><div>✏️ <b>${L("Draft permission nahi hai", "No draft permission")}</b> — ${L("Entra app → API permissions → Add → Microsoft Graph → <b>Application</b> → <b>Mail.ReadWrite</b> → Add → <b>Grant admin consent</b>. Phir yahan <b>Dobara check</b> dabao. Tab tak drafts sirf unke bante hain jinhone is browser mein Outlook connect kiya hai.", "Entra app → API permissions → Add → Microsoft Graph → <b>Application</b> → <b>Mail.ReadWrite</b> → Add → <b>Grant admin consent</b>. Then press <b>Check again</b> here. Until then drafts work only for people who connected Outlook in their browser.")} <button class="btn sm" id="olDrRe">${L("Dobara check", "Check again")}</button></div></div>`
+    : `<span class="badge bad">✏️ ${h(d?.error || L("Draft check fail", "Draft check failed"))}</span> <button class="btn sm" id="olDrRe">${L("Dobara check", "Check again")}</button>`;
+  $("#olDrRe", box)?.addEventListener("click", () => olDraftStatus(el).catch(() => {}));
+}
 function wireOutlookCard(el, o) {
   olSrvStatus(el).catch(() => {});
+  if (/^[0-9a-f-]{36}$/i.test(o.client_id || "")) olDraftStatus(el).catch(() => {});
   $("#olSecSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = $("#olSec", el).value.trim(); if (!v) return toast(L("Pehle secret ki Value paste karo", "Paste the secret's Value first"), true);
     const { error } = await sb.rpc("set_integration_key", { p_name: "ms_client_secret", p_value: v }); if (error) throw error;

@@ -388,7 +388,7 @@ async function quoteEditor(q0) {
       <div><label class="f" for="qni">Internal note <span class="lbl-hint">🔒 ${L("sirf team — kabhi print nahi hota", "team only — never printed")}</span></label><textarea class="input" id="qni" maxlength="3000" rows="3" placeholder="${h(L("Jaise: discount approve hua · vendor price · follow-up", "e.g. discount approved · vendor price · follow-up"))}">${h(q.note_internal || "")}</textarea></div></div>
     <div class="grid2 sec qtc">${qtBox("annexure", q)}${qtBox("terms", q)}</div>
     <div id="qtplEd"></div>`,
-    foot: `${q.id ? `<button class="btn" data-recchat="quote:${q.id}">💬 Chat</button><button class="btn" id="qp">${ic("print")} Print / PDF</button><button class="btn" id="qlink" title="${L("Online link copy karo", "Copy online link")}">🔗 Link</button><button class="btn" id="qmail">${ic("mail")} Email</button><button class="btn" id="qwa">${ic("wa")} WhatsApp</button><button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">📄 Copy</button>${q.status !== "lost" ? `<button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">📋 OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">📦 ${L("Order banao", "Create order")}</button>` : ""}` : ""}${q.id && (isMgr() || q.owner_id === S.me.id) ? `<button class="btn danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="qsave">Save</button>`,
+    foot: `${q.id ? `<button class="btn" data-recchat="quote:${q.id}">💬 Chat</button><button class="btn" id="qp">${ic("print")} Print / PDF</button><button class="btn" id="qlink" title="${L("Online link copy karo", "Copy online link")}">🔗 Link</button><button class="btn" id="qmail">${ic("mail")} Email</button><button class="btn" id="qwa">${ic("wa")} WhatsApp</button><button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">📄 Copy</button>${q.status !== "lost" ? `<button class="btn" id="qpf" title="${h(L("Customer ne kuch / saare items approve kiye → Proforma + mail", "Customer approved some / all items → Proforma + mail"))}">🧾 Proforma</button><button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">📋 OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">📦 ${L("Order banao", "Create order")}</button>` : ""}` : ""}${q.id && (isMgr() || q.owner_id === S.me.id) ? `<button class="btn danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="qsave">Save</button>`,
   });
   const hooks = { items: () => {} };
   const amtHtml = (it) => inr(r2((+it.qty || 0) * (+it.price || 0))) + (it.opt ? `<div class="opt-tag">Optional</div>` : "");
@@ -691,6 +691,16 @@ async function quoteEditor(q0) {
     for (const k of ["id", "quote_no", "share_token", "view_count", "first_viewed_at", "last_viewed_at", "customer_response", "customer_note", "customer_response_at", "customer_options", "created_at", "updated_at", "owner_id", "status", "quote_date", "rfq_id", "version", "import_batch"]) delete c[k];
     c.items = c.items.map(({ _pid, _hint, ...it }) => it);
     quoteEditor(c); toast(L("📄 Copy ban gayi — customer / items badlo aur Save karo", "📄 Copy ready — change the customer / items and Save"));
+  });
+  $("#qpf", m)?.addEventListener("click", (e) => {
+    syncAll();
+    if (!locked && savedSig != null && saveSig() !== savedSig) return toast(L("Pehle Save dabao — Proforma saved quotation se banta hai", "Press Save first — the Proforma is made from the saved quotation"), true);
+    busy(e.target, async () => {
+      const { data: lead } = q.lead_id ? await sb.from("leads").select("*").eq("id", q.lead_id).maybeSingle() : { data: null };
+      if (lead && !(await ensureWork("lead", lead))) return;
+      const { proformaFromQuote } = await import("./proforma.js");
+      await proformaFromQuote(structuredClone(q), { lead, openComposer, ensureWork, refresh: () => softRefresh() });
+    });
   });
   $("#qobf", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     const { data: id, error } = await sb.rpc("obf_from_quote", { p_quote: q.id }); if (error) throw error;

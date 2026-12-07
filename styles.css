@@ -486,6 +486,8 @@ fieldset[disabled] .input { opacity: .7; }
 .modal-b { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 .modal-h, .modal-f { flex: none; }
 .modal-f { flex-wrap: wrap; background: var(--surface); }
+/* a footer with its own spacer (tools on the left, Cancel / Save on the right) starts from the left — no gap when it wraps */
+.modal-f:has(> span[style*="flex:1"]) { justify-content: flex-start; }
 
 /* language switch */
 .langsw { display: inline-flex; border: 1px solid var(--line-2); border-radius: 99px; padding: 2px; background: var(--surface); flex: none; }
@@ -967,6 +969,8 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .ib-actions2 { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .ib-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ib-row .sp { flex: 1; }
+.ib-row .ib-div { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+.pf-modal { margin: 12px 0 0; }
 .ib-row.meta { padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; }
 .ib-row.meta label { color: var(--mu); }
 .ib-row.meta select { width: auto; height: 30px; }
