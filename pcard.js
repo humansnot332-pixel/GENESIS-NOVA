@@ -6,7 +6,7 @@
 //   black + red card with a spinning ring, their message + highlights, and — if they turned it on —
 //   a 1-second intro picture that floats in the middle, a soft "snap", then glides into their ring.
 // =====================================================================
-import { S, h, sb, online, ago, roleLabel, waHref, canAnim, toast, friendly, ic } from "./core.js";
+import { S, h, sb, online, ago, roleLabel, waHref, canSig, toast, friendly, ic } from "./core.js";
 import { L } from "./i18n.js";
 import * as AV from "./avatars.js";
 import { ACT } from "./main.js";
@@ -123,7 +123,7 @@ const rectOf = (el) => el.getBoundingClientRect();
 export async function openPerson(id, from = null, { intro = true } = {}) {
   const u = person(id); if (!u || busyRun) return;
   if (ROOT) { ROOT.remove(); ROOT = null; }
-  const sig = canAnim(u);
+  const sig = canSig(u);
   const root = document.createElement("div");
   root.className = `pc-root ${wide() ? "wide" : "up"}`;
   root.innerHTML = `<div class="pc-dim" data-x></div><div class="pc-sheet ${sig ? "sig" : ""}" role="dialog" aria-modal="true" aria-label="${h(u.full_name)}">${cardHtml(u, sig)}</div>`;

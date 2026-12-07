@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-profile.js · My profile (from main.js, loaded on first use)
 // =====================================================================
-import { S, modal, h, roleLabel, isMgr, SIG_STYLES, sigStyle, canAnim, confirmBox, toast, friendly, mailHtml, closeModal, busy, sb, loadTeam } from "./core.js";
+import { S, modal, h, roleLabel, isMgr, SIG_STYLES, sigStyle, canAnim, canSig, confirmBox, toast, friendly, mailHtml, closeModal, busy, sb, loadTeam } from "./core.js";
 import { L, isEn, getLang, setLang } from "./i18n.js";
 import * as AV from "./avatars.js";
 import { mySignature, defaultSignature } from "./comms.js";
@@ -12,7 +12,7 @@ import { ACT, $, pwOk, renderShell, route } from "./main.js";
 // ---------------------------------------------------------------------
 //  PROFILE
 // ---------------------------------------------------------------------
-// ✦ Signature (migration 150) — only for people who may have an animated photo (canAnim)
+// ✦ Signature (migration 150) — only for the owner (canSig, migration 151)
 const sigSw = (id, on, label) => `<label class="pc-sw"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span class="sw"></span><span>${label}</span></label>`;
 function sigSection() {
   const hl = Array.isArray(S.me.sig_hl) ? S.me.sig_hl : [];
@@ -30,7 +30,7 @@ function sigSection() {
     <div class="sg-hl">${[0, 1, 2].map((i) => `<input class="input" data-hv="${i}" maxlength="12" placeholder="${["v201", "25", "☕ ∞"][i]}" value="${h(hl[i]?.v || "")}"><input class="input" data-hl="${i}" maxlength="30" placeholder="${h([L("Genesis Nova updates", "Genesis Nova updates"), L("log roz use karte", "people use it daily"), "coffee"][i])}" value="${h(hl[i]?.l || "")}">`).join("")}</div>`;
 }
 function wireSig(m) {
-  if (!canAnim(S.me)) return;
+  if (!canSig(S.me)) return;
   const nt = $("#sgNote", m), nc = () => { $("#sgNC", m).textContent = `${nt.value.length}/240`; }; nt.oninput = nc; nc();
   const paint = async () => {
     const t = $("#sgThumb", m);
@@ -52,7 +52,7 @@ function wireSig(m) {
     finally { t.classList.remove("busy"); }
   };
 }
-const sigValues = (m) => canAnim(S.me) ? {
+const sigValues = (m) => canSig(S.me) ? {
   sig_intro: $("#sgOn", m).checked, sig_sound: $("#sgSnd", m).checked, sig_note: $("#sgNote", m).value.trim() || null,
   sig_hl: (() => { const a = [0, 1, 2].map((i) => ({ v: $(`[data-hv="${i}"]`, m).value.trim(), l: $(`[data-hl="${i}"]`, m).value.trim() })).filter((x) => x.v || x.l); return a.length ? a : null; })(),
 } : {};
@@ -77,7 +77,7 @@ ACT.profile = () => {
         <div><label class="f">📍 ${L("Sheher / office", "City / office")}</label><input class="input" id="ploc" maxlength="60" value="${h(S.me.location || "")}" placeholder="${h(L("jaise Mumbai — Andheri", "e.g. Mumbai — Andheri"))}"></div>
         <div style="grid-column:1/-1"><label class="f">✨ ${L("Mere baare mein (team ko dikhega)", "About me (the team sees this)")} <span class="mu" id="pabC"></span></label>
           <textarea class="input" id="pab" maxlength="200" rows="2" placeholder="${h(L("jaise: Autodesk + Adobe specialist · 5 saal sales", "e.g. Autodesk + Adobe specialist · 5 years in sales"))}">${h(S.me.about || "")}</textarea></div></div>
-      ${canAnim(S.me) ? sigSection() : ""}
+      ${canSig(S.me) ? sigSection() : ""}
       <div class="sec-t">📞 Contact</div>
       <div class="grid2"><div><label class="f">Phone (signature)</label><input class="input" id="pph" maxlength="40" value="${h(S.me.phone || "")}" placeholder="+91 …"></div>
         <div><label class="f">WhatsApp</label><input class="input" id="pwa" inputmode="tel" maxlength="20" value="${h(S.me.whatsapp || "")}" placeholder="${h(L("Phone se alag ho toh", "If different from the phone"))}"></div></div>
