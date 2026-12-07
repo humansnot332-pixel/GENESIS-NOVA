@@ -297,7 +297,7 @@ const D = [
   // Team Chat
   ["ne group banaya", "created the group"], ["chat mein aaye", "joined the chat"], ["ne ek message pin kiya", "pinned a message"],
   ["ne pin hataya", "removed the pin"], ["chat se gaye", "left the chat"], ["ne task diya", "gave you a task"],
-  ["ne naam rakha:", "renamed the chat:"], ["ne jode:", "added:"],
+  ["ne naam rakha:", "renamed the chat:"], ["Sirf Admin kisi ko group se nikal sakta hai", "Only an Admin can remove someone from a group"], ["Sirf group se nikal sakte hain", "People can only be removed from a group"], ["Khud ke liye Chat chhodo dabao", "To leave yourself, press Leave chat"], ["Ye group mein nahi hai", "This person isn't in the group"], ["ne jode:", "added:"],
   ["Kisi ko chuno", "Pick someone"], ["Zyada log — group banao (60 tak)", "Too many people — make a group (up to 60)"],
   ["Naam 80 akshar tak", "Name: up to 80 characters"], ["Naam 1–80 akshar", "Name: 1–80 characters"],
   ["Ye record aapko nahi dikhta", "You can't see this record"], ["Aap is chat mein nahi ho", "You're not in this chat"],
@@ -363,6 +363,7 @@ const D = [
 // patterns with a changing part: [regex, replacement]
 const RX = [
   // server messages with numbers / codes inside (v188) — these run before the plain "N din" rule
+  [/ ne (.+?) ko group se nikala/gu, " removed $1 from the group"],
   [/Proforma (\S+ )?banaya — (quotation )?(\S+) ke item ([\d, ]+?)(?= \(|$)/gu,
     (m, pi, q, no, it) => `Proforma ${pi || ""}made — ${q ? "quotation " : ""}${no}, item${it.includes(",") ? "s" : ""} ${it}`],
   [/WON — customer ne item ([\d, ]+?) approve kiye, proforma bheja/gu, (m, it) => `WON — the customer approved item${it.includes(",") ? "s" : ""} ${it}, proforma sent`],

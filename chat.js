@@ -581,7 +581,8 @@ function makeView(root, opt = {}) {
   }
   function membersBox() {
     const c = v.chat;
-    const rows = memIds(c).map((id) => `<div class="ch-pp">${avatar(person(id) || { id }, 30)}<span><b>${h(full(id))}</b>${id === me() ? ` (${h(L("aap", "you"))})` : ""}<br><small class="mu">${h(lastSeen(person(id)))}</small></span></div>`).join("");
+    const canKick = c.kind === "group" && isAdmin();
+    const rows = memIds(c).map((id) => `<div class="ch-pp">${avatar(person(id) || { id }, 30)}<span><b>${h(full(id))}</b>${id === me() ? ` (${h(L("aap", "you"))})` : ""}<br><small class="mu">${h(lastSeen(person(id)))}</small></span>${canKick && id !== me() ? `<span class="sp"></span><button class="btn sm ch-kick" data-kick="${h(id)}" title="${h(L("Group se nikalo", "Remove from the group"))}">${h(L("Nikalo", "Remove"))}</button>` : ""}</div>`).join("");
     const canAdd = ["group", "record"].includes(c.kind), canLeave = ["group", "record", "tag"].includes(c.kind);
     const canDrop = c.kind === "group" && (c.created_by === me() || isAdmin()), canClear = ["dm", "tag"].includes(c.kind);
     const acts = `${canAdd ? `<button class="btn primary sm" id="chAdd">＋ ${h(L("Log jodo", "Add people"))}</button>` : ""}${canLeave ? `<button class="btn danger sm" id="chLeave">${h(L("Chat chhodo", "Leave chat"))}</button>` : ""}${canDrop ? `<button class="btn danger sm" id="chDrop">🗑 ${h(L("Group delete karo", "Delete group"))}</button>` : ""}${canClear ? `<button class="btn danger sm" id="chClear">🗑 ${h(L("Chat delete karo", "Delete chat"))}</button>` : ""}`;
@@ -601,6 +602,15 @@ function makeView(root, opt = {}) {
       if (!(await confirmBox(L("Ye chat chhod doge? Purane messages nahi dikhenge.", "Leave this chat? You won't see its messages any more."), L("Haan, chhodo", "Yes, leave"), { danger: true }))) return;
       if (await rpc("chat_leave", { p_chat: c.id })) { w.close(); await loadList(true); ST.views.forEach((x) => x.drawList?.()); if (opt.panel) opt.panel.remove(); else { root.innerHTML = `<div class="ch-empty"><i>👋</i></div>`; v.chat = null; } }
     });
+    $$1("[data-kick]", w).forEach((b) => b.addEventListener("click", async () => {
+      const id = b.dataset.kick;
+      if (!(await confirmBox(L(`${full(id)} ko “${c.name || ""}” group se nikal dein? Woh is group ke messages nahi dekh payenge.`, `Remove ${full(id)} from “${c.name || ""}”? They won't see this group's messages any more.`), L("Haan, nikalo", "Yes, remove"), { danger: true, icon: "➖" }))) return;
+      b.disabled = true;
+      if (await rpc("chat_remove", { p_chat: c.id, p_user: id })) {
+        toast(L(`➖ ${full(id)} group se nikal diye`, `➖ ${full(id)} removed from the group`));
+        w.close(); await loadList(true); v.chat = ST.byId.get(c.id) || v.chat; drawShell(); drawMsgs(true); membersBox();
+      } else b.disabled = false;
+    }));
     $1("#chDrop", w)?.addEventListener("click", async (e) => {
       if (!(await confirmBox(L(`Group “${c.name || ""}” SABKE liye delete ho jayega — saare messages aur files hamesha ke liye. Wapas nahi aayega.`, `Delete the group “${c.name || ""}” for EVERYONE? All its messages and files go for good. This can't be undone.`), L("Haan, group delete karo", "Yes, delete the group"), { danger: true, icon: "🗑" }))) return;
       e.target.disabled = true;
