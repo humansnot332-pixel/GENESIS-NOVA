@@ -362,7 +362,7 @@ export async function callFn(name, body) {
 // ---------- team cache ----------
 export async function loadTeam() {
   const [{ data, error }, { data: teams }] = await Promise.all([
-    sb.from("profiles").select("id, email, full_name, role, active, daily_target, categories, last_seen, created_at, pages, designation, team_id, phone, whatsapp, birthday, location, about, avatar_at, anim_avatar, reports_to, hod_id, joined_on, welcome_note").order("full_name"),
+    sb.from("profiles").select("id, email, full_name, role, active, daily_target, categories, last_seen, created_at, pages, designation, team_id, phone, whatsapp, birthday, location, about, avatar_at, anim_avatar, reports_to, hod_id, joined_on, welcome_note, sig_intro, sig_sound, sig_note, sig_hl, intro_at").order("full_name"),
     sb.from("teams").select("id, name, categories, manager_id").order("name")]);
   if (error) throw error;
   S.team = data || [];

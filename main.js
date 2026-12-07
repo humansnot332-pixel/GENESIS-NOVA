@@ -194,7 +194,7 @@ const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e)
 let warmed = false;
 function warmPages() {
   if (warmed) return; warmed = true;
-  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "chat.js", "welcome.js", "hr.js", "sales.js", "proforma.js", "daysum.js", "teams.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
+  const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "chat.js", "welcome.js", "hr.js", "sales.js", "proforma.js", "daysum.js", "teams.js", "pcard.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
     if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
     const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
   }, i * 120));
@@ -228,7 +228,7 @@ function startOffline(b) {
   dispatchEvent(new CustomEvent("crm:net", { detail: { down: true } }));
 }
 let brandP = null; // the login screen can draw twice at boot → ask for the branding once
-const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, sig_style, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at, anim_avatar, reports_to, hod_id, joined_on, welcome_note";
+const ME_COLS = "id, email, full_name, role, active, daily_target, categories, phone, designation, signature, sig_style, mail_provider, outlook_on, lang, last_seen, pages, mail_webapp, tour_done_at, team_id, whatsapp, birthday, location, about, avatar_at, anim_avatar, reports_to, hod_id, joined_on, welcome_note, sig_intro, sig_sound, sig_note, sig_hl, intro_at";
 async function start() {
   fx?.stop(); fx = null;
   const { data: { session } } = await sb.auth.getSession();
@@ -964,7 +964,7 @@ function bdayHtml() {
   if (mine) { const k = "bday_fx_" + new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); try { if (!localStorage.getItem(k)) { localStorage.setItem(k, "1"); setTimeout(() => FX.celebrate(document.querySelector(".bday")), 500); } } catch { /* fine */ } }
   return `<div class="card bday">
     ${mine ? `<div class="bday-me">🎉 <b>Happy birthday, ${first(S.me)}!</b> <span>${L("Poori team ki taraf se dher saari shubhkamnayein 🎂", "Best wishes from the whole team 🎂")}</span></div>` : ""}
-    ${others.map((u) => `<div class="bday-row">${AV.avatar(u, 34)}<span class="bday-t">🎂 ${L(`Aaj <b>${h(u.full_name)}</b> ka birthday hai`, `It's <b>${h(u.full_name)}</b>'s birthday today`)}</span>${wa(u) ? `<a class="btn sm" href="${wa(u)}" target="_blank" rel="noopener">💬 ${L("Wish karo", "Wish")}</a>` : ""}</div>`).join("")}
+    ${others.map((u) => `<div class="bday-row"><span class="pc-tap" data-act="person" data-uid="${h(u.id)}">${AV.avatar(u, 34)}</span><span class="bday-t">🎂 ${L(`Aaj <b>${h(u.full_name)}</b> ka birthday hai`, `It's <b>${h(u.full_name)}</b>'s birthday today`)}</span>${wa(u) ? `<a class="btn sm" href="${wa(u)}" target="_blank" rel="noopener">💬 ${L("Wish karo", "Wish")}</a>` : ""}</div>`).join("")}
     ${tomorrow.length ? `<div class="bday-row mu">🎈 ${L("Kal birthday", "Birthday tomorrow")}: ${tomorrow.map((u) => `<b>${h(u.full_name)}</b>`).join(", ")}</div>` : ""}</div>`;
 }
 VIEWS.dashboard = async (el) => {
@@ -1019,7 +1019,7 @@ VIEWS.dashboard = async (el) => {
     </div>
     <div class="stack">
       ${isMgr() ? `<div class="card"><div class="card-h"><h3>🏆 ${isToday ? "Aaj ka leaderboard" : `Leaderboard · ${h(label)}`}</h3></div><div class="card-b" style="padding-top:6px">
-        ${lb.map(({ u, c }) => `<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span class="av-w">${AV.avatar(u, 26)}<span class="dot ${online(u) ? "on" : ""}"></span></span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(u.full_name)}</b><span class="meter" style="width:80px;margin:0"><i style="width:${Math.min(100, (c / (isToday ? Math.max(1, u.daily_target) : lbMax)) * 100)}%"></i></span><span class="mono" style="width:52px;text-align:right">${isToday ? `${c}/${u.daily_target}` : num(c)}</span></div>`).join("") || '<div class="mu">Abhi koi employee nahi</div>'}
+        ${lb.map(({ u, c }) => `<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span class="av-w pc-tap" data-act="person" data-uid="${h(u.id)}">${AV.avatar(u, 26)}<span class="dot ${online(u) ? "on" : ""}"></span></span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(u.full_name)}</b><span class="meter" style="width:80px;margin:0"><i style="width:${Math.min(100, (c / (isToday ? Math.max(1, u.daily_target) : lbMax)) * 100)}%"></i></span><span class="mono" style="width:52px;text-align:right">${isToday ? `${c}/${u.daily_target}` : num(c)}</span></div>`).join("") || '<div class="mu">Abhi koi employee nahi</div>'}
       </div></div>` : ""}
       <div class="card"><div class="card-h"><h3>Aane wale follow-ups</h3></div><div class="card-b" style="padding:4px 16px">
         ${(fu || []).map((l) => `<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;flex-wrap:nowrap" data-act="lead" data-id="${l.id}"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(l.company)}</b>${followBadge(l.next_follow_up)}</div>`).join("") || '<div class="empty" style="padding:20px">Koi follow-up pending nahi 🎉</div>'}
@@ -2083,6 +2083,7 @@ const loadQuotes = lazyPage("./pg-quotes.js", ["quotes"], ["newQuote", "delQuote
 ["quotesFor", "quotePdfView", "proformaPdf"].forEach((k) => { const stub = async (...a) => { await loadQuotes(); if (HOOK[k] === stub) throw new Error("pg-quotes.js: " + k + " missing"); return HOOK[k](...a); }; HOOK[k] = stub; });
 lazyPage("./pg-admin.js", ["team", "company", "automation", "audit"], ["addUser", "editUser", "pwUser", "toggleUser", "handover", "distribute", "runIngest"]);
 lazyPage("./pg-profile.js", [], ["profile"]);
+lazyPage("./pcard.js", [], ["person"]);   // tap a photo / name → the person's card
 const quoteEditor = (...a) => import("./pg-quotes.js").then((m) => m.quoteEditor(...a));
 const isoDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 // ---------------------------------------------------------------------

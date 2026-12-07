@@ -195,7 +195,7 @@ const D = [
   ["ye RFQ maang raha/rahi hai", "is requesting this RFQ"], ["✅ Access mil gaya", "✅ Access granted"], ["❌ Request decline hui", "❌ Request declined"],
   ["ne lock aapko de diya", "gave you the lock"], ["ne request mana ki", "declined your request"], ["lead aapko assign hue", "leads assigned to you"],
   ["naye leads aapko mile", "new leads for you"], ["📨 Naya RFQ:", "📨 New RFQ:"], ["🔒 Lock liya:", "🔒 Locked by:"], ["🔓 Release kiya:", "🔓 Released by:"],
-  ["✉️ Email bheja →", "✉️ Email sent →"], ["delete ki", "deleted"], ["— saath mein delete:", "— also deleted:"],
+  ["✉️ Email bheja →", "✉️ Email sent →"], ["delete ki", "deleted"], ["— saath mein delete:", "— also deleted:"], ["Signature profile sirf IT Head, Director aur allowed Admins ke liye hai", "The Signature profile is only for the IT Head, the Director and allowed Admins"],
   ["Vendor PO sirf Admin delete kar sakta hai", "Only an Admin can delete a Vendor PO"], ["Order sirf Manager / Admin delete kar sakta hai", "Only a Manager / Admin can delete an order"], ["📩 Reply aaya:", "📩 Reply received:"], ["banayi —", "created —"],
   ["naye RFQs add hue", "new RFQs added"], ["naye leads,", "new leads,"], ["assign hue", "assigned"],
   ["Lead reassign sirf Manager/Admin kar sakta hai", "Only a Manager/Admin can reassign leads"], ["Admin apna khud ka role/active nahi hata sakta", "An Admin can't remove their own role / active status"],

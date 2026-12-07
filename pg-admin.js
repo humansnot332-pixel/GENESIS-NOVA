@@ -22,8 +22,8 @@ async function teamDirectory(el) {
   const hay = (u) => [u.full_name, u.designation, roleLabel(u), tm.teamName(u.team_id), u.location, u.email].join(" ").toLowerCase();
   const card = (u) => {
     const on = online(u), boss = u.reports_to && S.teamById.get(u.reports_to), wa = waHref(u.whatsapp || u.phone);
-    return `<div class="dir-card"><div class="tm-person"><span class="av-w">${AV.avatar(u, 48)}<span class="dot ${on ? "on" : ""}" title="${on ? "Online" : "Offline"}"></span></span>
-      <div class="tm-pi"><div class="tm-pn"><b>${h(u.full_name)}</b>${u.id === me ? `<span class="badge">${L("Aap", "You")}</span>` : ""}</div>
+    return `<div class="dir-card"><div class="tm-person"><span class="av-w pc-tap" data-act="person" data-uid="${h(u.id)}">${AV.avatar(u, 48)}<span class="dot ${on ? "on" : ""}" title="${on ? "Online" : "Offline"}"></span></span>
+      <div class="tm-pi"><div class="tm-pn"><b class="pc-tap" data-act="person" data-uid="${h(u.id)}">${h(u.full_name)}</b>${u.id === me ? `<span class="badge">${L("Aap", "You")}</span>` : ""}</div>
         <div class="dir-role">${h(u.designation || roleLabel(u))}</div>
         <div class="dir-seen">${on ? `<span class="dir-on">● Online</span>` : u.last_seen ? h(L("Last seen ", "Last seen ") + ago(u.last_seen)) : ""}</div></div></div>
       ${u.team_id || u.location ? `<div class="tm-tags">${u.team_id ? `<span class="badge acc">${ic("users")} ${h(tm.teamName(u.team_id))}</span>` : ""}${u.location ? `<span class="badge">📍 ${h(u.location)}</span>` : ""}</div>` : ""}
@@ -75,7 +75,7 @@ VIEWS.team = async (el) => {
     const tags = (u.team_id ? `<span class="badge acc" title="Team">${ic("users")} ${h(tm.teamName(u.team_id))}</span>` : "")
       + (u.role !== "admin" && isApprover(u.id) ? `<span class="badge info" title="${h(L("OBF approve kar sakta hai", "Can approve OBFs"))}">${ic("check")} Director</span>` : "")
       + (phones[u.id] ? `<span class="badge" title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">${ic("bell")} ${phones[u.id]}</span>` : "");
-    return `<tr style="cursor:default"><td><div class="tm-person"><span class="av-w">${AV.avatar(u, 40)}<span class="dot ${online(u) ? "on" : ""}" title="${online(u) ? "Online" : "Offline"}"></span></span>
+    return `<tr style="cursor:default"><td><div class="tm-person"><span class="av-w pc-tap" data-act="person" data-uid="${h(u.id)}">${AV.avatar(u, 40)}<span class="dot ${online(u) ? "on" : ""}" title="${online(u) ? "Online" : "Offline"}"></span></span>
       <div class="tm-pi"><div class="tm-pn"><b>${h(u.full_name)}</b>${u.designation ? `<span class="tm-pd">${h(u.designation)}</span>` : ""}${u.active ? "" : '<span class="badge bad">Disabled</span>'}</div>
         <div class="tm-pe" title="${h(u.email)}">${h(u.email)}</div>
         ${u.about || u.location ? `<div class="tm-pa">${u.location ? `<span>📍 ${h(u.location)}</span>` : ""}${u.about ? `<span title="${h(u.about)}">💬 ${h(u.about)}</span>` : ""}</div>` : ""}</div></div></td>

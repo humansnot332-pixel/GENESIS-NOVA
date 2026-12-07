@@ -12,6 +12,51 @@ import { ACT, $, pwOk, renderShell, route } from "./main.js";
 // ---------------------------------------------------------------------
 //  PROFILE
 // ---------------------------------------------------------------------
+// ✦ Signature (migration 150) — only for people who may have an animated photo (canAnim)
+const sigSw = (id, on, label) => `<label class="pc-sw"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span class="sw"></span><span>${label}</span></label>`;
+function sigSection() {
+  const hl = Array.isArray(S.me.sig_hl) ? S.me.sig_hl : [];
+  return `<div class="sec-t">✦ Signature profile</div>
+    <div class="mu" style="font-size:12.5px;margin:-4px 0 10px">${L("Team mein koi aapki photo / naam pe tap kare to aapka kaala-laal Signature card khulta hai. Intro on ho to pehle 1 second aapki intro photo / GIF beech mein aati hai, phir snap.", "When someone in the team taps your photo / name, your black-and-red Signature card opens. With the intro on, your intro picture / GIF shows in the middle for a second first, then a snap.")}</div>
+    <div class="sg-intro"><span class="sg-thumb" id="sgThumb">🎞</span>
+      <div style="display:grid;gap:8px">
+        ${sigSw("sgOn", S.me.sig_intro !== false, h(L("Intro chalao", "Play my intro")))}
+        ${sigSw("sgSnd", S.me.sig_sound !== false, h(L("Snap ki aawaz", "Snap sound")))}
+        <div class="row" style="gap:6px" id="sgBtns"></div>
+        <input type="file" id="sgFile" accept="image/*" hidden></div></div>
+    <label class="f" style="margin-top:12px">💬 ${L("Mera message (card pe dikhega)", "My note (shown on my card)")} <span class="mu" id="sgNC"></span></label>
+    <textarea class="input" id="sgNote" maxlength="240" rows="2" placeholder="${h(L("jaise: CRM mein kuch bhi atke, seedha mujhe message karo.", "e.g. Stuck anywhere in the CRM? Message me directly."))}">${h(S.me.sig_note || "")}</textarea>
+    <label class="f" style="margin-top:12px">⭐ ${L("3 highlights (bada number / chhota likha)", "3 highlights (big value / small label)")}</label>
+    <div class="sg-hl">${[0, 1, 2].map((i) => `<input class="input" data-hv="${i}" maxlength="12" placeholder="${["v201", "25", "☕ ∞"][i]}" value="${h(hl[i]?.v || "")}"><input class="input" data-hl="${i}" maxlength="30" placeholder="${h([L("Genesis Nova updates", "Genesis Nova updates"), L("log roz use karte", "people use it daily"), "coffee"][i])}" value="${h(hl[i]?.l || "")}">`).join("")}</div>`;
+}
+function wireSig(m) {
+  if (!canAnim(S.me)) return;
+  const nt = $("#sgNote", m), nc = () => { $("#sgNC", m).textContent = `${nt.value.length}/240`; }; nt.oninput = nc; nc();
+  const paint = async () => {
+    const t = $("#sgThumb", m);
+    $("#sgBtns", m).innerHTML = `<label class="btn sm" for="sgFile">🎞 ${S.me.intro_at ? L("Intro badlo", "Change intro") : L("Intro photo / GIF lagao", "Add an intro picture / GIF")}</label>${S.me.intro_at ? `<button type="button" class="btn sm" id="sgPlay">▶ ${L("Dekho", "Watch")}</button><button type="button" class="btn sm ghost" id="sgRm">${L("Hatao", "Remove")}</button>` : ""}`;
+    t.style.backgroundImage = ""; t.textContent = "🎞";
+    if (S.me.intro_at) { const { data } = await sb.from("profile_intros").select("img").eq("user_id", S.me.id).maybeSingle(); if (data?.img) { t.style.backgroundImage = `url("${data.img}")`; t.textContent = ""; } }
+    $("#sgPlay", m)?.addEventListener("click", () => { closeModal(); setTimeout(() => import("./pcard.js").then((p) => p.openPerson(S.me.id, document.querySelector(".me-btn .av"))), 250); });
+    $("#sgRm", m)?.addEventListener("click", async () => {
+      if (!(await confirmBox(L("Intro photo hatani hai?", "Remove your intro picture?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
+      try { const p = await import("./pcard.js"); await p.setMyIntro(null); paint(); toast(L("Intro hata diya", "Intro removed")); } catch (er) { toast(friendly(er), true); }
+    });
+  };
+  paint();
+  $("#sgFile", m).onchange = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    const t = $("#sgThumb", m); t.classList.add("busy");
+    try { const p = await import("./pcard.js"); await p.setMyIntro(await p.introFromFile(f)); await paint(); toast(L("🎞 Intro lag gaya — ▶ Dekho dabao", "🎞 Intro saved — press ▶ Watch")); }
+    catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /too big/.test(er?.message) ? L("Bahut bhaari hai (GIF 2 MB tak) — chhota GIF lo", "Too heavy (GIF up to 2 MB) — use a smaller GIF") : friendly(er), true); }
+    finally { t.classList.remove("busy"); }
+  };
+}
+const sigValues = (m) => canAnim(S.me) ? {
+  sig_intro: $("#sgOn", m).checked, sig_sound: $("#sgSnd", m).checked, sig_note: $("#sgNote", m).value.trim() || null,
+  sig_hl: (() => { const a = [0, 1, 2].map((i) => ({ v: $(`[data-hv="${i}"]`, m).value.trim(), l: $(`[data-hl="${i}"]`, m).value.trim() })).filter((x) => x.v || x.l); return a.length ? a : null; })(),
+} : {};
+
 ACT.profile = () => {
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const [bm, bd] = String(S.me.birthday || "").split("-");
@@ -32,6 +77,7 @@ ACT.profile = () => {
         <div><label class="f">📍 ${L("Sheher / office", "City / office")}</label><input class="input" id="ploc" maxlength="60" value="${h(S.me.location || "")}" placeholder="${h(L("jaise Mumbai — Andheri", "e.g. Mumbai — Andheri"))}"></div>
         <div style="grid-column:1/-1"><label class="f">✨ ${L("Mere baare mein (team ko dikhega)", "About me (the team sees this)")} <span class="mu" id="pabC"></span></label>
           <textarea class="input" id="pab" maxlength="200" rows="2" placeholder="${h(L("jaise: Autodesk + Adobe specialist · 5 saal sales", "e.g. Autodesk + Adobe specialist · 5 years in sales"))}">${h(S.me.about || "")}</textarea></div></div>
+      ${canAnim(S.me) ? sigSection() : ""}
       <div class="sec-t">📞 Contact</div>
       <div class="grid2"><div><label class="f">Phone (signature)</label><input class="input" id="pph" maxlength="40" value="${h(S.me.phone || "")}" placeholder="+91 …"></div>
         <div><label class="f">WhatsApp</label><input class="input" id="pwa" inputmode="tel" maxlength="20" value="${h(S.me.whatsapp || "")}" placeholder="${h(L("Phone se alag ho toh", "If different from the phone"))}"></div></div>
@@ -60,6 +106,7 @@ ACT.profile = () => {
   });
   m.classList.add("pf-modal");
   LG.fillLogins($("#pLogins", m));
+  wireSig(m);
   const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
   // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
   const photoBtns = () => {
@@ -96,7 +143,7 @@ ACT.profile = () => {
     if (d0 && +d0 > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][+m0 - 1]) return toast(L("Ye date us mahine mein nahi hoti", "That month has no such day"), true);
     if (wa && wa.replace(/\D/g, "").length < 10) return toast(L("WhatsApp number poora daalo", "Enter the full WhatsApp number"), true);
     const upd = { full_name: n || S.me.full_name, designation: $("#pd", m).value.trim() || null, phone: $("#pph", m).value.trim() || null, mail_provider: $("#pmp", m).value, lang: $("#plang", m).value,
-      whatsapp: wa || null, birthday: d0 ? `${m0}-${d0}` : null, location: $("#ploc", m).value.trim() || null, about: ab.value.trim() || null, sig_style: sigPick };
+      whatsapp: wa || null, birthday: d0 ? `${m0}-${d0}` : null, location: $("#ploc", m).value.trim() || null, about: ab.value.trim() || null, sig_style: sigPick, ...sigValues(m) };
     { const sg = $("#psig", m).value.trim().slice(0, 600); upd.signature = !sg || sg === defaultSignature({ ...S.me, ...upd }).trim() || sg === defaultSignature(S.me).trim() ? null : sg; }
     if (upd.lang !== getLang()) setLang(upd.lang);
     { const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id); if (error) throw error; Object.assign(S.me, upd); }

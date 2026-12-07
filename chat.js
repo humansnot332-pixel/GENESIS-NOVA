@@ -295,7 +295,7 @@ function makeView(root, opt = {}) {
 
   function drawShell() {
     const c = v.chat, o = others(c);
-    const pic = c.kind === "dm" ? `<span class="av-w">${avatar(person(o[0]) || { id: o[0] }, 38)}${online(person(o[0])) ? '<span class="dot ok"></span>' : ""}</span>`
+    const pic = c.kind === "dm" ? `<span class="av-w pc-tap" data-act="person" data-uid="${h(o[0])}">${avatar(person(o[0]) || { id: o[0] }, 38)}${online(person(o[0])) ? '<span class="dot ok"></span>' : ""}</span>`
       : c.kind === "announce" ? `<span class="ch-ic big">📢</span>` : c.kind === "record" ? `<span class="ch-ic big">${REC_IC[c.rec_type]}</span>` : `<span class="ch-stack">${o.slice(0, 4).map((x) => avatar(person(x) || { id: x }, 26)).join("")}</span>`;
     const names = memIds(c).map((x) => (x === me() ? L("Aap", "You") : first(x)));
     const canWrite = c.kind !== "announce" || isAdmin();
@@ -491,7 +491,7 @@ function makeView(root, opt = {}) {
       const rs = (v.reacts.get(m.id) || []).filter((r) => !r.emoji.startsWith("poll:"));
       const grp = {}; rs.forEach((r) => (grp[r.emoji] ||= []).push(r.user_id));
       html += `<div class="ch-m ${mine ? "me" : ""} ${m.urgent ? "urg" : ""} ${v.focusMsg === m.id ? "focus" : ""}" data-mid="${m.id}" tabindex="-1">
-        ${mine || !many ? "" : runEnd(i) ? avatar(person(m.user_id) || { id: m.user_id }, 28) : `<span class="ch-avsp"></span>`}
+        ${mine || !many ? "" : runEnd(i) ? `<span class="pc-tap" data-act="person" data-uid="${h(m.user_id)}">${avatar(person(m.user_id) || { id: m.user_id }, 28)}</span>` : `<span class="ch-avsp"></span>`}
         <div class="ch-bub">${!mine && many && runStart(i) ? `<div class="nm">${h(full(m.user_id))}</div>` : ""}
           ${q ? `<button class="ch-q" data-goto="${q.id}"><b>${h(q.user_id === me() ? L("Aap", "You") : first(q.user_id))}:</b> ${h(q.deleted_at ? L("🚫 hata diya", "🚫 deleted") : (q.body || (q.files?.length ? "📎 " + q.files[0].name : q.card?.t === "poll" ? "📊 " + q.card.q : "…")).slice(0, 90))}</button>` : ""}
           ${m.deleted_at ? `<div class="tx del">🚫 ${h(L("Ye message hata diya gaya", "This message was deleted"))}</div>` : `
@@ -587,7 +587,7 @@ function makeView(root, opt = {}) {
   function membersBox() {
     const c = v.chat;
     const canKick = c.kind === "group" && isAdmin();
-    const rows = memIds(c).map((id) => `<div class="ch-pp">${avatar(person(id) || { id }, 30)}<span><b>${h(full(id))}</b>${id === me() ? ` (${h(L("aap", "you"))})` : ""}<br><small class="mu">${h(lastSeen(person(id)))}</small></span>${canKick && id !== me() ? `<span class="sp"></span><button class="btn sm ch-kick" data-kick="${h(id)}" title="${h(L("Group se nikalo", "Remove from the group"))}">${h(L("Nikalo", "Remove"))}</button>` : ""}</div>`).join("");
+    const rows = memIds(c).map((id) => `<div class="ch-pp"><span class="pc-tap" data-act="person" data-uid="${h(id)}">${avatar(person(id) || { id }, 30)}</span><span><b>${h(full(id))}</b>${id === me() ? ` (${h(L("aap", "you"))})` : ""}<br><small class="mu">${h(lastSeen(person(id)))}</small></span>${canKick && id !== me() ? `<span class="sp"></span><button class="btn sm ch-kick" data-kick="${h(id)}" title="${h(L("Group se nikalo", "Remove from the group"))}">${h(L("Nikalo", "Remove"))}</button>` : ""}</div>`).join("");
     const canAdd = ["group", "record"].includes(c.kind), canLeave = ["group", "record", "tag"].includes(c.kind);
     const canDrop = c.kind === "group" && (c.created_by === me() || isAdmin()), canClear = ["dm", "tag"].includes(c.kind);
     const acts = `${canAdd ? `<button class="btn primary sm" id="chAdd">＋ ${h(L("Log jodo", "Add people"))}</button>` : ""}${canLeave ? `<button class="btn danger sm" id="chLeave">${h(L("Chat chhodo", "Leave chat"))}</button>` : ""}${canDrop ? `<button class="btn danger sm" id="chDrop">🗑 ${h(L("Group delete karo", "Delete group"))}</button>` : ""}${canClear ? `<button class="btn danger sm" id="chClear">🗑 ${h(L("Chat delete karo", "Delete chat"))}</button>` : ""}`;
