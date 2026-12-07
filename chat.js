@@ -479,17 +479,20 @@ function makeView(root, opt = {}) {
   async function drawMsgs(scrollEnd) {
     const box = $1(".ch-msgs", root); if (!box) return;
     const c = v.chat, many = memIds(c).length > 2;
+    // a direct chat has one other person → no picture; in a group the picture sits on the LAST message of a run, the name on the FIRST
+    const sameRun = (a, b) => a && b && a.kind !== "system" && b.kind !== "system" && a.user_id === b.user_id && dayLabel(a.at) === dayLabel(b.at);
+    const runEnd = (i) => !sameRun(v.msgs[i], v.msgs[i + 1]), runStart = (i) => !sameRun(v.msgs[i - 1], v.msgs[i]);
     let day = "", html = v.more ? `<button class="btn sm ghost ch-older" data-older>${h(L("Purane messages", "Older messages"))}</button>` : "";
     if (!v.msgs.length) html += `<div class="ch-empty sm"><i>👋</i>${h(c.kind === "record" ? L("Is deal ki baat yahin karo — sab ek jagah rahega", "Talk about this deal here — it all stays in one place") : L("Pehla message bhejo", "Send the first message"))}</div>`;
-    for (const m of v.msgs) {
+    for (const [i, m] of v.msgs.entries()) {
       const dl = dayLabel(m.at); if (dl !== day) { day = dl; html += `<div class="ch-day">${h(dl)}</div>`; }
       if (m.kind === "system") { html += `<div class="ch-sys" data-mid="${m.id}">${h(m.body)} · ${h(tm(m.at))}</div>`; continue; }
       const mine = m.user_id === me(), q = m.reply_to ? v.byId.get(m.reply_to) : null;
       const rs = (v.reacts.get(m.id) || []).filter((r) => !r.emoji.startsWith("poll:"));
       const grp = {}; rs.forEach((r) => (grp[r.emoji] ||= []).push(r.user_id));
       html += `<div class="ch-m ${mine ? "me" : ""} ${m.urgent ? "urg" : ""} ${v.focusMsg === m.id ? "focus" : ""}" data-mid="${m.id}" tabindex="-1">
-        ${mine ? "" : avatar(person(m.user_id) || { id: m.user_id }, 28)}
-        <div class="ch-bub">${!mine && many ? `<div class="nm">${h(full(m.user_id))}</div>` : ""}
+        ${mine || !many ? "" : runEnd(i) ? avatar(person(m.user_id) || { id: m.user_id }, 28) : `<span class="ch-avsp"></span>`}
+        <div class="ch-bub">${!mine && many && runStart(i) ? `<div class="nm">${h(full(m.user_id))}</div>` : ""}
           ${q ? `<button class="ch-q" data-goto="${q.id}"><b>${h(q.user_id === me() ? L("Aap", "You") : first(q.user_id))}:</b> ${h(q.deleted_at ? L("🚫 hata diya", "🚫 deleted") : (q.body || (q.files?.length ? "📎 " + q.files[0].name : q.card?.t === "poll" ? "📊 " + q.card.q : "…")).slice(0, 90))}</button>` : ""}
           ${m.deleted_at ? `<div class="tx del">🚫 ${h(L("Ye message hata diya gaya", "This message was deleted"))}</div>` : `
             ${m.urgent ? `<span class="badge bad">🔴 Urgent</span>` : ""}${m.body ? `<div class="tx">${textHtml(m.body, m)}</div>` : ""}
