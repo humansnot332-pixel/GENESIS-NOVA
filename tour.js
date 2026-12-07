@@ -37,7 +37,7 @@ const STEPS = () => [
   { sel: "#bellBtn", ic: "🔔", t: L("Notifications", "Notifications"),
     d: L("Naya RFQ, customer ne quotation kholi, reply aaya, ticket mila — sab yahan.", "New RFQ, a customer opened your quotation, a reply, a ticket for you — all here.") },
   { sel: nav("team"), ic: "👥", t: L("Team", "Team"),
-    d: L("Poori team ek jagah — kaun online hai, phone, WhatsApp, seedha message. Admin yahin se naye log jodta hai.", "The whole team in one place — who's online, phone, WhatsApp, a direct message. Admins add new people here.") },
+    d: L("Poori team ek jagah — kaun online hai, WhatsApp, mail, seedha message. Admin yahin se naye log jodta hai.", "The whole team in one place — who's online, WhatsApp, mail, a direct message. Admins add new people here.") },
   { sel: nav("daily"), mgr: true, ic: "📊", t: L("Daily report + 5:50 summary", "Daily report + 5:50 summary"),
     d: L("Kaun kitni calls, quotations, kaun late — aur roz shaam 5:50 ka summary phone pe.", "Who made how many calls and quotations, who's behind — and a 5:50 pm summary on your phone.") },
   { sel: ".side-foot .me", ic: "📲", t: L("Aapka profile — phone notification ON karo", "Your profile — turn on phone notifications"),

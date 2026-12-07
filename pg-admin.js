@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-admin.js · Team, Company settings, Automation, Audit log (from main.js, loaded on first use)
 // =====================================================================
-import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, telHref, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
+import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
 import { L } from "./i18n.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
@@ -30,7 +30,6 @@ async function teamDirectory(el) {
       ${u.about ? `<p class="dir-about">${h(u.about)}</p>` : ""}
       ${boss ? `<div class="dir-line">${L("Report karte hain", "Reports to")} <b>${h(boss.full_name)}</b></div>` : ""}
       <div class="dir-acts">${u.id !== me ? `<button class="btn sm primary" data-dm="${h(u.id)}">${ic("chat")} Message</button>` : ""}
-        ${u.phone ? `<a class="btn sm icon" href="${h(telHref(u.phone))}" title="${h(L("Call karo", "Call") + " · " + u.phone)}" aria-label="${h(L("Call karo", "Call"))}">${ic("phone")}</a>` : ""}
         ${wa ? `<a class="btn sm icon" href="${h(wa)}" target="_blank" rel="noopener" title="WhatsApp" aria-label="WhatsApp">${ic("wa")}</a>` : ""}
         ${u.email ? `<a class="btn sm icon" href="mailto:${h(u.email)}" title="${h(u.email)}" aria-label="Email">${ic("mail")}</a>` : ""}</div></div>`;
   };
