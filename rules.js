@@ -91,6 +91,11 @@ function draw(el) {
         ${li(L("Sirf office se", "Only from the office"), c.loc?.on ? `✅ ${L("On", "On")} <small class="mu">(${[(c.loc.ips || []).length ? L(`${c.loc.ips.length} office internet`, `${c.loc.ips.length} office internet${c.loc.ips.length === 1 ? "" : "s"}`) : "", c.loc.lat != null ? `GPS ${c.loc.radius || 200} m` : ""].filter(Boolean).join(" · ")})</small>` : L("Off", "Off"))}
         ${li(L("Subah ka reminder", "Morning reminder"), c.remind?.on !== false ? L(`${t12(c.remind?.at || "10:00")} tak CRM nahi khola → phone pe`, `CRM not opened by ${t12(c.remind?.at || "10:00")} → on the phone`) : L("Off", "Off"))}</ul>
         ${c.loc?.on ? `<p class="mu or-note">${h(L("Office ke internet ya office ki location se CRM khola tabhi din gina jayega. Field work ho toh ticket raise karo.", "A day counts only when the CRM is opened from the office internet or the office location. For field work, raise a ticket."))}</p>` : ""}</div></div>
+      <div class="card or-card"><div class="card-h"><h3>🎫 ${L("Attendance ticket", "Attendance tickets")}</h3><span class="sp"></span>${ed("ticket")}</div><div class="card-b"><ul class="or-list">
+        ${li(L("Ticket window", "Ticket window"), L(`us din ke baad ${tkDays(c)} din tak`, `${tkDays(c)} days after the day`))}
+        ${li(L("Uske baad", "After that"), L("pehle request likho → approve → ticket", "write a request first → approved → ticket"))}
+        ${li(L("Request kaun dekhega", "Reviewed by"), h(tkWho(c)))}</ul>
+        <p class="mu or-note">${h(L(`Jaise 1 Dec ka ticket ${1 + tkDays(c)} Dec tak seedha raise hoga. Uske baad request likhni padegi.`, `E.g. a ticket for 1 Dec can be raised directly till ${1 + tkDays(c)} Dec. After that, a request is needed.`))}</p></div></div>
       <div class="card or-card"><div class="card-h"><h3>🎉 ${L("Holidays", "Holidays")}</h3><span class="sp"></span>
           <div class="or-yr"><button type="button" class="btn sm ghost" data-yr="-1" aria-label="Previous year">‹</button><b>${R.year}</b><button type="button" class="btn sm ghost" data-yr="1" aria-label="Next year">›</button></div></div><div class="card-b">
         ${B ? `<div class="row or-hadd"><input class="input" type="date" id="hoD" min="${R.year}-01-01" max="${R.year}-12-31"><input class="input" id="hoN" maxlength="80" placeholder="${h(L("jaise Diwali", "e.g. Diwali"))}"><button class="btn primary" id="hoAdd">＋</button></div>` : ""}
@@ -127,7 +132,7 @@ function wire(el) {
   $$("[data-yr]", el).forEach((b) => b.onclick = () => busy(b, async () => { R.year += +b.dataset.yr; await load(); draw(el); }));
   if (!boss()) return;
   const redraw = async () => { await load(); draw(el); };
-  $$("[data-ed]", el).forEach((b) => b.onclick = () => ({ time: timeForm, leave: leaveForm, loc: locForm })[b.dataset.ed](redraw));
+  $$("[data-ed]", el).forEach((b) => b.onclick = () => ({ time: timeForm, leave: leaveForm, loc: locForm, ticket: tkForm })[b.dataset.ed](redraw));
   $("#hoAdd", el)?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
     const d = $("#hoD", el).value, n = $("#hoN", el).value.trim(); if (!d || !n) return toast(L("Date aur naam dono daalo", "Enter the date and the name"), true);
     const { error } = await sb.from("holidays").upsert({ day: d, name: n }); if (error) throw error; toast("🎉 " + L("Holiday add hua", "Holiday added")); await redraw();
@@ -261,6 +266,23 @@ function leaveForm(done) {
     if (!(await confirmBox(L("Naye leave rules sab pe lagu honge (agle mahine ki 1 tarikh se credit naye hisaab se). Save karna hai?", "The new leave rules apply to everyone (credits from the 1st of next month follow them). Save?"), L("Haan, save", "Yes, save")))) return;
     const { error } = await sb.rpc("leave_policy_save", { p: v }); if (error) throw error;
     closeModal(); toast(L("✔ Leave rules save", "✔ Leave rules saved")); await done();
+  });
+}
+// attendance ticket window + who reviews late requests (migration 146: settings.attendance.ticket_days / late_reviewer)
+const tkDays = (c) => Math.max(1, +c.ticket_days || 4);
+const tkWho = (c) => c.late_reviewer && S.teamById.get(c.late_reviewer)?.active !== false && S.teamById.get(c.late_reviewer) ? S.teamById.get(c.late_reviewer).full_name : L("Admin / HR (koi bhi)", "Admin / HR (any)");
+function tkForm(done) {
+  const c = R.cfg, ppl = S.team.filter((u) => u.active).sort((a, b) => (a.full_name || "").localeCompare(b.full_name || ""));
+  const m = modal({ title: "🎫 " + L("Attendance ticket", "Attendance tickets"), body: `
+    <label class="f">${L("Ticket window (din)", "Ticket window (days)")}</label><input class="input" type="number" min="1" max="30" id="tkDays" value="${tkDays(c)}">
+    <p class="mu or-note">${h(L("Kisi din ka ticket us din ke baad itne din tak seedha raise ho sakta hai. Uske baad employee ko request likhni padegi.", "A day's ticket can be raised directly for this many days after it. After that the employee must write a request."))}</p>
+    <label class="f">${L("Late request kaun approve karega", "Who approves late requests")}</label>
+    <select class="input" id="tkRev"><option value="">${h(L("Admin / HR (koi bhi)", "Admin / HR (any)"))}</option>${ppl.map((u) => `<option value="${h(u.id)}" ${u.id === c.late_reviewer ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>
+    <p class="mu or-note">${h(L("Isi bande ko request jayegi (CRM + phone notification). Admin hamesha decide kar sakta hai. Apni khud ki request ye khud approve nahi kar sakta — wo Admin / HR ke paas jayegi.", "Requests go to this person (CRM + phone notification). An Admin can always decide. Their own requests go to Admin / HR instead."))}</p>`,
+    foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="tkSave">Save</button>` });
+  $("#tkSave", m).onclick = (e) => busy(e.currentTarget, async () => {
+    const n = Math.round(+$("#tkDays", m).value); if (!(n >= 1 && n <= 30)) return toast(L("1 se 30 din ke beech", "Between 1 and 30 days"), true);
+    await saveAtt({ ticket_days: n, late_reviewer: $("#tkRev", m).value || null }); closeModal(); toast(L("✔ Ticket rules save", "✔ Ticket rules saved")); await done();
   });
 }
 function locForm(done) {

@@ -346,7 +346,6 @@ const NAV = [
   ["rfqs", "RFQs", "inbox"],
   ["inbox", "Inbox (replies)", "mail"],
   ["chat", "Team Chat", "chat", () => !!S.me],
-  ["team", "Team", "users", () => !!S.me],
   ["tasks", "Follow-ups & tasks", "check"],
   ["quotes", "Quotations", "file"],
   ["obf", "OBF (order booking)", "check"],
@@ -362,9 +361,11 @@ const NAV = [
   ["sales", "Customer sales", "rupee"],
   ["daily", "Daily report", "clock"],
   ["attendance", "Attendance", "calendar"],
+  ["team", "Team", "users", () => !!S.me && !isAdmin()],            // employees: the team directory, under Insights
   ["myfile", "My Documents", "folder", () => !!S.me],
   ["hr", "People Desk", "briefcase"],
   ["Admin", () => isMgr()],
+  ["team", "Team", "users", () => isAdmin()],                       // Admins: manage people, in the Admin section
   ["automation", "Automation", "bot", () => isMgr()],
   ["company", "Company settings", "file", () => isMgr()],
   ["import", "Data import", "upload", () => isMgr()],

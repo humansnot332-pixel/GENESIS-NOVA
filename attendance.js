@@ -319,13 +319,72 @@ export async function viewAttendance(el) {
       <div class="qtabs at-tabs" role="tablist"><button class="qtab ${A.tab === "me" ? "on" : ""}" data-at-tab="me" role="tab" aria-selected="${A.tab === "me"}">${ic("calendar")}${L("Mera attendance", "My attendance")}</button>${canTeam() ? `<button class="qtab ${A.tab === "team" ? "on" : ""}" data-at-tab="team" role="tab" aria-selected="${A.tab === "team"}">${ic("users")}Team<span class="qtab-n" id="atPend"></span></button>` : ""}<button class="qtab ${A.tab === "rules" ? "on" : ""}" data-at-tab="rules" role="tab" aria-selected="${A.tab === "rules"}">📋 ${L("Office Rules", "Office Rules")}</button></div>
       ${A.tab === "rules" ? "" : `<div class="at-mon"><button class="btn sm" data-am="-1" aria-label="Previous month">‹</button><b>${h(mLabel(A.m))}</b><button class="btn sm" data-am="1" aria-label="Next month" ${A.m >= monthOf(todayIso()) ? "disabled" : ""}>›</button></div>`}
       <span class="sp" style="flex:1"></span>
-      <button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button></div>
+      <div class="at-acts"><button class="btn" data-at="leave">🌴 ${L("Leave apply karo", "Apply for leave")}</button><button class="btn" data-at="ticket">🎫 ${L("Attendance ticket", "Attendance ticket")}</button></div></div>
+    <div id="atAsk"></div>
     <div id="atBody"><div class="skel"><div class="sk-row"><i></i><i></i><i></i></div></div></div>`;
   $$("[data-at-tab]", el).forEach((b) => b.onclick = () => { A.tab = b.dataset.atTab; A.user = null; viewAttendance(el); });
   $$("[data-am]", el).forEach((b) => b.onclick = () => { A.m = addMonth(A.m, +b.dataset.am); viewAttendance(el); });
+  if (A.tab !== "rules") askReview(el);
   if (A.tab === "team") return drawTeam(el);
   if (A.tab === "rules") return import("./rules.js").then((m) => m.viewRules($("#atBody", el)));   // Office Rules live inside Attendance
   return drawMe(el);
+}
+
+// ---------------------------------------------------------------- late ticket requests (migration 146)
+// A day's ticket can be raised for `ticket_days` days (default 4). Later → a written request to the reviewer set in
+// Office Rules (none → Admin / HR); once approved the ticket for that day can be raised once.
+const winDays = (cfg) => Math.max(1, +cfg?.ticket_days || 4);
+const daysAgo = (day) => Math.round((new Date(todayIso() + "T00:00:00") - new Date(day + "T00:00:00")) / 864e5);
+const reviewerName = (cfg) => cfg?.late_reviewer && cfg.late_reviewer !== S.me.id && S.teamById.get(cfg.late_reviewer) ? userName(cfg.late_reviewer) : "Admin / HR";
+const askOpen = (day) => (A.asks || []).find((a) => a.day === day && a.status === "approved" && !a.used_at);
+const askPending = (day) => (A.asks || []).find((a) => a.day === day && a.status === "pending");
+// the reviewer's inbox: pending requests I can decide, above the page
+async function askReview(el) {
+  const slot = $("#atAsk", el); if (!slot) return;
+  const { data } = await sb.from("att_late_asks").select("*").eq("status", "pending").neq("user_id", S.me.id).order("created_at").limit(30);
+  const mine = (data || []).filter((a) => isAdmin() || a.reviewer === S.me.id || (!a.reviewer && attBoss()));
+  if (!slot.isConnected) return;
+  if (!mine.length) { slot.innerHTML = ""; return; }
+  slot.innerHTML = `<div class="card at-askq"><div class="card-h"><h3>✉️ ${L("Late ticket requests — aapko decide karna hai", "Late ticket requests for you to decide")} <span class="badge warn">${mine.length}</span></h3></div><div class="card-b">
+    ${mine.map((a) => `<div class="at-ask">${avatar(S.teamById.get(a.user_id), 32)}<div class="at-askm"><div><b>${h(userName(a.user_id))}</b> <span class="mu">· ${h(L(`${dLabel(a.day)} ka ticket raise karna chahte hain`, `wants to raise a ticket for ${dLabel(a.day)}`))} · ${h(L(`${daysAgo(a.day)} din purana`, `${daysAgo(a.day)} days old`))}</span></div>
+      <div class="at-askb">${h(a.body)}</div><small class="mu">${h(new Date(a.created_at).toLocaleString("en-IN", { timeZone: IST, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small></div>
+      <div class="at-rqa"><button class="btn sm primary" data-ask-ok="${a.id}">✔ ${L("Approve", "Approve")}</button><button class="btn sm" data-ask-no="${a.id}">✖ ${L("Reject", "Reject")}</button></div></div>`).join("")}</div></div>`;
+  $$("[data-ask-ok]", slot).forEach((b) => b.onclick = () => busy(b, async () => {
+    const { error } = await sb.rpc("att_late_decide", { p_id: +b.dataset.askOk, p_ok: true }); if (error) throw error;
+    toast(L("✔ Approve — ab woh ticket raise kar sakte hain", "✔ Approved — they can raise the ticket now")); askReview(el);
+  }));
+  $$("[data-ask-no]", slot).forEach((b) => b.onclick = () => {
+    const m = modal({ title: "✖ " + L("Request reject karo", "Reject the request"), body: `<label class="f">${L("Wajah (unko dikhegi)", "Reason (they'll see it)")}</label><textarea class="input" id="akN" rows="3" maxlength="300"></textarea>`,
+      foot: `<button class="btn" data-close>Cancel</button><button class="btn danger" id="akGo">${L("Reject karo", "Reject")}</button>` });
+    $("#akGo", m).onclick = (e) => busy(e.currentTarget, async () => {
+      const { error } = await sb.rpc("att_late_decide", { p_id: +b.dataset.askNo, p_ok: false, p_note: $("#akN", m).value.trim() || null }); if (error) throw error;
+      closeModal(); toast(L("Reject ho gaya", "Rejected")); askReview(el);
+    });
+  });
+}
+// my own requests, under my tickets
+function askList() {
+  const rows = (A.asks || []).slice(0, 8); if (!rows.length) return "";
+  const pillOf = (a) => a.status === "approved" ? (a.used_at ? `<span class="at-pill ok">${L("Ticket raise ho gaya", "Ticket raised")}</span>` : `<span class="at-pill ok">✔ ${L("Approve", "Approved")}</span>`) : reqPill(a.status);
+  return `<div class="at-asks"><div class="at-asks-h">✉️ ${L("Late ticket requests", "Late ticket requests")}</div>${rows.map((a) => `<div class="at-rq"><div><b>${h(dLabel(a.day, { day: "numeric", month: "short" }))}</b>
+      <span class="mu"> · ${L("to", "to")} ${h(a.reviewer ? userName(a.reviewer) : "Admin / HR")}</span><div class="mu at-rs">${h(a.body.length > 140 ? a.body.slice(0, 140) + "…" : a.body)}</div>${a.note ? `<div class="at-rs">💬 ${h(a.note)}${a.decided_by ? " — " + h(userName(a.decided_by)) : ""}</div>` : ""}</div>
+    <div class="at-rqa">${pillOf(a)}${a.status === "pending" ? `<button class="btn sm ghost" data-ask-x="${a.id}">${L("Cancel", "Cancel")}</button>` : ""}${a.status === "approved" && !a.used_at ? `<button class="btn sm primary" data-ask-tk="${h(a.day)}">🎫 ${L("Ticket raise karo", "Raise the ticket")}</button>` : ""}</div></div>`).join("")}</div>`;
+}
+function lateAskForm(day, data, el) {
+  const win = winDays(data.cfg), to = reviewerName(data.cfg), dl = dLabel(day, { weekday: "short", day: "numeric", month: "long" });
+  const tpl = L(`Namaste ${to},\n\n${dl} ka attendance ticket main ${win} din ke andar raise nahi kar paya kyunki `, `Dear ${to},\n\nI couldn't raise the attendance ticket for ${dl} within ${win} days because `);
+  const m = modal({ title: `✉️ ${L("Late ticket ki request", "Request to raise a late ticket")}`, body: `
+    <p class="mu" style="margin-top:0;font-size:12.5px">${h(L(`Kisi din ka ticket sirf ${win} din tak raise hota hai. Uske baad yahan request likho — ${to} padh ke approve karenge, phir aap ticket raise kar paoge.`, `A day's ticket can be raised only for ${win} days. After that, write a request here — ${to} reviews it, and once it's approved you can raise the ticket.`))}</p>
+    <div class="at-mail"><div><span>${L("To", "To")}</span><b>${h(to)}</b></div><div><span>${L("Subject", "Subject")}</span><b>${h(L(`${dl} ka attendance ticket raise karne ki permission`, `Permission to raise the attendance ticket for ${dl}`))}</b></div></div>
+    <textarea class="input" id="akB" rows="7" maxlength="2000">${h(tpl)}</textarea>`,
+    foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="akSend">✉️ ${L("Request bhejo", "Send request")}</button>` });
+  const ta = $("#akB", m); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  $("#akSend", m).onclick = (e) => busy(e.currentTarget, async () => {
+    const b = ta.value.trim();
+    if (b.length < tpl.trim().length + 10) { ta.focus(); return toast(L("Wajah likho — kyun time pe ticket nahi dala", "Write the reason — why the ticket wasn't raised in time"), true); }
+    const { error } = await sb.rpc("att_late_ask", { p_day: day, p_body: b + "\n\n— " + (S.me.full_name || "") }); if (error) throw error;
+    closeModal(); toast(L(`✉️ Request ${to} ko chali gayi — approve hote hi bataenge`, `✉️ Request sent to ${to} — you'll be told when it's decided`)); viewAttendance(el);
+  });
 }
 
 // ---------------------------------------------------------------- me (or the person an Admin opened)
@@ -333,7 +392,8 @@ async function drawMe(el) {
   const mine = !A.user || A.user === S.me.id;
   const [{ data, error }, { data: lv }, { data: pr }, { data: hits }] = await Promise.all([sb.rpc("attendance_month", { p_user: A.user, p_month: A.m }), sb.rpc("my_leave", { p_user: A.user }),
     mine ? sb.from("attendance").select("punched_out_at").eq("user_id", S.me.id).eq("day", todayIso()).maybeSingle() : Promise.resolve({ data: null }),
-    sb.rpc("att_rule_hits", { p_user: A.user, p_month: A.m }).then((r) => r, () => ({ data: null }))]);
+    sb.rpc("att_rule_hits", { p_user: A.user, p_month: A.m }).then((r) => r, () => ({ data: null })),
+    mine ? sb.from("att_late_asks").select("*").eq("user_id", S.me.id).order("id", { ascending: false }).limit(20).then((r) => { A.asks = r.data || []; }, () => {}) : null]);
   if (error) throw error;
   if (lv && (!A.user || A.user === S.me.id)) A.lv = lv;
   const box = $("#atBody", el); if (!box) return;
@@ -369,12 +429,17 @@ async function drawMe(el) {
       <div class="at-leg">${["present", "short", "half_day", "absent", "leave", "wfh", "off", "holiday", "off_worked", ...(cfg.loc?.on ? ["outside"] : [])].map((k) => `<span class="at-lg ${ST[k][2]}"><i></i>${h(ST[k][1])}</span>`).join("")}</div></div>
     <div class="cols at-req">
       <div class="card"><div class="card-h"><h3>🌴 ${L("Meri leaves", "My leaves")}</h3></div><div class="card-b">${reqList(data.leaves, "leave")}</div></div>
-      <div class="card"><div class="card-h"><h3>🎫 ${L("Attendance tickets", "Attendance tickets")}</h3></div><div class="card-b">${reqList(data.tickets, "ticket")}</div></div></div>
+      <div class="card"><div class="card-h"><h3>🎫 ${L("Attendance tickets", "Attendance tickets")}</h3></div><div class="card-b">${reqList(data.tickets, "ticket")}${mine ? askList() : ""}</div></div></div>
     <p class="mu at-rule">ℹ️ ${h(L(`Office ${cfg.start}–${cfg.end} · poora din = ${hm(full)} office mein (pehli baar CRM khola → aakhri baar dikhe) · ${cfg.start} + ${cfg.grace_min} min ke baad = late · ${hm(cfg.half_min)} se kam = half day · beech mein = “Short” (half day nahi) — ticket raise karo, Admin decide karega. Har Sunday + ${(cfg.sat_off || []).map((n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th")).join(" & ")} Saturday chhutti.`,
       `Office ${cfg.start}–${cfg.end} · a full day = ${hm(full)} in office (first CRM open → last seen) · after ${cfg.start} + ${cfg.grace_min} min = late · under ${hm(cfg.half_min)} = half day · in between = “Short” (not a half day) — raise a ticket and an Admin decides. Every Sunday + ${(cfg.sat_off || []).map((n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th")).join(" & ")} Saturday off.`))} <a href="#/rules">📋 ${L("Saare office rules", "All office rules")}</a></p>`;
   $("#atBack", box)?.addEventListener("click", () => { A.user = null; A.tab = "team"; viewAttendance(el); });
   $$("[data-day]", box).forEach((b) => b.onclick = () => dayModal(days.find((d) => d.day === b.dataset.day), data, el));
   wireReqs(box, el); wireBal(box, el);
+  $$("[data-ask-tk]", box).forEach((b) => b.onclick = () => ticketForm(days.find((d) => d.day === b.dataset.askTk) || { day: b.dataset.askTk }, data, el));
+  $$("[data-ask-x]", box).forEach((b) => b.onclick = () => busy(b, async () => {
+    if (!(await confirmBox(L("Ye request wapas leni hai?", "Withdraw this request?"), L("Haan", "Yes"), { danger: true }))) return;
+    const { error } = await sb.rpc("att_late_cancel", { p_id: +b.dataset.askX }); if (error) throw error; toast(L("Request hata di", "Request withdrawn")); viewAttendance(el);
+  }));
   $$("[data-at]", el).forEach((b) => b.onclick = () => b.dataset.at === "leave" ? leaveForm(data, el) : ticketForm(null, data, el));
   if (T && !A.user && T.first_seen && !T.out) liveTick(box, T, cfg);
   $("#atPunch", box)?.addEventListener("click", (e) => punch(e.currentTarget, T, cfg, el));
@@ -501,15 +566,31 @@ function ticketForm(d, data, el) {
   const td = todayIso();
   const m = modal({ title: `🎫 ${L("Attendance ticket", "Attendance ticket")}`, body: `
     <p class="mu" style="margin-top:0;font-size:12.5px">${h(L("Kisi din ki attendance galat lagi (jaldi nikle par kaam kiya, CRM kholna bhool gaye…)? Yahan likho — Admin dekh ke theek karega.", "A day's attendance looks wrong (left early but worked, forgot to open the CRM…)? Tell us here — an Admin checks and corrects it."))}</p>
+    <div id="tkWin"></div>
     <div class="grid2"><div><label class="f">${L("Din", "Day")}</label><input class="input" type="date" id="tkD" value="${h(d?.day || td)}" max="${h(td)}" min="${h(new Date(Date.now() - 45 * 864e5).toLocaleDateString("en-CA"))}"></div>
-      <div><label class="f">${L("Kya hua", "What happened")}</label><select class="input" id="tkI">${Object.entries(ISSUE).map(([k, v]) => `<option value="${k}" ${d?.status === "absent" && k === "missed_login" ? "selected" : ""}>${h(v)}</option>`).join("")}</select></div>
-      <div><label class="f">${L("Asli aane ka time", "Actual in time")}</label><input class="input" type="time" id="tkIn" value="${h(d?.first_seen ? new Date(d.first_seen).toLocaleTimeString("en-GB", { timeZone: IST, hour: "2-digit", minute: "2-digit" }) : data.cfg.start)}"></div>
-      <div><label class="f">${L("Asli jaane ka time", "Actual out time")}</label><input class="input" type="time" id="tkOut" value="${h(data.cfg.end)}"></div></div>
-    <label class="f">${L("Kya chahiye", "Mark it as")}</label><div class="chips" id="tkW"><label class="chip on"><input type="radio" class="sr" name="tkw" value="present" checked>✅ ${L("Poora din", "Full day")}</label><label class="chip"><input type="radio" class="sr" name="tkw" value="half_day">🌓 Half day</label></div>
-    <label class="f">${L("Detail", "Details")} *</label><textarea class="input" id="tkR" rows="3" maxlength="500" placeholder="${h(L("jaise: 3 baje client visit pe gaya, 6:30 tak wahi tha", "e.g. went for a client visit at 3, was there till 6:30"))}"></textarea>`,
+      <div class="tk-x"><label class="f">${L("Kya hua", "What happened")}</label><select class="input" id="tkI">${Object.entries(ISSUE).map(([k, v]) => `<option value="${k}" ${d?.status === "absent" && k === "missed_login" ? "selected" : ""}>${h(v)}</option>`).join("")}</select></div>
+      <div class="tk-x"><label class="f">${L("Asli aane ka time", "Actual in time")}</label><input class="input" type="time" id="tkIn" value="${h(d?.first_seen ? new Date(d.first_seen).toLocaleTimeString("en-GB", { timeZone: IST, hour: "2-digit", minute: "2-digit" }) : data.cfg.start)}"></div>
+      <div class="tk-x"><label class="f">${L("Asli jaane ka time", "Actual out time")}</label><input class="input" type="time" id="tkOut" value="${h(data.cfg.end)}"></div></div>
+    <label class="f tk-x">${L("Kya chahiye", "Mark it as")}</label><div class="chips" id="tkW"><label class="chip on"><input type="radio" class="sr" name="tkw" value="present" checked>✅ ${L("Poora din", "Full day")}</label><label class="chip"><input type="radio" class="sr" name="tkw" value="half_day">🌓 Half day</label></div>
+    <label class="f tk-x">${L("Detail", "Details")} *</label><textarea class="input" id="tkR" rows="3" maxlength="500" placeholder="${h(L("jaise: 3 baje client visit pe gaya, 6:30 tak wahi tha", "e.g. went for a client visit at 3, was there till 6:30"))}"></textarea>`,
     foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="tkGo">${L("Ticket bhejo", "Send ticket")}</button>` });
   $$("#tkW input", m).forEach((x) => x.onchange = () => $$("#tkW .chip", m).forEach((c) => c.classList.toggle("on", c.querySelector("input").checked)));
+  // ticket window: a day's ticket only for `ticket_days` days — later, a request to the reviewer first
+  const win = winDays(data.cfg); let closed = false;
+  const chk = () => {
+    const d0 = $("#tkD", m).value, pend = d0 && askPending(d0);
+    closed = !!d0 && daysAgo(d0) > win && !askOpen(d0);
+    $("#tkWin", m).innerHTML = closed ? `<div class="banner warn at-winb">⏳ <div><b>${h(L(`Is din ka ticket window band ho gaya (${win} din)`, `This day's ticket window is closed (${win} days)`))}</b><br>
+      <span>${h(pend ? L(`Aapki request ${reviewerName(data.cfg)} ke paas pending hai — approve hote hi ticket raise kar paoge.`, `Your request is pending with ${reviewerName(data.cfg)} — you can raise the ticket once it's approved.`)
+        : L(`Pehle ${reviewerName(data.cfg)} ko request likho. Approve hone ke baad ticket raise hoga.`, `First write a request to ${reviewerName(data.cfg)}. Once it's approved you can raise the ticket.`))}</span></div></div>`
+      : (d0 && askOpen(d0) ? `<div class="banner at-winb">✔ ${h(L("Request approve hai — is din ka ticket ek baar raise kar sakte ho", "Your request is approved — you can raise this day's ticket once"))}</div>` : "");
+    const go = $("#tkGo", m); go.disabled = closed && !!pend;
+    go.textContent = closed ? (pend ? "⏳ " + L("Request pending", "Request pending") : "✉️ " + L("Request likho", "Write a request")) : L("Ticket bhejo", "Send ticket");
+    $$(".tk-x, #tkW, #tkR", m).forEach((x) => { x.hidden = closed; });
+  };
+  $("#tkD", m).addEventListener("change", chk); chk();
   $("#tkGo", m).onclick = (e) => busy(e.target, async () => {
+    if (closed) { const d0 = $("#tkD", m).value; closeModal(); return lateAskForm(d0, data, el); }
     const r = $("#tkR", m).value.trim(); if (r.length < 3) { $("#tkR", m).focus(); return toast(L("Thoda detail likho", "Write a few details"), true); }
     const { error } = await sb.rpc("att_request", { p_day: $("#tkD", m).value, p_issue: $("#tkI", m).value, p_want: $("[name=tkw]:checked", m).value, p_in: $("#tkIn", m).value || null, p_out: $("#tkOut", m).value || null, p_reason: r });
     if (error) throw error;
