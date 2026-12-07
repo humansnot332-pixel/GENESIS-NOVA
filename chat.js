@@ -197,13 +197,13 @@ async function drawList(el, v) {
   const box = $1("#chList", el); if (!box) return;
   const q = ($1("#chQ", el)?.value || "").trim().toLowerCase();
   const hit = (c) => !q || titleOf(c).toLowerCase().includes(q) || (c.last?.body || "").toLowerCase().includes(q);
-  const secs = [["dm", L("👤 Direct", "👤 Direct")], ["tag", L("🏷 Tag waale chats", "🏷 Tagged chats")], ["record", L("📄 Lead / RFQ / Quote ke chats", "📄 Lead / RFQ / Quote chats")], ["group", L("👥 Groups", "👥 Groups")]];
+  const secs = [["dm", L("Direct", "Direct")], ["tag", L("Tag waale chats", "Tagged chats")], ["record", L("Lead / RFQ / Quote ke chats", "Lead / RFQ / Quote chats")], ["group", L("Groups", "Groups")]];
   const kindOf = (c) => (c.kind === "announce" ? "group" : c.kind);
   const sorted = [...ST.list].sort((a, b) => (b.kind === "announce") - (a.kind === "announce") || 0);
   let html = secs.map(([k, lab]) => {
     const rows = (k === "group" ? sorted : ST.list).filter((c) => kindOf(c) === k && hit(c));
     if (!rows.length) return "";
-    return `<div class="ch-sec">${lab}</div>` + rows.map((c) => rowHtml(c, v)).join("");
+    return `<div class="ch-sec"><span>${lab}</span><span class="n">${rows.length}</span></div>` + rows.map((c) => rowHtml(c, v)).join("");
   }).join("");
   if (!html && !q) html = `<div class="empty" style="padding:20px">${h(L("Abhi koi chat nahi — ＋ dabao", "No chats yet — press ＋"))}</div>`;
   box.innerHTML = html + (q.length >= 2 ? `<div class="ch-sec">${h(L("🔎 Messages + files", "🔎 Messages + files"))}</div><div id="chFound"><div class="mu" style="padding:6px 12px;font-size:12.5px">…</div></div>` : "");
@@ -222,20 +222,22 @@ async function drawList(el, v) {
 }
 function lastLine(c) {
   const l = c.last; if (!l) return "";
-  const who = l.user_id === me() ? L("Aap: ", "You: ") : c.kind !== "dm" && l.kind !== "system" ? first(l.user_id) + ": " : "";
+  if (l.kind === "system") return l.body || "";          // "Mohnish added: Tarun" — not something "You" wrote
+  const who = l.user_id === me() ? L("Aap: ", "You: ") : c.kind !== "dm" ? first(l.user_id) + ": " : "";
   if (l.deleted) return who + L("🚫 message hata diya", "🚫 message deleted");
   if (l.kind === "poll") return who + "📊 " + (l.q || "");
   return who + (l.body || (l.files ? "📎 " + (l.fnames || "file") : l.card ? (REC_IC[l.card] || "📎") + " card" : ""));
 }
 function rowHtml(c, v) {
   const o = others(c);
-  const pic = c.kind === "dm" ? `<span class="av-w">${avatar(person(o[0]) || { id: o[0], full_name: "?" }, 36)}${online(person(o[0])) ? '<span class="dot ok"></span>' : ""}</span>`
-    : c.kind === "announce" ? `<span class="ch-ic">📢</span>` : c.kind === "record" ? `<span class="ch-ic">${REC_IC[c.rec_type] || "📄"}</span>`
-    : `<span class="ch-stack">${o.slice(0, 3).map((x) => avatar(person(x) || { id: x }, 24)).join("")}</span>`;
-  const n = +c.unread || 0;
+  const pic = c.kind === "dm" ? `<span class="av-w">${avatar(person(o[0]) || { id: o[0], full_name: "?" }, 40)}${online(person(o[0])) ? '<span class="dot ok"></span>' : ""}</span>`
+    : c.kind === "announce" ? `<span class="ch-ic ann">📢</span>` : c.kind === "record" ? `<span class="ch-ic">${REC_IC[c.rec_type] || "📄"}</span>`
+    : o.length < 2 ? `<span class="ch-ic grp">${h((titleOf(c).match(/[A-Za-z0-9]/g) || ["#"]).slice(0, 2).join("").toUpperCase())}</span>`
+    : `<span class="ch-pair">${o.slice(0, 2).map((x) => avatar(person(x) || { id: x }, 26)).join("")}${o.length > 2 ? `<span class="more">+${o.length - 2}</span>` : ""}</span>`;
+  const n = +c.unread || 0, sys = c.last?.kind === "system", line = lastLine(c);
   return `<button class="ch-row ${v.chat?.id === c.id ? "on" : ""} ${n ? "unread" : ""}" data-cv="${c.id}">${pic}
     <span class="t"><span class="r1"><b>${h(titleOf(c))}</b><small>${h(shortWhen(c.last?.at || c.last_at))}</small></span>
-    <span class="r2"><span class="l">${h(lastLine(c))}</span>${c.muted ? `<span title="${h(L("Mute", "Muted"))}">🔕</span>` : ""}${n ? `<span class="ch-n ${c.urgent ? "urg" : c.mention ? "at" : ""}">${c.urgent ? "🔴" : c.mention ? "@" : ""}${n > 99 ? "99+" : n}</span>` : ""}</span></span></button>`;
+    <span class="r2"><span class="l ${sys ? "sys" : ""} ${line ? "" : "none"}">${h(line || L("Abhi koi message nahi", "No messages yet"))}</span>${c.muted ? `<span title="${h(L("Mute", "Muted"))}">🔕</span>` : ""}${n ? `<span class="ch-n ${c.urgent ? "urg" : c.mention ? "at" : ""}">${c.urgent ? "🔴" : c.mention ? "@" : ""}${n > 99 ? "99+" : n}</span>` : ""}</span></span></button>`;
 }
 
 // ---------------------------------------------------------------- a record's chat in a side panel (Lead / RFQ / Quote / OBF)
