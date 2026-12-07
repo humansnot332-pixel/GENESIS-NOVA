@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-admin.js · Team, Company settings, Automation, Audit log (from main.js, loaded on first use)
 // =====================================================================
-import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
+import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, telHref, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
 import { L } from "./i18n.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
@@ -14,7 +14,47 @@ import { VIEWS, rolePages, PAGEABLE, TITLES, $$, $, ACT, pwOk, softRefresh, refr
 // ---------------------------------------------------------------------
 //  TEAM (admin)
 // ---------------------------------------------------------------------
+// ---- everyone who isn't an Admin: read-only team directory (who's who, contact, message) ----
+let dirQ = "";
+async function teamDirectory(el) {
+  const [tm] = await Promise.all([import("./teams.js"), loadTeam()]);
+  const me = S.me?.id;
+  const hay = (u) => [u.full_name, u.designation, roleLabel(u), tm.teamName(u.team_id), u.location, u.email].join(" ").toLowerCase();
+  const card = (u) => {
+    const on = online(u), boss = u.reports_to && S.teamById.get(u.reports_to), wa = waHref(u.whatsapp || u.phone);
+    return `<div class="dir-card"><div class="tm-person"><span class="av-w">${AV.avatar(u, 48)}<span class="dot ${on ? "on" : ""}" title="${on ? "Online" : "Offline"}"></span></span>
+      <div class="tm-pi"><div class="tm-pn"><b>${h(u.full_name)}</b>${u.id === me ? `<span class="badge">${L("Aap", "You")}</span>` : ""}</div>
+        <div class="dir-role">${h(u.designation || roleLabel(u))}</div>
+        <div class="dir-seen">${on ? `<span class="dir-on">● Online</span>` : u.last_seen ? h(L("Last seen ", "Last seen ") + ago(u.last_seen)) : ""}</div></div></div>
+      ${u.team_id || u.location ? `<div class="tm-tags">${u.team_id ? `<span class="badge acc">${ic("users")} ${h(tm.teamName(u.team_id))}</span>` : ""}${u.location ? `<span class="badge">📍 ${h(u.location)}</span>` : ""}</div>` : ""}
+      ${u.about ? `<p class="dir-about">${h(u.about)}</p>` : ""}
+      ${boss ? `<div class="dir-line">${L("Report karte hain", "Reports to")} <b>${h(boss.full_name)}</b></div>` : ""}
+      <div class="dir-acts">${u.id !== me ? `<button class="btn sm primary" data-dm="${h(u.id)}">${ic("chat")} Message</button>` : ""}
+        ${u.phone ? `<a class="btn sm icon" href="${h(telHref(u.phone))}" title="${h(L("Call karo", "Call") + " · " + u.phone)}" aria-label="${h(L("Call karo", "Call"))}">${ic("phone")}</a>` : ""}
+        ${wa ? `<a class="btn sm icon" href="${h(wa)}" target="_blank" rel="noopener" title="WhatsApp" aria-label="WhatsApp">${ic("wa")}</a>` : ""}
+        ${u.email ? `<a class="btn sm icon" href="mailto:${h(u.email)}" title="${h(u.email)}" aria-label="Email">${ic("mail")}</a>` : ""}</div></div>`;
+  };
+  const act = S.team.filter((u) => u.active !== false);
+  el.innerHTML = `<div class="toolbar"><span class="mu">${act.length} ${L("log", "people")} · ${act.filter(online).length} online</span><span class="sp" style="flex:1"></span>
+    <input class="input dir-q" id="dirQ" type="search" placeholder="${h(L("Naam / role / team dhundo…", "Search name, role, team…"))}" aria-label="${h(L("Team mein dhundo", "Search the team"))}"></div>
+  <div class="dir-grid" id="dirGrid"></div>`;
+  const grid = $("#dirGrid", el), qi = $("#dirQ", el);
+  const draw = () => { const q = dirQ.trim().toLowerCase(), list = act.filter((u) => !q || hay(u).includes(q));
+    grid.innerHTML = list.length ? list.map(card).join("") : `<div class="empty">${h(L("Koi nahi mila", "No one found"))}</div>`; };
+  qi.value = dirQ; qi.oninput = () => { dirQ = qi.value; draw(); };
+  grid.onclick = async (e) => {
+    const b = e.target.closest("[data-dm]"); if (!b || b.disabled) return;
+    b.disabled = true;
+    const { data, error } = await sb.rpc("chat_open", { p_users: [b.dataset.dm] });
+    b.disabled = false;
+    if (error || !data) return toast(error ? friendly(error) : L("Chat nahi khula", "Couldn't open the chat"), true);
+    location.hash = "#/chat/" + data;
+  };
+  draw();
+}
+
 VIEWS.team = async (el) => {
+  if (!isAdmin()) return teamDirectory(el);
   const [tm, , { data: cnt0 }, { data: subs }, { data: ob }] = await Promise.all([
     import("./teams.js"),
     loadTeam(),
