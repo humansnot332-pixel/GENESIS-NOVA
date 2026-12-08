@@ -641,7 +641,7 @@ VIEWS.company = async (el) => {
     ${bannerCard(ro)}
     ${trackCard(m.mail_track || {}, ro)}
     ${isMgr() ? `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>📦 ${L("Purana ERP data", "Old ERP data")}</h3></div><div class="card-b">
-      <p class="mu" style="font-size:12.5px;margin-top:0">${L("Har employee ko sirf apni quotations, renewals aur OBF dikhte hain (Admin / Manager ko sab). ERP se aayi quotations aur renewals abhi sirf Admin / Manager dekh sakte hain. Chalu karoge toh sab employees inhe <b>dekh</b> sakenge — badal nahi sakenge.", "Each employee sees only their own quotations, renewals and OBFs (Admin / Manager see all). Quotations and renewals from the old ERP are for Admin / Manager only. Turn this on and every employee can <b>see</b> them — not change them.")}</p>
+      <p class="mu" style="font-size:12.5px;margin-top:0">${L("Har employee ko sirf apni quotations, renewals aur OBF dikhte hain (Admin / Manager ko sab). ERP se aayi quotations aur renewals abhi sirf Admin / Manager dekh sakte hain. Chalu karoge toh sab employees (team wale bhi) inhe <b>dekh</b> sakenge — badal nahi sakenge. Automation → <b>Privacy</b> “Sirf apna data” ON ho toh har employee ko sirf <b>apne naam se bani</b> ERP quotations (ERP mein “Banayi: naam”) + apne customers ki ERP history dikhegi.", "Each employee sees only their own quotations, renewals and OBFs (Admin / Manager see all). Quotations and renewals from the old ERP are for Admin / Manager only. Turn this on and every employee (team members too) can <b>see</b> them — not change them. With Automation → <b>Privacy</b> “Own data only” on, each employee sees only the ERP quotations <b>made under their own name</b> (“Banayi: name” in the ERP) + the ERP history of their own customers.")}</p>
       <label class="check"><input type="checkbox" id="erpPub" ${m.erp_access?.public ? "checked" : ""} ${ro ? "disabled" : ""}> ${L("ERP ka purana data sab employees ko dikhao", "Show the old ERP data to every employee")}</label></div></div>` : ""}
     ${brandCard(m.branding || {}, ro)}
     ${outlookCard(m.outlook || {}, ro)}
@@ -772,7 +772,7 @@ VIEWS.automation = async (el) => {
           <li>${L("Apne leads + free pool (jo kisi ke naam nahi) — naya lead lock kar sake", "Own leads + the free pool (no owner) — to pick new leads")}</li>
           <li>${L("Apne RFQs + bina owner wale RFQs", "Own RFQs + unclaimed RFQs")}</li>
           <li>${L("Apni quotations, OBF, orders, renewals, emails, tasks, visits", "Own quotations, OBFs, orders, renewals, emails, tasks, visits")}</li>
-          <li>${L("Apne customers ki purani ERP history", "Old ERP history of own customers")}</li>
+          <li>${L("Purana ERP data: apne naam se bani quotations + apne customers ki history (naam CRM profile jaisa hi hona chahiye)", "Old ERP data: quotations made under their own name + their customers' history (the name must match the CRM profile)")}</li>
           <li>${L("Tickets: jo use diye gaye / usne banaye / apne customers ke / bina engineer wale", "Tickets: assigned to / made by them, their customers', unassigned")}</li></ul></div>
         <div><b>🚫 ${L("Nahi dikhega", "Hidden")}</b><ul>
           <li>${L("Dusre employee ke leads, unki call history, unke RFQs", "Other employees' leads, their call history, their RFQs")}</li>
