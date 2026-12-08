@@ -242,8 +242,8 @@ function drawTab(el) {
 // ---- Form 16 (TDS certificate) — HR uploads, the employee only views / downloads (migration 154)
 function f16Section() {
   const list = F.d.docs.filter((f) => f.kind === "form16").sort((a, b) => (b.fy || "").localeCompare(a.fy || "") || b.id - a.id);
-  const rows = list.map((f) => `<li class="hr-f ok"><b class="hr-fy">FY ${h(f.fy || "—")}</b><button type="button" class="hr-fn" data-a="view" data-id="${f.id}">📄 <span>${h(f.name)}</span></button>
-      <span class="mu">${h(size(f.size))} · ${h(dt(f.uploaded_at))}</span>
+  const rows = list.map((f) => `<li class="hr-f ok f16r"><b class="hr-fy">FY ${h(f.fy || "—")}</b>
+      <div class="f16n"><button type="button" class="hr-fn" data-a="view" data-id="${f.id}">📄 <span>${h(f.name)}</span></button><small class="mu">${h(size(f.size))} · ${h(dt(f.uploaded_at))}</small></div>
       <span class="hr-fa"><button type="button" class="btn sm" data-a="f16dl" data-id="${f.id}">${ic("download")}${h(L("Download", "Download"))}</button>${F.hr ? `<button type="button" class="btn ghost icon sm" data-a="del" data-id="${f.id}" aria-label="${h(L("Hatao", "Delete"))}">${ic("trash")}</button>` : ""}</span></li>`).join("");
   const up = F.hr ? `<div class="hr-f16up">${fySelect("f16Fy")}<label class="btn sm hr-up primary">${ic("upload")}${h(L("Form 16 upload (PDF)", "Upload Form 16 (PDF)"))}<input type="file" class="sr" data-up="form16" accept="application/pdf"></label></div>` : "";
   const empty = `<p class="mu hr-f16e">${h(F.hr ? L("Abhi koi Form 16 nahi daala. FY chuno aur PDF upload karo — employee ko notification jayega.", "No Form 16 uploaded yet. Pick the FY and upload the PDF — the employee gets a notification.")

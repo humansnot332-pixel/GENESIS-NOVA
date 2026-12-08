@@ -2610,8 +2610,17 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .pc-own-b .busy { opacity: .6; pointer-events: none; }
 /* Form 16 (v212) */
 .hr-f16 .hr-doc { border-left-color: var(--accent, var(--line-2)); }
-.hr-fy { font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); white-space: nowrap; }
-.hr-f16up { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .hr-f16up select { width: auto; min-width: 140px; }
+.hr-fy { font-size: 12.5px; line-height: 1; padding: 6px 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); white-space: nowrap; }
+.hr-f.f16r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 10px; }
+.f16n { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .f16n small { font-size: 12px; }
+.f16r .hr-fa { margin: 0; align-items: center; } .f16r .hr-fa .btn { height: 32px; } .f16r .hr-fa .btn.icon { width: 32px; }
+.hr-f16up { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hr-f16up select.input, .hr-f16up .btn { height: 38px; } .hr-f16up select.input { width: auto; min-width: 150px; padding-block: 0; } .hr-f16up .btn { padding: 0 14px; }
+@media (max-width: 640px) {
+  .hr-f.f16r { grid-template-columns: minmax(0, 1fr) auto; }
+  .f16r .hr-fy { grid-column: 1; justify-self: start; } .f16r .f16n { grid-column: 1; grid-row: 2; } .f16r .hr-fa { grid-column: 2; grid-row: 1 / span 2; }
+  .hr-f16up > * { flex: 1 1 100%; } .hr-f16up select.input { width: 100%; } .hr-f16up .btn { justify-content: center; }
+}
 .hr-f16e { margin: 0; font-size: 13px; }
 .f16b { display: flex; flex-direction: column; gap: 10px; } .f16b-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; } .f16b-top select { width: auto; min-width: 150px; }
 .f16b .tbl select { min-width: 200px; max-width: 100%; } .f16b .tbl td { vertical-align: middle; } .f16b .co { display: block; word-break: break-all; }
