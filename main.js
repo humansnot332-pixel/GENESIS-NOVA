@@ -308,6 +308,7 @@ HOOK.openLead = (id, o) => openLead(id, o);
 HOOK.softRefresh = () => softRefresh();
 HOOK.refreshBadges = () => refreshBadges();
 HOOK.openRfq = (r) => rfqForm(r);
+HOOK.profileSignal = (what = {}) => { try { channel?.send({ type: "broadcast", event: "prof", payload: { id: S.me.id, ...what } }); } catch { /* the 2-minute team refresh still catches it */ } };
 HOOK.newQuote = (q0) => quoteEditor(q0);
 // Inbox → "Make ticket": the new ticket opens right away (with the mail's pictures / files)
 HOOK.openTicket = (t) => ticketForm(t, (row) => row?.id && ticketView(row.id));
@@ -663,12 +664,28 @@ function lockSignal(entity, id, owner_id, lock_until) {
   try { channel?.send({ type: "broadcast", event: "lock", payload: { e: entity, id, owner_id: owner_id || null, lock_until: lock_until || null } }); } catch { /* the database echo still comes */ }
 }
 const lockChanged = (p) => p.eventType === "UPDATE" && p.old && "owner_id" in p.old && (p.old.owner_id !== p.new.owner_id || p.old.lock_until !== p.new.lock_until);
+// someone changed their photo / intro / name → fetch the team again (one small call) and redraw the pictures — no refresh needed
+let profT = null; const profIntro = new Set();
+function onProfSignal(x) {
+  if (!x?.id) return;
+  if (x.intro) profIntro.add(x.id);
+  clearTimeout(profT);
+  profT = setTimeout(async () => {
+    try {
+      await loadTeam();
+      if (x.id === S.me.id) await reloadMe();   // my other device
+      if (profIntro.size) { const ids = [...profIntro]; profIntro.clear(); import("./pcard.js").then((p) => ids.forEach((i) => p.dropIntroCache(i))).catch(() => {}); }
+      await AV.syncAvatars(); updateOnline();
+    } catch { /* next team refresh */ }
+  }, 400);
+}
 function subscribeRealtime() {
   channel = sb.channel("crm")
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "rfqs" }, (p) => {
       toast(`📨 Naya RFQ: ${p.new.company} — ${p.new.product || ""}`); badgesSoon(300);
       if (["rfqs", "dashboard"].includes(S.route)) liveRefresh(300);
     })
+    .on("broadcast", { event: "prof" }, ({ payload: x }) => onProfSignal(x))
     .on("broadcast", { event: "lock" }, ({ payload: x }) => {
       if (!x || !["lead", "rfq"].includes(x.e) || !Number.isFinite(+x.id)) return;
       applyLock(x.e, { id: +x.id, owner_id: x.owner_id || null, lock_until: x.lock_until || null });

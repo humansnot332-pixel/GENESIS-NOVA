@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-profile.js · My profile (from main.js, loaded on first use)
 // =====================================================================
-import { S, modal, h, roleLabel, isMgr, SIG_STYLES, sigStyle, canAnim, canSig, confirmBox, toast, friendly, mailHtml, closeModal, busy, sb, loadTeam } from "./core.js";
+import { S, modal, h, roleLabel, isMgr, SIG_STYLES, sigStyle, canAnim, canSig, confirmBox, toast, friendly, mailHtml, closeModal, busy, sb, loadTeam, HOOK } from "./core.js";
 import { L, isEn, getLang, setLang } from "./i18n.js";
 import * as AV from "./avatars.js";
 import { mySignature, defaultSignature } from "./comms.js";
@@ -36,7 +36,7 @@ function wireSig(m) {
     const t = $("#sgThumb", m);
     $("#sgBtns", m).innerHTML = `<label class="btn sm" for="sgFile">🎞 ${S.me.intro_at ? L("Intro badlo", "Change intro") : L("Intro photo / GIF lagao", "Add an intro picture / GIF")}</label>${S.me.intro_at ? `<button type="button" class="btn sm" id="sgPlay">▶ ${L("Dekho", "Watch")}</button><button type="button" class="btn sm ghost" id="sgRm">${L("Hatao", "Remove")}</button>` : ""}`;
     t.style.backgroundImage = ""; t.textContent = "🎞";
-    if (S.me.intro_at) { const { data } = await sb.from("profile_intros").select("img").eq("user_id", S.me.id).maybeSingle(); if (data?.img) { t.style.backgroundImage = `url("${data.img}")`; t.textContent = ""; } }
+    if (S.me.intro_at) { const r = await import("./pcard.js").then((p) => p.introOf(S.me)).catch(() => null); if (r?.img) { t.style.backgroundImage = `url("${r.img}")`; t.textContent = ""; } }
     $("#sgPlay", m)?.addEventListener("click", () => { closeModal(); setTimeout(() => import("./pcard.js").then((p) => p.openPerson(S.me.id, document.querySelector(".me-btn .av"))), 250); });
     $("#sgRm", m)?.addEventListener("click", async () => {
       if (!(await confirmBox(L("Intro photo hatani hai?", "Remove your intro picture?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
@@ -113,14 +113,19 @@ ACT.profile = () => {
     $("#pfBtns", m).innerHTML = `<label class="btn sm" for="pfFile">📷 ${S.me.avatar_at ? L("Photo badlo", "Change photo") : L("Photo lagao", "Add a photo")}</label>${S.me.avatar_at ? `<button type="button" class="btn sm ghost" id="pfRm">${L("Hatao", "Remove")}</button>` : ""}`;
     $("#pfRm", m)?.addEventListener("click", async () => {
       if (!(await confirmBox(L("Apni photo hatani hai?", "Remove your photo?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
-      try { await AV.setMyPhoto(null); photoBtns(); toast(L("Photo hata di", "Photo removed")); } catch (er) { toast(friendly(er), true); }
+      const done = AV.setMyPhoto(null); photoBtns();
+      try { await done; toast(L("Photo hata di", "Photo removed")); } catch (er) { photoBtns(); toast(friendly(er), true); }
     });
   };
   photoBtns();
   $("#pfFile", m).onchange = async (e) => {
     const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     const box = $(".pf-ph", m); box.classList.add("busy");
-    try { await AV.setMyPhoto(await AV.photoToDataUrl(f, 160, canAnim(S.me))); photoBtns(); toast(L("📷 Photo lag gayi", "📷 Photo updated")); }
+    try {
+      const done = AV.setMyPhoto(await AV.photoToDataUrl(f, 160, canAnim(S.me))); photoBtns(); box.classList.remove("busy");   // seen at once
+      try { await done; } catch (e2) { photoBtns(); throw e2; }
+      toast(L("📷 Photo lag gayi", "📷 Photo updated"));
+    }
     catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /anim browser/.test(er?.message) ? L("Animated photo ke liye Chrome / Edge use karo (ya chhota GIF lo)", "For an animated photo use Chrome / Edge (or a smaller GIF)") : /too big/.test(er?.message) ? L("Photo bahut bhaari hai — dusri try karo", "That photo is too heavy — try another") : friendly(er), true); }
     finally { box.classList.remove("busy"); }
   };
@@ -145,14 +150,22 @@ ACT.profile = () => {
     const upd = { full_name: n || S.me.full_name, designation: $("#pd", m).value.trim() || null, phone: $("#pph", m).value.trim() || null, mail_provider: $("#pmp", m).value, lang: $("#plang", m).value,
       whatsapp: wa || null, birthday: d0 ? `${m0}-${d0}` : null, location: $("#ploc", m).value.trim() || null, about: ab.value.trim() || null, sig_style: sigPick, ...sigValues(m) };
     { const sg = $("#psig", m).value.trim().slice(0, 600); upd.signature = !sg || sg === defaultSignature({ ...S.me, ...upd }).trim() || sg === defaultSignature(S.me).trim() ? null : sg; }
-    if (upd.lang !== getLang()) setLang(upd.lang);
+    const langChanged = upd.lang !== getLang();
+    if (langChanged) setLang(upd.lang);
     { const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id); if (error) throw error; Object.assign(S.me, upd); }
     if (p1) {
       if (p1 !== p2) return toast("Password match nahi hua", true);
       if (!pwOk(p1)) return toast("10+ chars, letters + number", true);
       const { error } = await sb.auth.updateUser({ password: p1 }); if (error) throw error;
     }
-    closeModal(); toast("Saved ✔"); await loadTeam(); renderShell(); route();
+    closeModal(); toast("Saved ✔");
+    HOOK.profileSignal({ info: 1 });
+    if (langChanged) { await loadTeam(); renderShell(); route(); return; }
+    const t = S.teamById?.get(S.me.id); if (t) Object.assign(t, upd);   // v208: patch what shows my name, no page rebuild
+    const mb = document.querySelector(".me-btn");
+    if (mb) { mb.querySelector(".me-t b").textContent = S.me.full_name; mb.querySelector(".me-t small").textContent = S.me.designation || roleLabel(S.me);
+      mb.title = `${L("Mera profile", "My profile")} — ${S.me.full_name}${S.me.designation ? " · " + S.me.designation : ""}`; }
+    AV.paintAvatars();
   });
 };
 

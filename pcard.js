@@ -6,7 +6,7 @@
 //   black + red card with a spinning ring, their message + highlights, and — if they turned it on —
 //   a 1-second intro picture that floats in the middle, a soft "snap", then glides into their ring.
 // =====================================================================
-import { S, h, sb, online, ago, roleLabel, waHref, canSig, toast, friendly, ic } from "./core.js";
+import { S, h, sb, online, ago, roleLabel, waHref, canSig, toast, friendly, ic, HOOK } from "./core.js";
 import { L } from "./i18n.js";
 import * as AV from "./avatars.js";
 import { ACT } from "./main.js";
@@ -20,7 +20,7 @@ const wide = () => matchMedia("(min-width: 820px) and (min-height: 520px)").matc
 
 // ---------------------------------------------------------------- intro pictures (kept in memory per change)
 const INTRO = new Map();      // `${id}|${intro_at}` → { img, w, h }
-async function introOf(u) {
+export async function introOf(u) {
   const k = `${u.id}|${u.intro_at}`;
   if (INTRO.has(k)) return INTRO.get(k);
   const { data } = await sb.from("profile_intros").select("img, w, h").eq("user_id", u.id).maybeSingle();
@@ -172,8 +172,9 @@ function wire(root, u) {
     const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     const lb = e.target.closest("label"); lb.classList.add("busy");
     try {
-      await setMyIntro(await introFromFile(f));
-      if (S.me.sig_intro === false) { await sb.from("profiles").update({ sig_intro: true }).eq("id", S.me.id); S.me.sig_intro = true; const t = S.teamById?.get(S.me.id); if (t) t.sig_intro = true; }
+      const turnOn = S.me.sig_intro === false ? sb.from("profiles").update({ sig_intro: true }).eq("id", S.me.id) : null;   // together with the upload
+      await Promise.all([setMyIntro(await introFromFile(f)), turnOn]);
+      if (turnOn) { S.me.sig_intro = true; const t = S.teamById?.get(S.me.id); if (t) t.sig_intro = true; }
       toast(L("🎞 Intro lag gaya — dekho", "🎞 Intro saved — watch it"));
       openPerson(S.me.id, root.querySelector(".pc-pic"), { intro: true });
     } catch (er) { toast(/not an image/.test(er?.message) ? L("Ye photo nahi hai", "That isn't a picture") : /too big/.test(er?.message) ? L("Bahut bhaari hai (GIF 2 MB tak) — chhota GIF lo", "Too heavy (GIF up to 2 MB) — use a smaller GIF") : friendly(er), true); }
@@ -268,4 +269,6 @@ export async function setMyIntro(v) {
   const { data } = await sb.from("profiles").select("intro_at").eq("id", S.me.id).maybeSingle();
   dropIntroCache(S.me.id);
   S.me.intro_at = data?.intro_at || null; const t = S.teamById?.get(S.me.id); if (t) t.intro_at = S.me.intro_at;
+  if (v && S.me.intro_at) INTRO.set(`${S.me.id}|${S.me.intro_at}`, { img: v.img, w: v.w || 16, h: v.h || 9 });   // v208: no download of what we just sent
+  HOOK.profileSignal({ intro: 1 });
 }

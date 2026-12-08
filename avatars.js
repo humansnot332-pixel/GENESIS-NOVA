@@ -5,7 +5,7 @@
 //   • avatar(u) draws a round picture, or the initials on a colour that is always the same per person
 //   • birthdays: who has one today / tomorrow (MM-DD, no year)
 // =====================================================================
-import { sb, S, h, initials } from "./core.js";
+import { sb, S, h, initials, HOOK } from "./core.js";
 
 const KEY = "crm_avatars_v1";
 let MEM = null;
@@ -115,20 +115,25 @@ export async function photoToDataUrl(file, size = 160, anim = true) {
   throw new Error("too big");
 }
 
-/** save / remove my picture; the server stamps avatar_at, we keep the picture right away */
-export async function setMyPhoto(url) {
-  if (url) {
-    const { error } = await sb.from("profile_avatars").upsert({ user_id: S.me.id, img: url, updated_at: new Date().toISOString() });
-    if (error) throw error;
-  } else {
-    const { error } = await sb.from("profile_avatars").delete().eq("user_id", S.me.id);
-    if (error) throw error;
-  }
-  const { data } = await sb.from("profiles").select("avatar_at").eq("id", S.me.id).single();
-  const at = data?.avatar_at || null;
-  S.me.avatar_at = at; const t = S.teamById?.get(S.me.id); if (t) t.avatar_at = at;
-  const m = store(); if (url && at) m[S.me.id] = { at, img: url }; else delete m[S.me.id];
-  keep(); paintAvatars();
+/** save / remove my picture (v208: shown everywhere at once — before the server answers; undone if it fails).
+ *  The synchronous part runs before the first await, so the caller can redraw its buttons right after calling. */
+export function setMyPhoto(url) {
+  const me = S.me.id, m = store(), was = { at: S.me.avatar_at, c: m[me] };
+  const setAt = (at) => { S.me.avatar_at = at; const t = S.teamById?.get(me); if (t) t.avatar_at = at; };
+  setAt(url ? "local:" + Date.now() : null);
+  if (url) m[me] = { at: S.me.avatar_at, img: url }; else delete m[me];
+  paintAvatars();
+  return (async () => {
+    try {
+      const { error } = url ? await sb.from("profile_avatars").upsert({ user_id: me, img: url, updated_at: new Date().toISOString() })
+        : await sb.from("profile_avatars").delete().eq("user_id", me);
+      if (error) throw error;
+    } catch (e) { setAt(was.at); if (was.c) m[me] = was.c; else delete m[me]; paintAvatars(); throw e; }
+    const { data } = await sb.from("profiles").select("avatar_at").eq("id", me).single();
+    const at = data?.avatar_at || null;
+    setAt(at); if (url && at) m[me] = { at, img: url }; else delete m[me];
+    keep(); HOOK.profileSignal({ photo: 1 });
+  })();
 }
 
 // ---------------------------------------------------------------- birthdays
