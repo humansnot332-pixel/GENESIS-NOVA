@@ -3,6 +3,7 @@
 // =====================================================================
 import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
 import { L } from "./i18n.js";
+import { CONFIG } from "./config.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as TM from "./teams.js";
@@ -781,7 +782,7 @@ VIEWS.automation = async (el) => {
       <p class="mu" style="font-size:12px;margin:8px 0 0">${L("Ye rule database mein laga hai — koi employee app ke bahar se bhi dusre ka data nahi nikaal sakta. Band karte hi sab pehle jaisa.", "This rule lives in the database — nobody can read others' data even from outside the app. Turning it off restores the old behaviour.")}</p>
     </div></div>
   <div class="card sec" id="autoCard"><div class="card-h"><h3>⚡ ${L("Auto follow-up & reminders", "Auto follow-ups & reminders")}</h3><span class="sp"></span>${isAdmin() ? `<button class="btn sm" id="auRun">▶ ${L("Abhi chalao", "Run now")}</button>` : ""}</div><div class="card-b" id="auBody"><div class="mu">…</div></div></div>
-  <div class="card sec" id="rfqSrc"><div class="card-h"><h3>📨 ${L("RFQ apne aap — 4 raaste", "RFQs automatically — 4 ways")}</h3></div><div class="card-b"><div class="grid2">
+  <div class="card sec" id="rfqSrc"><div class="card-h"><h3>📨 ${L("RFQ apne aap — 5 raaste", "RFQs automatically — 5 ways")}</h3></div><div class="card-b"><div class="grid2">
     <div><b>1. IndiaMART</b> <span id="imState" class="mu">…</span>
       ${isAdmin() ? `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:nowrap"><input class="input" id="imKey" type="password" autocomplete="off" placeholder="${L("IndiaMART CRM key yahan paste karo", "Paste the IndiaMART CRM key")}" style="flex:1;min-width:0"><button class="btn sm primary" id="imSave">Save</button></div>` : ""}
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" id="imTest">⚡ ${L("Abhi check karo", "Check now")}</button>${isAdmin() ? `<button class="btn sm ghost" id="imDel">${L("Key hatao", "Remove key")}</button>` : ""}</div>
@@ -789,6 +790,7 @@ VIEWS.automation = async (el) => {
     <div><b>2. Email</b> <span id="emState" class="mu">…</span>
       <p class="mu" style="font-size:12px;margin:6px 0 0">${L("IndiaMART / TradeIndia / JustDial ke alert mails aur customers ke “requirement / quotation” mails → apne aap RFQ. Jis mail mein phone number na ho uska RFQ nahi banta — us bande ko notification jaata hai. Har banda apna Gmail code ek baar update kare (Inbox → Gmail setup); Outlook wale bas connect karein.", "IndiaMART / TradeIndia / JustDial alert mails and customers' “requirement / quotation” mails → RFQs by themselves. A mail without a phone number doesn't make an RFQ — that person gets a notification instead. Everyone updates their Gmail code once (Inbox → Gmail setup); Outlook users just connect.")}</p>
       <button class="btn sm" id="emUpd" style="margin-top:8px">⚙️ ${L("Mera Gmail code update karo", "Update my Gmail code")}</button></div>
+    <div style="grid-column:1/-1;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><b>5. TradeIndia · ExportersIndia · JustDial</b> <span class="mu" style="font-size:12.5px">${L("— portal ki enquiry → RFQ + lead", "— portal enquiries → RFQ + lead")}</span><div id="ptBox" class="pt-grid"><div class="mu">…</div></div></div>
     <div style="grid-column:1/-1;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><b>3 + 4. ${L("Website form + WhatsApp link", "Website form + WhatsApp link")}</b> <span class="mu" style="font-size:12.5px">${L("— customer form bharta hai → RFQ", "— the customer fills the form → RFQ")}</span>${enquiryShareHtml()}</div>
   </div></div></div>
   ${AD.autodeskCardHtml()}
@@ -851,6 +853,7 @@ VIEWS.automation = async (el) => {
     if (data?.rfqsAdded) softRefresh();
   }));
   $("#emUpd", el)?.addEventListener("click", () => gmailSetup(() => VIEWS.automation(el)));
+  portalCard(el);
   $("#ownOnly", el)?.addEventListener("change", async (e) => {
     const on = e.target.checked, box = e.target;
     if (!(await confirmBox(on ? L("Har employee ko sirf apna data dikhega — sabke liye turant lagu. Karna hai?", "Each employee will see only their own data — for everyone, right away. Go ahead?")
@@ -918,3 +921,77 @@ VIEWS.audit = async (el) => {
   $("#an", el).onclick = () => { el.dataset.p = page + 1; VIEWS.audit(el); };
 };
 
+// ---------------------------------------------------------------------
+//  RFQ way 5 — TradeIndia / ExportersIndia (key → pull every 15 min) + JustDial (webhook link)
+// ---------------------------------------------------------------------
+const PT = {
+  tradeindia: { name: "TradeIndia", fields: [["userid", "User ID"], ["profile_id", "Profile ID"]],
+    help: () => L("TradeIndia seller login → My Dashboard → Inquiries &amp; Contacts → <b>My Inquiry API</b> → User ID, Profile ID aur Key copy karke yahan daalo. Har 15 minute nayi enquiries RFQ ban jaati hain.",
+                  "TradeIndia seller login → My Dashboard → Inquiries &amp; Contacts → <b>My Inquiry API</b> → copy the User ID, Profile ID and Key here. New enquiries become RFQs every 15 minutes.") },
+  exportersindia: { name: "ExportersIndia", fields: [["email", L("Account ka email", "Account email")]],
+    help: () => L("ExportersIndia seller panel → <b>Lead API / CRM integration</b> → API key. Na dikhe to ExportersIndia account manager se “Lead API key” maango; woh API link bhi dein to “API link” mein daal do.",
+                  "ExportersIndia seller panel → <b>Lead API / CRM integration</b> → API key. If you can't find it, ask your ExportersIndia account manager for the “Lead API key”; if they give an API link too, put it under “API link”.") },
+};
+const hookUrl = (src, tok) => `${CONFIG.SUPABASE_URL}/functions/v1/portal-leads?src=${src}&t=${tok}`;
+
+async function portalCard(el) {
+  const box = $("#ptBox", el); if (!box) return;
+  const { data: st, error } = await sb.rpc("portal_status");
+  if (error) { box.innerHTML = `<p class="mu">${L("Portal ka status load nahi hua", "Couldn't load the portal status")}</p>`; return; }
+  const adm = isAdmin(), s = st || {};
+  const stat = (p) => {
+    const x = s[p] || {};
+    const badge = p === "justdial" ? "" : x.saved ? `<span class="badge good">✔ ${L("key saved", "key saved")} (…${h(x.tail || "")})</span>` : `<span class="badge">${L("key nahi daali", "no key yet")}</span>`;
+    const cnt = `<span class="mu pt-cnt">${L(`7 din: ${num(x.rfqs_7d || 0)} RFQ`, `7 days: ${num(x.rfqs_7d || 0)} RFQ${x.rfqs_7d === 1 ? "" : "s"}`)}${x.last_at ? " · " + L("aakhri", "last") + " " + h(ago(x.last_at)) : ""}</span>`;
+    return badge + cnt;
+  };
+  const pull = (p) => {
+    const c = PT[p], x = s[p] || {};
+    return `<div class="pt-tile" data-pt="${p}"><div class="pt-h"><b>${c.name}</b>${stat(p)}</div>
+      ${adm ? `<div class="pt-f">${c.fields.map(([k, lab]) => `<label class="pt-l">${h(lab)}<input class="input" data-k="${k}" autocomplete="off" placeholder="${h(lab)}" value="${h(x[k] || "")}"></label>`).join("")}
+        <label class="pt-l">API key<input class="input" data-k="key" type="password" autocomplete="new-password" placeholder="${x.saved ? L("Saved — badalni ho to nayi paste karo", "Saved — paste a new one to change it") : "API key"}"></label>
+        <details class="pt-adv"${x.url ? " open" : ""}><summary class="mu">${L("API link (portal ne diya ho to)", "API link (if the portal gave one)")}</summary>
+          <input class="input mono" data-k="url" autocomplete="off" placeholder="https://…{key}…{from}…{to}" value="${h(x.url || "")}" aria-label="API link"></details></div>` : ""}
+      <div class="row pt-b">${adm ? `<button class="btn sm primary" data-pact="save">Save</button>` : ""}<button class="btn sm" data-pact="test"${x.saved ? "" : " disabled"}>⚡ ${L("Abhi check karo", "Check now")}</button>${adm && x.saved ? `<button class="btn sm ghost" data-pact="del">${L("Key hatao", "Remove key")}</button>` : ""}</div>
+      <p class="mu pt-help">${c.help()}</p></div>`;
+  };
+  const jd = `<div class="pt-tile" data-pt="justdial"><div class="pt-h"><b>JustDial</b>${stat("justdial")}</div>
+    <p class="mu pt-help" style="margin:0">${L("JustDial key nahi deta — woh har naya lead khud ek link pe bhejta hai. Ye link apne <b>JustDial account manager</b> ko bhejo aur bolo “Lead API / CRM integration mein ye URL laga do”. Phir har JustDial lead turant RFQ ban jaayega.",
+      "JustDial gives no key — it sends every new lead to a link. Send this link to your <b>JustDial account manager</b> and ask them to set it as the “Lead API / CRM integration” URL. Every JustDial lead then becomes an RFQ right away.")}</p>
+    ${adm && s.hook_token ? `<div class="row pt-link"><input class="input mono" readonly value="${h(hookUrl("justdial", s.hook_token))}" aria-label="JustDial link"><button class="btn sm primary" data-pcopy="justdial">📋 Copy</button></div>`
+      : `<p class="mu pt-help" style="margin:0">${L("Link sirf Admin ko dikhta hai.", "Only an Admin sees the link.")}</p>`}</div>`;
+  box.innerHTML = pull("tradeindia") + pull("exportersindia") + jd + (adm && s.hook_token ? `<details class="pt-push"><summary class="mu">${L("TradeIndia / ExportersIndia bhi lead “push” karte hain? Unke liye link", "Do TradeIndia / ExportersIndia push leads too? Links for them")}</summary>
+      <p class="mu pt-help">${L("Agar portal key ki jagah webhook / push URL maange to ye link do. Teeno link ek hi secret se chalte hain — “Naya link” dabate hi purane sab band.", "If a portal asks for a webhook / push URL instead of a key, give it this link. All three links share one secret — “New link” stops all the old ones at once.")}</p>
+      ${["tradeindia", "exportersindia"].map((p) => `<div class="row pt-link"><span class="pt-ln">${PT[p].name}</span><input class="input mono" readonly value="${h(hookUrl(p, s.hook_token))}" aria-label="${PT[p].name} link"><button class="btn sm" data-pcopy="${p}">📋 Copy</button></div>`).join("")}
+      <button class="btn sm ghost" data-pact="rotate" style="margin-top:6px">🔄 ${L("Naya link banao", "Make a new link")}</button></details>` : "");
+
+  box.querySelectorAll("[data-pcopy]").forEach((b) => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(hookUrl(b.dataset.pcopy, s.hook_token)); toast(L("Copied ✔", "Copied ✔")); }
+    catch { toast(L("Copy nahi hua — link select karke copy karo", "Couldn't copy — select the link and copy it"), true); }
+  });
+  box.querySelectorAll("[data-pact]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+    const act = b.dataset.pact, tile = b.closest("[data-pt]"), p = tile?.dataset.pt, nm = PT[p]?.name;
+    if (act === "rotate") {
+      if (!(await confirmBox(L("Naya link banayein? Purane link (JustDial wala bhi) turant band — naya link phir se JustDial ko bhejna padega.", "Make a new link? The old links (JustDial's too) stop at once — you'll have to send the new link to JustDial again.")))) return;
+      const { error } = await sb.rpc("portal_hook_rotate"); if (error) throw error;
+      toast(L("✔ Naya link ban gaya", "✔ New link made")); return portalCard(el);
+    }
+    if (act === "save") {
+      const v = {}; tile.querySelectorAll("[data-k]").forEach((i) => v[i.dataset.k] = i.value.trim());
+      if (!v.key && !s[p]?.saved) return toast(L("Pehle key paste karo", "Paste the key first"), true);
+      if (!v.key) return toast(L("Key dobara paste karo (purani key dikhai nahi jaati)", "Paste the key again (the saved key is never shown)"), true);
+      const { error } = await sb.rpc("portal_set", { p_portal: p, p_cfg: v }); if (error) throw error;
+      toast(L(`✔ ${nm} save — ab ⚡ Abhi check karo dabao`, `✔ ${nm} saved — now press ⚡ Check now`)); return portalCard(el);
+    }
+    if (act === "del") {
+      if (!(await confirmBox(L(`${nm} key hata dein? Phir ${nm} se RFQ aana band ho jayega.`, `Remove the ${nm} key? ${nm} RFQs will stop.`)))) return;
+      const { error } = await sb.rpc("portal_set", { p_portal: p, p_cfg: { key: "" } }); if (error) throw error;
+      toast(L("Key hata di", "Key removed")); return portalCard(el);
+    }
+    if (act === "test") {
+      const { data, error } = await sb.functions.invoke("auto-ingest", { body: { only: "portals", portal: p } }); if (error) throw error;
+      toast((data?.log || []).join(" · ") || L("Ho gaya", "Done"), data?.status === "error");
+      if (data?.rfqsAdded) { softRefresh(); portalCard(el); }
+    }
+  })));
+}

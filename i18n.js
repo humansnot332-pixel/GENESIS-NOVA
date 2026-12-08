@@ -263,6 +263,11 @@ const D = [
   ["searches shuru — naye leads agle 10–30 minute mein apne aap aayenge", "searches started — new leads arrive automatically in the next 10–30 minutes"],
   ["IndiaMART: key set nahi hai (INDIAMART_CRM_KEY) — skip", "IndiaMART: key not set (INDIAMART_CRM_KEY) — skipped"], ["(5 min mein 1 hi call allowed)", "(only 1 call allowed per 5 min)"],
   ["IndiaMART adhura", "IndiaMART incomplete"], ["nahi) — skip:", "missing) — skipped:"],
+  ["TradeIndia adhura", "TradeIndia incomplete"], ["ExportersIndia adhura", "ExportersIndia incomplete"], ["JustDial adhura", "JustDial incomplete"],
+  ["jawab JSON nahi aaya — key / ID check karo, ya portal se mila API link daalo", "the reply wasn't JSON — check the key / IDs, or add the API link the portal gave you"],
+  ["key nahi daali — Automation mein daalo", "no key yet — add it in Automation"], ["koi nayi enquiry nahi", "no new enquiries"], ["RFQ nahi bana —", "RFQ not created —"],
+  ["API link portal ki apni https site ka hona chahiye", "The API link must be on the portal's own https site"], ["TradeIndia User ID sahi nahi", "The TradeIndia User ID isn't valid"],
+  ["TradeIndia Profile ID sahi nahi", "The TradeIndia Profile ID isn't valid"], ["ExportersIndia ka email sahi nahi", "The ExportersIndia email isn't valid"], ["Sirf Admin link bana sakta hai", "Only an Admin can make the link"],
   ["Email galat hai", "Invalid email"], ["Ye details zaroori hain:", "These details are required:"], ["Save nahi hua", "Could not save"], ["Abhi backup lo", "Back up now"],
   // ---------- bell / phone notifications ----------
   ["📊 Aaj ka hisaab:", "📊 Today's money:"], ["📊 Aaj ka din", "📊 Your day"], ["replies bina jawab", "replies unanswered"],

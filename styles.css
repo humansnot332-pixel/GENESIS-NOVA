@@ -2648,3 +2648,25 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
   .chv-opts.c6 { grid-template-columns: 1fr 1fr; }
   .tv-trim .btn.sm { flex: 1 1 40%; } .tv-vid { max-height: 220px; }
 }
+
+/* ---- RFQ way 5: TradeIndia / ExportersIndia / JustDial (Automation) ---- */
+.pt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.pt-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pt-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pt-h b { margin-right: auto; }
+.pt-cnt { flex-basis: 100%; font-size: 12px; }
+.pt-f { display: flex; flex-direction: column; gap: 6px; }
+.pt-f .input { width: 100%; min-width: 0; }
+.pt-adv > summary, .pt-push > summary { cursor: pointer; font-size: 12.5px; padding: 2px 0; }
+.pt-adv[open] > summary { margin-bottom: 6px; }
+.pt-b { gap: 8px; flex-wrap: wrap; }
+.pt-help { font-size: 12px; margin: 0; line-height: 1.45; }
+.pt-link { gap: 8px; flex-wrap: nowrap; align-items: center; margin-top: auto; }
+.pt-link .input { flex: 1; min-width: 0; font-size: 12px; }
+.pt-push { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 10px; }
+.pt-push .pt-help { margin: 6px 0; }
+.pt-push .pt-link { margin-top: 6px; }
+.pt-ln { flex: 0 0 104px; font-size: 12.5px; font-weight: 600; }
+@media (max-width: 980px) { .pt-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .pt-ln { flex-basis: auto; } .pt-push .pt-link { flex-wrap: wrap; } .pt-push .pt-link .input { flex-basis: 100%; } }
+.pt-l { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--mu); }
