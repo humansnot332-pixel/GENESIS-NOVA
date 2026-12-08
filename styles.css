@@ -1707,6 +1707,27 @@ details.fd > summary.fd-sum:hover .fd-tog { border-color: var(--accent); color: 
 .ib-sync { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tx-2); }
 .ib-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2, #cbd5e1); } .ib-dot.ok { background: #16a34a; box-shadow: 0 0 0 3px color-mix(in srgb, #16a34a 20%, transparent); } .ib-dot.warn { background: #d97706; }
 .ib-bar { margin-bottom: 12px; }
+/* Inbox search (v206) */
+.ib-search { position: relative; display: flex; align-items: center; min-width: 200px; }
+.ib-search .input { width: 100%; padding-left: 36px; padding-right: 36px; }
+.ib-search .input::-webkit-search-cancel-button { display: none; }
+.ib-sic { position: absolute; left: 11px; width: 17px; height: 17px; color: var(--mu); pointer-events: none; display: flex; }
+.ib-sic svg { width: 100%; height: 100%; }
+.ib-search:focus-within .ib-sic { color: var(--accent); }
+.ib-x { position: absolute; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--mu); font-size: 12px; cursor: pointer; display: grid; place-items: center; }
+.ib-x:hover { background: var(--hover); color: var(--tx, inherit); }
+.ib-x[hidden], .ib-kbd[hidden], .ib-hit[hidden] { display: none; }
+.ib-kbd { position: absolute; right: 10px; font: 600 11px/1 ui-monospace, monospace; color: var(--mu); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 3px 6px; pointer-events: none; }
+.ib-search:focus-within .ib-kbd { display: none; }
+@media (hover: none) { .ib-kbd { display: none; } }
+.ib-hit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; margin: -4px 0 12px; padding: 7px 10px 7px 12px; border-radius: 10px; background: var(--surface-2); animation: ibHitIn .18s ease-out; }
+.ib-hit .btn { margin-left: auto; }
+.ib-spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -1px; }
+@keyframes ibHitIn { from { opacity: 0; transform: translateY(-3px); } }
+.ib-from { font-size: 12px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ibList mark, #ibRows mark { background: color-mix(in srgb, #facc15 45%, transparent); color: inherit; border-radius: 2px; padding: 0; }
+@media (max-width: 640px) { .ib-hit .btn { display: none; } .ib-hit { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .ib-hit { animation: none; } .ib-spin { animation-duration: 2s; } }
 .seg-sm { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
 .seg-sm button { border: 0; background: var(--surface); color: var(--mu); font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; cursor: pointer; }
 .seg-sm button.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); }
