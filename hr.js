@@ -24,6 +24,12 @@ const dt = (iso) => (iso ? new Date(day0(iso) + "T00:00:00").toLocaleDateString(
 const daysTo = (iso) => Math.round((new Date(day0(iso) + "T00:00:00Z") - new Date(today() + "T00:00:00Z")) / 864e5);
 const rs = (v) => "₹ " + fmtIN(Math.round(+v || 0)).replace(/\.00$/, "");
 const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round((n || 0) / 1024)) + " KB");
+// Form 16: financial years (Apr–Mar). Default = the last finished FY (Form 16 comes by June for it)
+const fyOf = (y) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+const lastFy = () => { const [y, m] = today().split("-").map(Number); return fyOf(m >= 4 ? y - 1 : y - 2); };
+const fyList = () => { const s0 = +lastFy().slice(0, 4); return [s0 + 1, s0, s0 - 1, s0 - 2, s0 - 3, s0 - 4].map(fyOf); };
+const fySelect = (id, v = lastFy()) => `<select class="input" id="${id}" aria-label="${h(L("Financial year", "Financial year"))}">${fyList().map((f) => `<option value="${f}" ${f === v ? "selected" : ""}>FY ${f}</option>`).join("")}</select>`;
+const cleanName = (n) => n.replace(/[^\w.\-]+/g, "_").replace(/^_+/, "").slice(-80) || "file";
 const first = (n) => String(n || "").split(" ")[0];
 const t12 = (hhmm) => { const [a, b] = String(hhmm || "").split(":").map(Number); if (Number.isNaN(a)) return hhmm || ""; return `${String(((a + 11) % 12) + 1).padStart(2, "0")}:${String(b || 0).padStart(2, "0")} ${a < 12 ? "AM" : "PM"}`; };
 // People Desk: Admin / HR role, or anyone an Admin gave the page to (same rule as hr_boss() in the database)
@@ -233,6 +239,18 @@ function drawTab(el) {
 }
 
 // ---- Documents
+// ---- Form 16 (TDS certificate) — HR uploads, the employee only views / downloads (migration 154)
+function f16Section() {
+  const list = F.d.docs.filter((f) => f.kind === "form16").sort((a, b) => (b.fy || "").localeCompare(a.fy || "") || b.id - a.id);
+  const rows = list.map((f) => `<li class="hr-f ok"><b class="hr-fy">FY ${h(f.fy || "—")}</b><button type="button" class="hr-fn" data-a="view" data-id="${f.id}">📄 <span>${h(f.name)}</span></button>
+      <span class="mu">${h(size(f.size))} · ${h(dt(f.uploaded_at))}</span>
+      <span class="hr-fa"><button type="button" class="btn sm" data-a="f16dl" data-id="${f.id}">${ic("download")}${h(L("Download", "Download"))}</button>${F.hr ? `<button type="button" class="btn ghost icon sm" data-a="del" data-id="${f.id}" aria-label="${h(L("Hatao", "Delete"))}">${ic("trash")}</button>` : ""}</span></li>`).join("");
+  const up = F.hr ? `<div class="hr-f16up">${fySelect("f16Fy")}<label class="btn sm hr-up primary">${ic("upload")}${h(L("Form 16 upload (PDF)", "Upload Form 16 (PDF)"))}<input type="file" class="sr" data-up="form16" accept="application/pdf"></label></div>` : "";
+  const empty = `<p class="mu hr-f16e">${h(F.hr ? L("Abhi koi Form 16 nahi daala. FY chuno aur PDF upload karo — employee ko notification jayega.", "No Form 16 uploaded yet. Pick the FY and upload the PDF — the employee gets a notification.")
+    : L("Abhi koi Form 16 nahi aaya. Har saal June tak HR yahan daalta hai — notification aayega.", "No Form 16 yet. HR puts it here every year by June — you'll get a notification."))}</p>`;
+  return `<section class="hr-grp hr-f16"><div class="hr-gh"><span>🧾</span><b>${h(L("Form 16 (TDS certificate)", "Form 16 (TDS certificate)"))}</b><i>${h(L("Salary par kata TDS — ITR file karne ke liye", "TDS cut from your salary — for filing your ITR"))}</i></div>
+    <div class="hr-doc ${list.length ? "ok" : ""}">${list.length ? `<ul class="hr-fl">${rows}</ul>` : empty}${up}</div></section>`;
+}
 function tabDocs() {
   const { docs } = F.d, B = DOC_BADGE(), mine = !F.hr;
   const fileRow = (f) => `<li class="hr-f ${f.status}"><button type="button" class="hr-fn" data-a="view" data-id="${f.id}">${/^image\//.test(f.mime || "") ? "🖼" : "📄"} <span>${h(f.name)}</span></button>
@@ -241,7 +259,7 @@ function tabDocs() {
       ${f.note ? `<span class="hr-note">💬 ${h(f.note)}</span>` : ""}
       <span class="hr-fa">${F.hr ? `${f.status !== "ok" ? `<button type="button" class="btn sm ok" data-a="ok" data-id="${f.id}" title="${h(L("Sahi hai", "Verify"))}">✓ ${h(L("Sahi", "Verify"))}</button>` : ""}${f.status !== "bad" ? `<button type="button" class="btn sm" data-a="bad" data-id="${f.id}" title="${h(L("Wapas bhejo", "Send back"))}">✗ ${h(L("Wapas", "Send back"))}</button>` : ""}` : ""}
       ${(F.hr || (mine && f.status !== "ok")) ? `<button type="button" class="btn ghost icon sm" data-a="del" data-id="${f.id}" aria-label="${h(L("Hatao", "Delete"))}">${ic("trash")}</button>` : ""}</span></li>`;
-  return GROUPS().map(([g, gi, gt, gn]) => {
+  return f16Section() + GROUPS().map(([g, gi, gt, gn]) => {
     const list = DOCS().filter((x) => x.g === g);
     return `<section class="hr-grp"><div class="hr-gh"><span>${gi}</span><b>${h(gt)}</b>${gn ? `<i>${h(gn)}</i>` : ""}</div><div class="hr-docs">${list.map((x) => {
       const files = docs.filter((f) => f.kind === x.k), st = docState(files), need = (x.req || (x.edu && !reqDone(docs).some((r) => r[0] === "edu"))) && st !== "ok" && st !== "pending";
@@ -364,6 +382,10 @@ async function onClick(ev, el) {
   const a = b.dataset.a, id = +b.dataset.id, d = F.d;
   const doc = d.docs.find((x) => x.id === id), let_ = d.letters.find((x) => x.id === id);
   if (a === "view") return viewDoc(doc);
+  if (a === "f16dl") return busy(b, async () => {
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(doc.path, 120, { download: doc.name }); if (error || !data?.signedUrl) throw error || new Error(L("File nahi mili", "File not found"));
+    const x = document.createElement("a"); x.href = data.signedUrl; x.rel = "noopener"; document.body.appendChild(x); x.click(); x.remove();
+  });
   if (a === "del") {
     if (!(await confirmBox(`${doc.name} — ${L("ye file hata dein?", "delete this file?")}`, L("Hatao", "Delete"), { danger: true }))) return;
     return busy(b, async () => {
@@ -394,14 +416,14 @@ async function onClick(ev, el) {
 async function onChange(ev, el) {
   const inp = ev.target.closest("input[data-up]"); if (!inp || !inp.files?.length) return;
   const kind = inp.dataset.up, files = [...inp.files]; inp.value = "";
+  if (kind === "form16") return upF16(files[0], inp, el);
   const lab = inp.closest("label"); lab.classList.add("busy");
   let n = 0;
   try {
     for (const f of files) {
       if (!/^image\//.test(f.type) && f.type !== "application/pdf") { toast(`${f.name}: ${L("sirf PDF ya photo", "PDF or photo only")}`, true); continue; }
       if (f.size > MAXB) { toast(`${f.name}: ${L("15 MB se badi hai", "bigger than 15 MB")}`, true); continue; }
-      const clean = f.name.replace(/[^\w.\-]+/g, "_").replace(/^_+/, "").slice(-80) || "file";
-      const path = `${F.uid}/${kind}-${Date.now()}-${clean}`;
+      const path = `${F.uid}/${kind}-${Date.now()}-${cleanName(f.name)}`;
       const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type, upsert: false });
       if (up.error) throw up.error;
       const { error } = await sb.from("emp_docs").insert({ user_id: F.uid, kind, name: f.name.slice(0, 200), path, mime: f.type, size: f.size });
@@ -412,6 +434,26 @@ async function onChange(ev, el) {
   } catch (e) { fail(e); }
   lab.classList.remove("busy");
   if (n) await reload(el);
+}
+// one Form 16 PDF → storage + emp_docs row (the DB marks it verified and tells the employee)
+async function putF16(uid, fy, f) {
+  const path = `${uid}/form16-${fy}-${Date.now()}-${cleanName(f.name)}`;
+  const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: "application/pdf", upsert: false });
+  if (up.error) throw up.error;
+  const { error } = await sb.from("emp_docs").insert({ user_id: uid, kind: "form16", fy, name: f.name.slice(0, 200), path, mime: "application/pdf", size: f.size });
+  if (error) { sb.storage.from(BUCKET).remove([path]).then(() => {}, () => {}); throw error; }
+}
+const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+async function upF16(f, inp, el) {
+  if (!f) return;
+  if (!isPdf(f)) return toast(L("Form 16 sirf PDF mein", "Form 16 must be a PDF"), true);
+  if (f.size > MAXB) return toast(`${f.name}: ${L("15 MB se badi hai", "bigger than 15 MB")}`, true);
+  const fy = $("#f16Fy", el)?.value || lastFy();
+  if (F.d.docs.some((d) => d.kind === "form16" && d.fy === fy) && !(await confirmBox(L(`FY ${fy} ka Form 16 pehle se hai. Ek aur daal dein? (Purana hatana ho to 🗑 dabao)`, `There's already a Form 16 for FY ${fy}. Add another one? (Use 🗑 to remove the old one)`), L("Haan, daalo", "Yes, add")))) return;
+  const lab = inp.closest("label"); lab.classList.add("busy");
+  try { await putF16(F.uid, fy, f); toast(`✓ ${L(`Form 16 (FY ${fy}) daal diya — employee ko notification gaya`, `Form 16 (FY ${fy}) uploaded — the employee is notified`)}`); await reload(el); }
+  catch (e) { fail(e); }
+  lab.classList.remove("busy");
 }
 // details forms
 addEventListener("submit", (ev) => {
@@ -458,7 +500,7 @@ async function viewDoc(f) {
   if (!v?.signedUrl) return toast(L("File nahi khuli", "Couldn't open the file"), true);
   const img = /^image\//.test(f.mime || "");
   modal({ title: f.name, wide: img, body: img ? `<div class="hr-imgv"><img src="${h(v.signedUrl)}" alt="${h(f.name)}"></div>` : `<div class="empty"><b>📄 ${h(f.name)}</b>${h(size(f.size))} · PDF</div>`,
-    foot: `<span class="mu">${h(DOCS().find((x) => x.k === f.kind)?.t || "")} · ${h(dt(f.uploaded_at))}</span><span style="flex:1"></span><a class="btn" href="${h(v.signedUrl)}" target="_blank" rel="noopener">${h(L("Naye tab mein kholo", "Open in new tab"))}</a><a class="btn primary" href="${h(dl?.signedUrl || v.signedUrl)}">${ic("download")}${h(L("Download", "Download"))}</a>` });
+    foot: `<span class="mu">${h(f.kind === "form16" ? "Form 16 · FY " + (f.fy || "") : DOCS().find((x) => x.k === f.kind)?.t || "")} · ${h(dt(f.uploaded_at))}</span><span style="flex:1"></span><a class="btn" href="${h(v.signedUrl)}" target="_blank" rel="noopener">${h(L("Naye tab mein kholo", "Open in new tab"))}</a><a class="btn primary" href="${h(dl?.signedUrl || v.signedUrl)}">${ic("download")}${h(L("Download", "Download"))}</a>` });
 }
 function sendBack(doc, el) {
   const m = modal({ title: L("Document wapas bhejo", "Send the document back"),
@@ -718,7 +760,8 @@ function drawDesk(el) {
   el.innerHTML = `<div class="hr-desk">
     <div class="hr-tiles">${FL.map(([k, i, t, fn, cnt]) => { const n = cnt ? cnt(rows) : rows.filter(fn).length; return `<button type="button" class="card hr-tile ${DK.f === k ? "on" : ""} ${n ? "has" : ""}" data-f="${k}"><span>${i}</span><b>${n}</b><i>${h(t)}</i></button>`; }).join("")}</div>
     <div class="toolbar"><input class="input grow" id="hrQ" type="search" placeholder="${h(L("Naam / code / department dhoondo", "Search name / code / department"))}" value="${h(DK.q)}">
-      <div class="chips"><button type="button" class="chip ${DK.f === "all" ? "on" : ""}" data-f="all">${h(L("Sab", "Everyone"))}</button><button type="button" class="chip ${DK.f === "exited" ? "on" : ""}" data-f="exited">${h(L("Exit ho chuke", "Exited"))}</button></div></div>
+      <div class="chips"><button type="button" class="chip ${DK.f === "all" ? "on" : ""}" data-f="all">${h(L("Sab", "Everyone"))}</button><button type="button" class="chip ${DK.f === "exited" ? "on" : ""}" data-f="exited">${h(L("Exit ho chuke", "Exited"))}</button></div>
+      <button type="button" class="btn" id="f16Bulk">🧾 ${h(L("Form 16 bulk upload", "Form 16 bulk upload"))}</button></div>
     <div class="card"><div class="tbl-wrap"><table class="tbl hr-tbl"><thead><tr><th>${h(L("Employee", "Employee"))}</th><th>${h(L("Code", "Code"))}</th><th>${h(L("Joining", "Joined"))}</th><th>${h(L("Documents", "Documents"))}</th><th>${h(L("Letters", "Letters"))}</th><th>${h(L("Status", "Status"))}</th></tr></thead>
     <tbody>${list.map((r) => {
       const u = person(r.id) || { id: r.id, full_name: r.name }, [sc, sl] = deskState(r);
@@ -731,10 +774,71 @@ function drawDesk(el) {
     <p class="hr-foot">✨ ${h(L("Naya user banate hi uska employee code + offer / appointment / CTC letter draft apne aap ban jaata hai — aapko bas check karke bhejna hai.", "When a new user is created, their employee code and offer / appointment / CTC drafts are made automatically — you only check and send."))}</p></div>`;
   el.onclick = (e) => {
     const fb = e.target.closest("[data-f]"); if (fb) { DK.f = DK.f === fb.dataset.f && fb.dataset.f !== "all" ? "all" : fb.dataset.f; return drawDesk(el); }
+    if (e.target.closest("#f16Bulk")) return f16Bulk(el);
     const tr = e.target.closest("[data-go]"); if (tr) location.hash = "#/hr/" + tr.dataset.go;
   };
   el.onchange = null;
   const qi = $("#hrQ", el); qi.oninput = () => { DK.q = qi.value; const pos = qi.selectionStart; drawDesk(el); const n = $("#hrQ", el); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+// ---- Form 16 bulk: many PDFs → match each to an employee by PAN / employee code / name in the file name
+const norm = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+function f16Match(fname, people) {
+  const n = norm(fname.replace(/\.pdf$/i, "")), flat = n.replace(/ /g, "");
+  const pans = flat.match(/[A-Z]{5}[0-9]{4}[A-Z]/g) || [];
+  for (const pn of pans) { const p = people.find((x) => x.pan === pn); if (p) return [p.id, "PAN"]; }
+  const words = n.split(" ");
+  const byCode = people.filter((x) => x.code && (words.includes(norm(x.code).replace(/ /g, "")) || (norm(x.code).length >= 4 && flat.includes(norm(x.code).replace(/ /g, "")))));
+  if (byCode.length === 1) return [byCode[0].id, L("Code", "Code")];
+  const byName = people.filter((x) => { const w = norm(x.name).split(" ").filter((t) => t.length >= 3); return w.length && w.every((t) => words.includes(t)); });
+  if (byName.length === 1) return [byName[0].id, L("Naam", "Name")];
+  const byFirst = people.filter((x) => { const w = norm(x.name).split(" ").filter((t) => t.length >= 3); return w.length > 1 && w.slice(0, 2).every((t) => words.includes(t)); });
+  if (byFirst.length === 1) return [byFirst[0].id, L("Naam", "Name")];
+  return ["", ""];
+}
+async function f16Bulk(el) {
+  const { data: eh, error } = await sb.from("emp_hr").select("user_id, pan_no, emp_code"); if (error) return fail(error);
+  const ex = new Map((eh || []).map((r) => [r.user_id, r]));
+  const people = DK.rows.map((r) => ({ id: r.id, name: r.name, code: r.code || ex.get(r.id)?.emp_code || "", pan: (ex.get(r.id)?.pan_no || "").toUpperCase(), off: !r.active }))
+    .sort((a, b) => a.off - b.off || a.name.localeCompare(b.name));
+  let items = [];
+  const m = modal({ title: "🧾 " + L("Form 16 — sabka ek saath", "Form 16 — everyone at once"), wide: true,
+    body: `<div class="f16b"><div class="f16b-top"><div><label class="f" for="f16bFy">${h(L("Financial year", "Financial year"))}</label>${fySelect("f16bFy")}</div>
+      <label class="btn primary hr-up">${ic("upload")}${h(L("PDFs chuno", "Pick the PDFs"))}<input type="file" class="sr" id="f16bIn" accept="application/pdf" multiple></label></div>
+      <p class="mu">${h(L("File ke naam mein PAN (jaise ABCDE1234F), employee code ya naam ho to apne aap match ho jayega. Jo match na ho, list se chuno.", "If the file name has the PAN (like ABCDE1234F), the employee code or the name, it matches by itself. Pick the rest from the list."))}</p>
+      <div id="f16bList"></div></div>`,
+    foot: `<span class="mu" id="f16bSum"></span><span style="flex:1"></span><button type="button" class="btn" data-close>${h(L("Cancel", "Cancel"))}</button><button type="button" class="btn primary" id="f16bGo" disabled>${h(L("Upload karo", "Upload"))}</button>` });
+  const opts = (sel) => `<option value="">— ${h(L("chhodo", "skip"))} —</option>` + people.map((p) => `<option value="${h(p.id)}" ${p.id === sel ? "selected" : ""}>${h(p.name)}${p.code ? " · " + h(p.code) : ""}${p.off ? " (" + h(L("exit", "exited")) + ")" : ""}</option>`).join("");
+  const sum = () => {
+    const n = items.filter((x) => x.uid && !x.done).length, dup = new Set(), twice = items.filter((x) => x.uid && (dup.has(x.uid) || !dup.add(x.uid))).length;
+    $("#f16bSum", m).textContent = items.length ? `${n} / ${items.length} ${L("match", "matched")}${twice ? " · ⚠️ " + L("ek employee ko 2 file", "one employee has 2 files") : ""}` : "";
+    $("#f16bGo", m).disabled = !n;
+  };
+  const draw = () => {
+    $("#f16bList", m).innerHTML = items.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${h(L("File", "File"))}</th><th>${h(L("Employee", "Employee"))}</th><th></th></tr></thead><tbody>${items.map((x, i) =>
+      `<tr class="${x.done ? "f16ok" : ""}"><td><span class="co">📄 ${h(x.f.name)}</span><span class="sub">${h(size(x.f.size))}</span></td>
+        <td><select class="input" data-i="${i}" aria-label="${h(L("Employee chuno", "Pick the employee"))}" ${x.done ? "disabled" : ""}>${opts(x.uid)}</select></td>
+        <td>${x.done ? `<span class="badge good">✓ ${h(L("Ho gaya", "Done"))}</span>` : x.err ? `<span class="badge bad" title="${h(x.err)}">✗ ${h(L("Nahi hua", "Failed"))}</span>` : x.by ? `<span class="badge info">${h(x.by)}</span>` : x.uid ? "" : `<span class="badge warn">${h(L("Chuno", "Pick"))}</span>`}</td></tr>`).join("")}</tbody></table></div>` : "";
+    sum();
+  };
+  $("#f16bIn", m).onchange = (e) => {
+    const fs = [...e.target.files]; e.target.value = "";
+    for (const f of fs) {
+      if (!isPdf(f)) { toast(`${f.name}: ${L("sirf PDF", "PDF only")}`, true); continue; }
+      if (f.size > MAXB) { toast(`${f.name}: ${L("15 MB se badi hai", "bigger than 15 MB")}`, true); continue; }
+      if (items.some((x) => x.f.name === f.name && x.f.size === f.size)) continue;
+      const [uid, by] = f16Match(f.name, people); items.push({ f, uid, by });
+    }
+    draw();
+  };
+  $("#f16bList", m).onchange = (e) => { const s0 = e.target.closest("select[data-i]"); if (!s0) return; const x = items[+s0.dataset.i]; x.uid = s0.value; x.by = ""; x.err = ""; draw(); };
+  $("#f16bGo", m).onclick = (e) => busy(e.target, async () => {
+    const fy = $("#f16bFy", m).value, todo = items.filter((x) => x.uid && !x.done);
+    if (!(await confirmBox(L(`${todo.length} Form 16 (FY ${fy}) upload karein? Har employee ko notification jayega.`, `Upload ${todo.length} Form 16 file(s) for FY ${fy}? Each employee gets a notification.`), L("Haan, upload", "Yes, upload"), { icon: "🧾" }))) return;
+    let ok = 0;
+    for (const x of todo) { try { await putF16(x.uid, fy, x.f); x.done = true; ok++; } catch (er) { x.err = er.message || String(er); } draw(); }
+    toast(ok === todo.length ? `✓ ${ok} ${L("Form 16 upload ho gaye", "Form 16 files uploaded")}` : `${ok} / ${todo.length} ${L("upload hue — baaki dobara try karo", "uploaded — try the rest again")}`, ok !== todo.length);
+  });
 }
 
 // ---------------------------------------------------------------- nudges (menu badges + "your offer is here")

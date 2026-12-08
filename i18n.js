@@ -14,6 +14,9 @@ export const L = (hi, en) => (LANG === "en" ? en : hi);
 
 // [Hinglish, English] — whole text nodes AND multi-word fragments of sentences
 const D = [
+  // HR Form 16 (v212)
+  ["Form 16 sirf HR upload kar sakta hai", "Only HR can upload Form 16"],
+  ["Form 16 ka financial year (FY) chuno", "Pick the financial year (FY) for the Form 16"],
   // ---------- lock release reasons (saved as Hinglish text, shown later in history / requests) ----------
   ["Number band / galat", "Number off / wrong"], ["Interested nahi", "Not interested"], ["Baad mein call karo", "Call back later"],
   ["Kahin aur se le liya", "Bought elsewhere"], ["Mera area / product nahi", "Not my area / product"],
