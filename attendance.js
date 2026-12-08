@@ -80,7 +80,8 @@ export async function dashCard(box, pre) {
   const leaveTxt = (x) => [kindL(x), x.half ? (x.half === "first" ? L("pehla half", "first half") : L("doosra half", "second half")) : "", x.to && x.to > t.day ? L(`${short(x.to)} tak`, `till ${short(x.to)}`) : ""].filter(Boolean).map(h).join(" · ");
   const late = (t.in || []).filter((x) => x.late), out = t.loc ? (t.in || []).filter((x) => !x.office) : [];
   const rows = [
-    t.leave.length && `<div class="da-r"><b>🌴 ${L("Aaj chhutti pe", "On leave today")}</b><div>${t.leave.map((x) => chip(x.id, leaveTxt(x))).join("")}</div></div>`,
+    (t.in || []).length && `<div class="da-r"><b>✅ ${L("Office mein aa gaye", "In today")}</b><div>${t.in.map((x) => chip(x.id, h(tm(x.at)))).join("")}</div></div>`,   // v209: who's in, Admins too
+    t.leave.length &&`<div class="da-r"><b>🌴 ${L("Aaj chhutti pe", "On leave today")}</b><div>${t.leave.map((x) => chip(x.id, leaveTxt(x))).join("")}</div></div>`,
     t.boss && t.work && t.started && t.not_in?.length && `<div class="da-r"><b>🕙 ${L("Abhi tak nahi aaye", "Not in yet")}</b><div>${t.not_in.map((id) => chip(id)).join("")}</div></div>`,
     t.boss && late.length && `<div class="da-r"><b>⏰ ${L("Aaj late aaye", "Late today")}</b><div>${late.map((x) => chip(x.id, h(tm(x.at)))).join("")}</div></div>`,
     t.boss && out.length && `<div class="da-r"><b>📍 ${L("Office ke bahar se", "Outside the office")}</b><div>${out.map((x) => chip(x.id)).join("")}</div></div>`,
