@@ -868,7 +868,7 @@ function templateEditor(t, done) {
 // ---------------------------------------------------------------------
 //  INBOX (replies) + SENT + FOLLOW-UP DUE
 // ---------------------------------------------------------------------
-const IB = { tab: "replies", f: "open", team: false, q: "" };
+const IB = { tab: "replies", f: "open", sf: "all", team: false, q: "" };   // sf = Sent filter: all | opened | unopened | replied
 // 👁 opened 2× · 3 h ago (✔ = Outlook read receipt, 🔗 = clicked a link)
 export function openChip(r) {
   if (!r.track_token && !r.opened_at) return "";
@@ -880,6 +880,8 @@ export function openChip(r) {
 export async function viewInbox(el, params = {}) {
   const team = IB.team && isMgr();
   IB.open = params.id || null;
+  if (IB.tab === "opened") { IB.tab = "sent"; IB.sf = "opened"; }   // old "Opened" tab → Sent + filter
+  const opView = IB.tab === "sent" && IB.sf === "opened";   // newest open first
   const msP = Promise.resolve(sb.rpc("mail_status"));          // runs while the list loads
   let dq = sb.from("email_messages").select("id", { count: "exact", head: true }).eq("direction", "out").eq("sent_state", "draft");
   if (!team) dq = dq.eq("user_id", S.me.id);
@@ -900,8 +902,9 @@ export async function viewInbox(el, params = {}) {
     } else {
       q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, subject, created_at, bulk, direction, sent_state, sent_how, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at, leads(company, status, owner_id, reply_count, last_reply_at), rfqs(rfq_no, company)")
         .eq("direction", "out");
-      q = IB.tab === "opened" ? q.not("opened_at", "is", null).order("last_open_at", { ascending: false }) : q.order("created_at", { ascending: false });
-      q = ids ? q.in("id", ids) : q.limit(IB.tab === "opened" ? 200 : 400);
+      q = opView ? q.not("opened_at", "is", null).order("last_open_at", { ascending: false }) : q.order("created_at", { ascending: false });
+      if (IB.tab === "sent" && IB.sf === "unopened") q = q.not("track_token", "is", null).is("opened_at", null);
+      q = ids ? q.in("id", ids) : q.limit(opView ? 200 : 400);
     }
     if (!team) q = q.eq("user_id", S.me.id);
     return q;
@@ -914,6 +917,7 @@ export async function viewInbox(el, params = {}) {
       const rep = [lastIn[first], lastIn["@" + d]].filter((x) => x && x > r.created_at).sort()[0];
       return { ...r, replied: rep, age: (Date.now() - new Date(r.created_at)) / 864e5 };
     });
+    if (IB.tab === "sent" && IB.sf === "replied") out = out.filter((r) => r.replied);
     if (IB.tab === "due") out = out.filter((r) => !r.replied && r.age >= 3 && r.lead_id && !["won", "lost", "junk"].includes(r.leads?.status) && !seenLead.has(r.lead_id) && seenLead.add(r.lead_id));
     return out;
   };
@@ -946,7 +950,7 @@ export async function viewInbox(el, params = {}) {
   const deepTag = `<span class="badge" title="${h(L("Ye shabd mail ke text mein mila", "This word was found in the mail text"))}">🔎 ${L("mail ke andar", "in the mail")}</span>`;
   const noHit = () => `<b>${h(L(`“${IB.q.trim()}” se kuch nahi mila`, `Nothing found for “${IB.q.trim()}”`))}</b>${deepState === "busy" || deepState === "wait" ? L("Purani mails mein bhi dhoond raha hoon…", "Also looking through older mails…") : L("Spelling check karo ya kam shabd likho. Upar doosra tab bhi dekh lo.", "Check the spelling or try fewer words. Also try another tab above.")}`;
   const TABS = [["replies", "📩", "Replies"], ["sent", "📤", L("Sent", "Sent")], ...(draftN || IB.tab === "confirm" ? [["confirm", "📝", L("Confirm karo", "To confirm"), draftN]] : []),
-    ["opened", "👁", L("Khole gaye", "Opened")], ["due", "⏰", "Follow-up"]];
+    ["due", "⏰", "Follow-up"]];
   const refocus = document.activeElement?.id === "ibQ" && el.contains(document.activeElement);
   el.innerHTML = `
   <div class="ib-head">
@@ -971,6 +975,7 @@ export async function viewInbox(el, params = {}) {
   ${msOk && (ms.script_v || 1) < 5 ? `<div class="banner" style="margin:0 0 14px">📎 <div><b>${L("Naya: quotation PDF Gmail draft mein apne aap + mail ki photos / files CRM mein", "New: the quotation PDF attaches itself to Gmail drafts + mail pictures / files come into the CRM")}</b> — <span>${L("Quotation Email karte hi PDF draft mein lagi milegi. Customer ki photo / screenshot / PDF yahan dikhegi aur ticket ke saath engineer tak jaayegi. Gmail code ek baar update karo: <b>Naya code banao</b> → Apps Script mein paste → Save → <b>setup</b> Run.", "When you email a quotation, its PDF is already in the draft. Customers' photos / screenshots / PDFs show here and go with the ticket to the engineer. Update your Gmail code once: <b>Make a new code</b> → paste in Apps Script → Save → Run <b>setup</b>.")}</span></div><button class="btn sm primary right" id="ibUpd">${L("Update", "Update")}</button></div>` : ""}
   <div class="toolbar ib-bar">
     <div class="ib-search grow"><span class="ib-sic">${ic("search")}</span><input class="input" id="ibQ" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="${h(L("Mail dhoondo", "Search mails"))}" placeholder="${h(L("Company, naam, email, subject, mail ka text…", "Company, name, email, subject, mail text…"))}" value="${h(IB.q)}"><button type="button" class="ib-x" id="ibX" ${IB.q ? "" : "hidden"} title="${h(L("Saaf karo (Esc)", "Clear (Esc)"))}" aria-label="${h(L("Search saaf karo", "Clear search"))}">✕</button><kbd class="ib-kbd" ${IB.q ? "hidden" : ""} title="${h(L("Kahin se bhi / dabao", "Press / from anywhere"))}">/</kbd></div>
+    ${IB.tab === "sent" ? `<select class="input" id="ibSF" style="width:auto" aria-label="${h(L("Sent mails filter", "Filter sent mails"))}">${[["all", L("Saari bheji mails", "All sent mails")], ["opened", "👁 " + L("Khole gaye (abhi wale upar)", "Opened (latest first)")], ["unopened", "📭 " + L("Nahi khole", "Not opened")], ["replied", "✅ " + L("Reply aaya", "Replied")]].map(([k, l]) => `<option value="${k}" ${IB.sf === k ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}
     ${IB.tab === "replies" ? `<select class="input" id="ibF" style="width:auto">${[["open", "Saare replies"], ["unread", "Unread"], ["action", "Interested / Quote"], ["no", "Not interested"], ["auto", "Auto-reply / Bounce"], ["archived", "Archived"]].map(([k, l]) => `<option value="${k}" ${IB.f === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
     ${isMgr() ? `<div class="seg-sm" role="group" aria-label="Whose mails"><button class="${team ? "" : "on"}" data-ibm="0">${L("Mere", "Mine")}</button><button class="${team ? "on" : ""}" data-ibm="1">Team</button></div>` : ""}
   </div>
@@ -990,7 +995,10 @@ export async function viewInbox(el, params = {}) {
   }
   function tableHtml() {
     const w = words(), list = shown(sentRows);
-    return list.map((r) => sentRowHtml(r, w)).join("") || `<tr><td colspan="7" class="empty">${w.length ? noHit() : IB.tab === "due" ? "Koi pending follow-up nahi 🎉" : IB.tab === "opened" ? L("Abhi kisi customer ne CRM mail nahi khola (ya tracking wale mail abhi gaye nahi)", "No customer has opened a CRM mail yet (or no tracked mail has gone out yet)") : "Abhi tak CRM se koi email nahi gaya"}</td></tr>`;
+    return list.map((r) => sentRowHtml(r, w)).join("") || `<tr><td colspan="7" class="empty">${w.length ? noHit() : IB.tab === "due" ? "Koi pending follow-up nahi 🎉" : IB.tab === "sent" && IB.sf === "opened" ? L("Abhi kisi customer ne CRM mail nahi khola (ya tracking wale mail abhi gaye nahi)", "No customer has opened a CRM mail yet (or no tracked mail has gone out yet)")
+      : IB.tab === "sent" && IB.sf === "unopened" ? L("Saari tracked mails khul chuki hain 🎉", "Every tracked mail has been opened 🎉")
+      : IB.tab === "sent" && IB.sf === "replied" ? L("Abhi kisi bheji mail ka reply nahi aaya", "No replies to sent mails yet")
+      : "Abhi tak CRM se koi email nahi gaya"}</td></tr>`;
   }
   function listHtml() {
     const w = words(), list = shown(rows);
@@ -1017,6 +1025,7 @@ export async function viewInbox(el, params = {}) {
     const { error } = await sb.from("email_messages").delete().in("id", ids).eq("sent_state", "draft"); if (error) throw error;
     toast(L("Hata diye", "Removed")); viewInbox(el); }));
   $("#ibF", el)?.addEventListener("change", (e) => { IB.f = e.target.value; viewInbox(el); });
+  $("#ibSF", el)?.addEventListener("change", (e) => { IB.sf = e.target.value; viewInbox(el); });
   // search box: instant local filter, then the server for older mails / mail text
   const qi = $("#ibQ", el);
   const base = () => IB.tab === "replies" ? rows : sentRows;
@@ -1050,7 +1059,7 @@ export async function viewInbox(el, params = {}) {
         const { data, error: e2 } = await tabQuery(miss); if (e2) throw e2;
         if (my !== seq || !el.isConnected) return;
         if (IB.tab === "replies") rows = rows.concat(data || []).sort(newest("created_at"));
-        else sentRows = sentRows.concat(prepSent(data)).sort(newest(IB.tab === "opened" ? "last_open_at" : "created_at"));
+        else sentRows = sentRows.concat(prepSent(data)).sort(newest(opView ? "last_open_at" : "created_at"));
       }
       deepIds = new Set(got); deepQ = w.join(" "); deepMax = got.length >= 300; deepState = "done"; paint();
     } catch (e) { if (my === seq && el.isConnected) { deepState = "fail"; hitBar(); } }
