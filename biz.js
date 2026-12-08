@@ -708,8 +708,7 @@ export async function ticketView(id, done) {
       ${t.email_id && (isMgr() || t.created_by === S.me.id) ? `<a class="mu" href="#/inbox/${t.email_id}" style="font-size:12.5px">📧 ${L("Is mail se bana — mail kholo", "Made from a mail — open it")}</a>` : ""}
       ${t.description ? `<p style="white-space:pre-wrap">${h(t.description)}</p>` : ""}
       <div id="tkFiles"></div>
-      <div class="row" style="margin:6px 0 4px"><label class="btn sm" for="tkUp">📎 ${L("Photo / file lagao", "Add photo / file")}</label>
-        <input type="file" id="tkUp" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.ppt,.pptx,.dwg,.dxf"><span class="mu" id="tkUpMsg" style="font-size:12px"></span></div>
+      <div class="row" style="margin:6px 0 4px"><button type="button" class="btn sm" id="tkUp">📎 ${L("Photo / file lagao", "Add photo / file")}</button><span class="mu" id="tkUpMsg" style="font-size:12px"></span></div>
       ${can ? `<div class="grid2 sec"><div><label class="f">Status</label><select class="input" id="tkS">${opt(TST, t.status)}</select></div><div><label class="f">${L("Assigned", "Assigned")}</label><select class="input" id="tkA"><option value="">—</option>${opt(S.team.filter((u) => u.active).map((u) => [u.id, u.full_name]), t.assignee_id)}</select></div></div>` : ""}
       <div class="sec-t">${L("Updates", "Updates")}</div><ul class="timeline">${(cm || []).map((c) => `<li><span class="ic">💬</span><div><div style="white-space:pre-wrap">${h(c.body)}</div><div class="t">${h(userName(c.user_id))} · ${h(dt(c.created_at))}</div></div></li>`).join("") || `<li><span></span><span class="mu">${L("Abhi koi update nahi", "No updates yet")}</span></li>`}</ul>
       <textarea class="input" id="tkC" maxlength="4000" placeholder="${h(L("Update likho — kya kiya, kya baaki…", "Write an update — what was done, what's pending…"))}"></textarea>`,
@@ -717,12 +716,17 @@ export async function ticketView(id, done) {
   });
   const showFiles = (rows) => { const box = $("#tkFiles", m); if (!box) return; box.innerHTML = filesHtml(rows, rows.length ? `📎 ${rows.length} ${L("photo / file", rows.length > 1 ? "files" : "file")}` : ""); wireFiles(box, rows); };
   showFiles(files);
-  $("#tkUp", m).addEventListener("change", async (e) => {
-    const list = e.target.files; if (!list?.length) return;
-    const msg = $("#tkUpMsg", m); msg.textContent = L("⏳ Upload ho raha hai…", "⏳ Uploading…");
-    try { const n = await uploadTicketFiles(id, list); if (n) toast(`📎 ${n} ${L("file lag gayi ✔", n > 1 ? "files added ✔" : "file added ✔")}`); showFiles(await loadFiles("ticket_id", id)); }
-    finally { msg.textContent = ""; e.target.value = ""; }
-  });
+  // the 📎 window: photos / PDF / Excel tools first, then the files go on the ticket
+  $("#tkUp", m).addEventListener("click", () => import("./ftools.js").then((F) => F.openFiles({
+    text: false, title: `📎 ${t.ticket_no} — ${L("photo / file lagao", "add photos / files")}`,
+    send: async ({ files }) => {
+      const msg = $("#tkUpMsg", m); if (msg) msg.textContent = L("⏳ Upload ho raha hai…", "⏳ Uploading…");
+      try {
+        const n = await uploadTicketFiles(id, files.map((f) => new File([f.blob], f.name, { type: f.blob.type || "application/octet-stream" })));
+        if (n) toast(`📎 ${n} ${L("file lag gayi ✔", n > 1 ? "files added ✔" : "file added ✔")}`); showFiles(await loadFiles("ticket_id", id)); return n > 0;
+      } finally { if (msg) msg.textContent = ""; }
+    },
+  })).catch(fail));
   $("#tkE", m)?.addEventListener("click", () => ticketForm(t, done));
   $("#tkD", m)?.addEventListener("click", async () => { if (!(await confirmBox(L("Ticket delete karna hai?", "Delete this ticket?"), "Delete"))) return; await sb.from("tickets").delete().eq("id", id); closeModal(); done?.(); });
   $("#tkSave", m).onclick = (e) => busy(e.target, async () => {

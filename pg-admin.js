@@ -305,7 +305,35 @@ const CO_FIELDS = [
   ["gstin", "GSTIN", "GSTIN"], ["pan", "PAN", "PAN"], ["address", "Address", "Address"],
   ["contact", "Contact person", "Contact person"], ["mobile", "Mobile", "Mobile"], ["email", "Email", "Email"], ["website", "Website", "Website"], ["msme", "MSME No. (quotation pe)", "MSME No. (on quotations)"],
   ["bank", "Bank", "Bank"], ["acno", "Account no.", "Account no."], ["ifsc", "IFSC", "IFSC"], ["branch", "Branch", "Branch"],
+  ["upi", "UPI ID (payment QR ke liye — Chat → 📎 → UPI QR)", "UPI ID (for the payment QR — Chat → 📎 → UPI QR)"],
 ];
+// ---- company seal / stamp: a see-through PNG put on PDFs from Chat → 📎 → PDF → Stamp (settings key "company_seal",
+//      read only when a PDF is stamped — left out of the settings every page loads)
+function sealCard(ro) {
+  return `<div class="card sec" style="max-width:860px" id="sealCard"><div class="card-h"><h3>🔵 ${L("Company seal / stamp", "Company seal / stamp")}</h3></div>
+    <div class="card-b"><p class="mu" style="font-size:12.5px;margin-top:0">${L("Seal ki saaf photo lagao (safed kaagaz pe). Safed hissa apne aap gayab ho jaata hai. Phir Chat → 📎 → PDF → 🖋 Stamp mein koi bhi PDF pe laga sakte hain.", "Add a clear photo of the seal (on white paper). The white part disappears by itself. Then anyone can put it on a PDF from Chat → 📎 → PDF → 🖋 Stamp.")}</p>
+      <div class="row" style="gap:14px;align-items:center"><div class="tv-seal" id="sealImg"><span class="mu">…</span></div>
+      ${ro ? "" : `<label class="btn sm" for="sealIn">🖼 ${L("Seal lagao / badlo", "Add / change the seal")}</label><input type="file" id="sealIn" accept="image/*" hidden><button class="btn sm ghost" id="sealDel" hidden>${L("Hatao", "Remove")}</button>`}</div></div></div>`;
+}
+async function wireSealCard(el, ro) {
+  const box = $("#sealImg", el); if (!box) return;
+  const show = (img) => { box.innerHTML = img ? `<img src="${h(img)}" alt="Seal">` : `<span class="mu">${L("Abhi koi seal nahi", "No seal yet")}</span>`; const d = $("#sealDel", el); if (d) d.hidden = !img; };
+  const { data } = await sb.from("settings").select("value").eq("key", "company_seal").maybeSingle();
+  show(data?.value?.img || "");
+  if (ro) return;
+  const save = async (img) => {
+    const { error } = await sb.from("settings").upsert({ key: "company_seal", value: { img, at: new Date().toISOString() }, updated_by: S.me.id, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    (await import("./ftools.js")).forgetSeal(); show(img);
+  };
+  $("#sealIn", el).addEventListener("change", (e) => busy(null, async () => {
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    const img = await (await import("./ftools.js")).toStampPng(f, 500);
+    if (img.length > 400000) return toast(L("Seal ki photo bahut badi hai — chhoti / saaf photo lagao", "The seal photo is too big — use a smaller, cleaner photo"), true);
+    await save(img); toast(L("🔵 Seal lag gaya ✔", "🔵 Seal saved ✔"));
+  }));
+  $("#sealDel", el).addEventListener("click", () => busy(null, async () => { await save(""); toast(L("Seal hata diya", "Seal removed")); }));
+}
 // ---- email banners: Admin keeps up to 5 and picks the one the whole team uses ----
 const MAX_BANNERS = 5;
 const bannerList = () => { const v = S.settings.email_banner || {}; return v.list?.length ? v.list : [{ id: "b1", name: "Geninfo", url: bannerUrl(), link: bannerCfg().link }]; };
@@ -608,6 +636,7 @@ VIEWS.company = async (el) => {
       ${CO_FIELDS.map(([k, hi, en]) => `<div ${k === "address" ? 'style="grid-column:1/-1"' : ""}><label class="f">${h(L(hi, en))}</label><input class="input" data-co="${k}" value="${h(c[k] || "")}" maxlength="${k === "address" ? 300 : 120}"></div>`).join("")}
       <div><label class="f">${L("Payment terms (din) — invoice due date ke liye", "Payment terms (days) — for invoice due dates")}</label><input class="input" type="number" min="0" max="365" id="coTerms" value="${h(m.payment_terms_days ?? 30)}"></div>
     </div>${ro ? "" : `<div class="row" style="margin-top:14px"><button class="btn primary" id="coSave">Save</button></div>`}</fieldset></div></div>
+    ${sealCard(ro)}
     ${bannerCard(ro)}
     ${trackCard(m.mail_track || {}, ro)}
     ${isMgr() ? `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>📦 ${L("Purana ERP data", "Old ERP data")}</h3></div><div class="card-b">
@@ -624,6 +653,7 @@ VIEWS.company = async (el) => {
   wireOutlookCard(el, m.outlook || {});
   wireBrandCard(el, m.branding || {});
   if (!ro) { wireBannerCard(el); wireTrackCard(el); }
+  wireSealCard(el, ro).catch(() => {});
   $("#erpPub", el)?.addEventListener("change", (e) => busy(null, async () => {
     const on = e.target.checked;
     const { error } = await sb.from("settings").upsert({ key: "erp_access", value: { public: on }, updated_by: S.me.id, updated_at: new Date().toISOString() });
@@ -635,6 +665,7 @@ VIEWS.company = async (el) => {
     const v = { ...c }; $$("[data-co]", el).forEach((i) => { v[i.dataset.co] = i.value.trim(); });
     if (!v.name || !v.state) return toast(L("Company naam aur State zaroori hai", "Company name and State are required"), true);
     if (v.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/i.test(v.gstin)) return toast(L("GSTIN sahi format mein nahi hai", "GSTIN format looks wrong"), true);
+    if (v.upi && !/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(v.upi)) return toast(L("UPI ID sahi nahi lag rahi (jaise genesis@okhdfcbank)", "The UPI ID doesn't look right (like genesis@okhdfcbank)"), true);
     const now = new Date().toISOString(), terms = Math.min(365, Math.max(0, +$("#coTerms", el).value || 0));
     const { error } = await sb.from("settings").upsert([{ key: "company", value: v, updated_by: S.me.id, updated_at: now },
       { key: "payment_terms_days", value: terms, updated_by: S.me.id, updated_at: now }]);

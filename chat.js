@@ -6,7 +6,7 @@
 //   • @ tag people / @sales @presales …  · # attach a live CRM card · / commands (/task /remind /poll /urgent /later)
 //   • reply, edit (↑ on an empty box), delete for everyone (+ Undo), reactions, polls, pin, message → task,
 //     🔴 urgent (rings the phone again until read), ⏰ send later, seen ✓✓, online / typing…
-//   • files + photos with the converter (compress / photos → 1 PDF / scan look), voice notes with written text,
+//   • files through the 📎 window (ftools.js: photos, PDF, Excel tools + UPI QR / GST), voice notes with written text,
 //     a chat file → the lead's files / a ticket, search over every chat and file.
 //   All writes go through the chat_* RPCs; the page is one module, loaded the first time it is used.
 // =====================================================================
@@ -17,7 +17,6 @@ const BUCKET = "crm-files";
 const EMO = ["👍", "✅", "🔥", "😂", "🙏", "❤️", "👀", "🎉"];
 const GROUPS = { sales: "sales", presales: "presales", telecaller: "telecaller", manager: "manager", admin: "admin", backend: "backend", hr: "hr" };
 const REC_IC = { lead: "👤", rfq: "📥", quote: "📄", obf: "🧾" };
-const MAXF = 25 * 1024 * 1024;
 
 // ---------------------------------------------------------------- shared state
 const ST = { list: [], byId: new Map(), views: new Set(), live: null, listAt: 0, listP: null, approver: null };
@@ -939,67 +938,12 @@ function makeView(root, opt = {}) {
     } finally { if (sendBtn) sendBtn.disabled = false; }
   }
 
-  // ------------------------------------------------ files: the converter
+  // ------------------------------------------------ files: the 📎 window (ftools.js — its tools come up by the file type)
   function converter(start) {
-    let picked = [], mode = "compress";
-    const w = layer(L("📎 Files bhejo — converter ke saath", "📎 Send files — with the converter"), `
-      <div class="chv-drop" id="cvDrop">${h(L("Photos / PDF / Excel yahan chhodo, ya", "Drop photos / PDF / Excel here, or"))} <button class="btn sm" id="cvPick">${h(L("Chuno", "Choose"))}</button>
-        <button class="btn sm" id="cvCam">📷 ${h(L("Camera", "Camera"))}</button></div>
-      <div id="cvList"></div><div class="chv-opts" id="cvOpts"></div>
-      <input class="input" id="cvText" maxlength="4000" placeholder="${h(L("Saath mein message (optional)", "A message with it (optional)"))}" style="margin-top:8px">
-      <p class="mu" id="cvNote" style="font-size:12px;margin:8px 0 0"></p>
-      <input type="file" id="cvIn" multiple hidden><input type="file" id="cvCamIn" accept="image/*" capture="environment" hidden>`,
-      `<button class="btn" data-cancel>Cancel</button><button class="btn primary" id="cvGo" disabled>${h(L("Bhejo", "Send"))}</button>`, { wide: true });
-    const add = async (fs) => {
-      for (const f of fs) { if (f.size > MAXF) { toast(`${f.name}: ${L("25 MB se badi file nahi", "files over 25 MB can't go")}`, true); continue; } picked.push({ f, prev: /^image\/(jpeg|png|webp|gif|bmp|heic)/.test(f.type) ? URL.createObjectURL(f) : null, out: null }); }
-      await run();
-    };
-    const drawC = () => {
-      const imgs = picked.filter((p) => p.prev);
-      $1("#cvList", w).innerHTML = picked.map((p, i) => `<div class="chv-fl">${p.prev ? `<img src="${p.prev}" alt="">` : `<span class="fi">${fIc({ mime: p.f.type || "" })}</span>`}<div><b>${h(p.f.name)}</b><small class="mu">${kb(p.f.size)}${p.out ? ` → <b class="ok">${kb(p.out.size)}</b> (${Math.max(0, Math.round((1 - p.out.size / p.f.size) * 100))}% ${h(L("chhota", "smaller"))})` : ""}</small></div><button class="btn ghost icon sm" data-rm="${i}" aria-label="Remove">${ic("x")}</button></div>`).join("");
-      const opts = [["compress", L("🗜 Chhota karo", "🗜 Compress"), L("Phone photo 3 MB → ~300 KB, padhne layak", "A 3 MB phone photo → ~300 KB, still readable")],
-        ["pdf", L("📕 Photos → 1 PDF", "📕 Photos → 1 PDF"), L("Saare photos ek A4 PDF mein", "All photos in one A4 PDF")],
-        ["scan", L("📄 Scan jaisa", "📄 Scan look"), L("Kaagaz ki photo → saaf black & white", "A paper photo → clean black & white")],
-        ["as", L("📎 Waise hi", "📎 As is"), L("Koi badlaav nahi", "No changes")]];
-      $1("#cvOpts", w).innerHTML = imgs.length ? opts.map(([k, a, b]) => `<button class="chv-opt ${mode === k ? "on" : ""}" data-mode="${k}"><b>${h(a)}</b><span>${h(b)}</span></button>`).join("") : "";
-      $1("#cvNote", w).textContent = imgs.length ? L("Ye sab aapke phone / laptop pe hi hota hai — upload se pehle. Kam data, tez upload.", "All of this happens on your own phone / laptop, before the upload. Less data, faster upload.") : "";
-      $1("#cvGo", w).disabled = !picked.length;
-      $1("#cvGo", w).textContent = mode === "pdf" && imgs.length ? L("📕 PDF banao aur bhejo", "📕 Make the PDF and send") : L("Bhejo", "Send");
-      $$1("[data-mode]", w).forEach((b) => b.onclick = async () => { mode = b.dataset.mode; await run(); });
-      $$1("[data-rm]", w).forEach((b) => b.onclick = () => { const p = picked.splice(+b.dataset.rm, 1)[0]; p?.prev && URL.revokeObjectURL(p.prev); drawC(); });
-    };
-    const run = async () => {
-      $1("#cvGo", w).disabled = true;
-      for (const p of picked) { p.out = null; if (p.prev && mode !== "as") { try { p.out = await toJpeg(p.f, mode === "scan" ? 2000 : 1600, mode === "scan" ? 0.62 : 0.72, mode === "scan"); if (mode === "compress" && p.out.size >= p.f.size) p.out = null; } catch { p.out = null; } } }
-      drawC();
-    };
-    $1("#cvPick", w).onclick = () => $1("#cvIn", w).click();
-    $1("#cvCam", w).onclick = () => $1("#cvCamIn", w).click();
-    $1("#cvIn", w).onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
-    $1("#cvCamIn", w).onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
-    const drop = $1("#cvDrop", w);
-    ["dragover", "dragenter"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("on"); }));
-    drop.addEventListener("dragleave", () => drop.classList.remove("on"));
-    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("on"); add([...e.dataTransfer.files]); });
-    $1("#cvGo", w).onclick = async (e) => {
-      e.target.disabled = true; e.target.textContent = "…";
-      const text = $1("#cvText", w).value.trim(), files = [];
-      const imgs = picked.filter((p) => p.out);
-      if (mode === "pdf" && imgs.length) {
-        const list = await Promise.all(imgs.map(async (p) => ({ w: p.out.w, h: p.out.h, bytes: new Uint8Array(await p.out.blob.arrayBuffer()) })));
-        const pdf = jpegsToPdf(list), before = imgs.reduce((a, p) => a + p.f.size, 0);
-        files.push({ name: `Photos_${imgs.length}_${new Date().toISOString().slice(0, 10)}.pdf`, blob: pdf, conv: `${kb(before)} → ${kb(pdf.size)}` });
-        picked.filter((p) => !p.out).forEach((p) => files.push({ name: p.f.name, blob: p.f }));
-      } else for (const p of picked) {
-        if (p.out && mode !== "as" && p.out.size < p.f.size) files.push({ name: p.f.name.replace(/\.\w+$/, "") + (mode === "scan" ? "_scan" : "") + ".jpg", blob: p.out.blob, conv: `${kb(p.f.size)} → ${kb(p.out.size)}`, w: p.out.w, h: p.out.h });
-        else files.push({ name: p.f.name, blob: p.f });
-      }
-      const ok = await send({ text, files });
-      picked.forEach((p) => p.prev && URL.revokeObjectURL(p.prev));
-      if (ok) { w.close(); toast(L("📎 Bhej diya", "📎 Sent")); } else { e.target.disabled = false; drawC(); }
-    };
-    drawC();
-    if (start?.length) add(start); else if (!start) $1("#cvIn", w).click();
+    import("./ftools.js").then((F) => F.openFiles({
+      start, make: true, rec: v.chat?.kind === "record" ? { type: v.chat.rec_type, id: v.chat.rec_id } : null,
+      send: async (x) => { const ok = await send(x); if (ok && x.files?.length) toast(L("📎 Bhej diya", "📎 Sent")); return ok; },
+    })).catch((e) => fail(e));
   }
 
   // ------------------------------------------------ voice note: record + the words written as you speak
@@ -1135,33 +1079,4 @@ function lightbox(url, alt) {
   const close = () => { w.remove(); removeEventListener("keydown", key, true); };
   const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   w.onclick = close; addEventListener("keydown", key, true); document.body.append(w);
-}
-async function toJpeg(file, max = 1600, q = 0.72, bw = false) {
-  const bmp = await createImageBitmap(file); const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
-  const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
-  if (bw) { const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data; for (let i = 0; i < p.length; i += 4) { const y = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; const x = y > 150 ? 255 : y < 90 ? 0 : (y - 90) * 4.25; p[i] = p[i + 1] = p[i + 2] = x; } g.putImageData(d, 0, 0); }
-  const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", q)); return { blob, w: cv.width, h: cv.height, size: blob.size };
-}
-// photos → one A4 PDF: each photo is a JPEG page (written by hand, no library)
-function jpegsToPdf(list) {
-  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
-  const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
-  const obj = (n, body) => { offs[n] = len; put(`${n} 0 obj\n`); body(); put("\nendobj\n"); };
-  put("%PDF-1.4\n");
-  const n = list.length, pages = list.map((_, i) => 3 + i * 3);
-  obj(1, () => put("<< /Type /Catalog /Pages 2 0 R >>"));
-  obj(2, () => put(`<< /Type /Pages /Kids [${pages.map((p) => p + " 0 R").join(" ")}] /Count ${n} >>`));
-  for (let i = 0; i < n; i++) {
-    const { w, h: hh, bytes } = list[i], pg = 3 + i * 3, ct = pg + 1, im = pg + 2;
-    const s = Math.min(555 / w, 802 / hh), dw = (w * s).toFixed(2), dh = (hh * s).toFixed(2), x = ((595 - w * s) / 2).toFixed(2), y = ((842 - hh * s) / 2).toFixed(2);
-    const cs = `q ${dw} 0 0 ${dh} ${x} ${y} cm /Im${i} Do Q`;
-    obj(pg, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im${i} ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
-    obj(ct, () => put(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
-    obj(im, () => { put(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${hh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`); put(bytes); put("\nendstream"); });
-  }
-  const xref = len, total = 3 + n * 3;
-  put(`xref\n0 ${total}\n0000000000 65535 f \n` + Array.from({ length: total - 1 }, (_, i) => String(offs[i + 1]).padStart(10, "0") + " 00000 n \n").join(""));
-  put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
-  return new Blob(parts, { type: "application/pdf" });
 }

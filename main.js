@@ -189,7 +189,7 @@ function renderPending() {
 // ---------------------------------------------------------------------
 let timers = [], channel = null, started = false;
 let bootRest = null;   // team + settings, asked for together with my profile (one round trip instead of three)
-const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e), sb.from("settings").select("key, value")]);
+const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e), sb.from("settings").select("key, value").neq("key", "company_seal")]);
 // page code that loads on first use → fetched + compiled in the background once the app is idle (not run)
 let warmed = false;
 function warmPages() {
