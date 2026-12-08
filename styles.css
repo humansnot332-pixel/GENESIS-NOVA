@@ -2625,3 +2625,26 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .f16b { display: flex; flex-direction: column; gap: 10px; } .f16b-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; } .f16b-top select { width: auto; min-width: 150px; }
 .f16b .tbl select { min-width: 200px; max-width: 100%; } .f16b .tbl td { vertical-align: middle; } .f16b .co { display: block; word-break: break-all; }
 .f16b tr.f16ok td { opacity: .75; }
+/* 🎞 video tools + screen recording (vtools.js, v214) */
+.chv-opts.c6 { grid-template-columns: repeat(3, 1fr); }
+.chv-opt[disabled] { opacity: .5; cursor: not-allowed; }
+.chv-fl[data-vsel] { cursor: pointer; } .chv-fl.sel { background: var(--accent-soft); border-radius: 8px; }
+.tv-vbox { gap: 10px; }
+.tv-vid { width: 100%; max-height: 280px; border-radius: 10px; background: #000; display: block; }
+.tv-novid { padding: 14px; border-radius: 10px; background: var(--surface-2); color: var(--mu); text-align: center; }
+.tv-trim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tv-trim .t { flex-basis: 100%; }
+.tv-tin { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; } .tv-tin .input { width: 84px; height: 32px; padding-block: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.tv-trim .btn.sm { height: 32px; }
+.srec { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-variant-numeric: tabular-nums; }
+.srec b { min-width: 42px; } .srec .btn.sm { height: 32px; }
+.srec-dot { width: 11px; height: 11px; border-radius: 50%; background: #e11d48; animation: srecPulse 1.2s ease-in-out infinite; }
+.srec.paused .srec-dot { animation: none; background: var(--mu); }
+@keyframes srecPulse { 50% { opacity: .35; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .srec-dot { animation: none; } }
+.ch-vid { display: block; width: 100%; max-width: 320px; max-height: 240px; border-radius: 10px; background: #000; margin: 4px 0; }
+@media (max-width: 640px) {
+  .chv-opts.c6 { grid-template-columns: 1fr 1fr; }
+  .tv-trim .btn.sm { flex: 1 1 40%; } .tv-vid { max-height: 220px; }
+}

@@ -52,7 +52,7 @@ function shortWhen(t) {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round((n || 0) / 1024)) + " KB");
-const fIc = (f) => (f.voice ? "🎙" : /^image\//.test(f.mime) ? "🖼" : /pdf/.test(f.mime) ? "📕" : /sheet|excel|csv/.test(f.mime) ? "📊" : /word|document/.test(f.mime) ? "📝" : /^audio\//.test(f.mime) ? "🎧" : "📄");
+const fIc = (f) => (f.voice ? "🎙" : /^image\//.test(f.mime) ? "🖼" : /pdf/.test(f.mime) ? "📕" : /sheet|excel|csv/.test(f.mime) ? "📊" : /word|document/.test(f.mime) ? "📝" : /^audio\//.test(f.mime) ? "🎧" : /^video\//.test(f.mime) ? "🎞️" : "📄");
 const lastSeen = (u) => {
   if (!u) return "";
   if (online(u)) return L("🟢 online", "🟢 online");
@@ -425,9 +425,9 @@ function makeView(root, opt = {}) {
   }
   function filesHtml(m) {
     return (m.files || []).map((f, i) => {
-      const img = /^image\//.test(f.mime), aud = /^audio\//.test(f.mime);
+      const img = /^image\//.test(f.mime), aud = /^audio\//.test(f.mime), vid = /^video\/(mp4|webm|quicktime)/.test(f.mime);
       return `${img ? `<button class="ch-thumb" data-img="${h(f.path)}" data-mi="${m.id}:${i}"><img alt="${h(f.name)}" data-src="${h(f.path)}"></button>` : ""}
-        ${aud ? `<audio controls preload="none" data-asrc="${h(f.path)}"></audio>` : ""}
+        ${aud ? `<audio controls preload="none" data-asrc="${h(f.path)}"></audio>` : ""}${vid ? `<video class="ch-vid" controls playsinline preload="metadata" data-vsrc="${h(f.path)}"></video>` : ""}
         <div class="ch-file"><span class="fi">${fIc(f)}</span><div class="fn"><b>${h(f.name)}</b><small>${kb(f.size)}${f.conv ? ` · <em>${h(L("chhota kiya", "compressed"))} ${h(f.conv)}</em>` : ""}</small></div>
         <button class="btn sm" data-dl="${m.id}:${i}" title="Download" aria-label="Download">⬇</button>
         <button class="btn sm ghost" data-fto="${m.id}:${i}" title="${h(L("Lead / ticket mein daalo", "Save to a lead / ticket"))}">📁</button></div>`;
@@ -520,10 +520,11 @@ function makeView(root, opt = {}) {
     }
     wireMsgs(box);
     // files: signed links, then pictures + voice
-    const paths = v.msgs.flatMap((m) => (m.files || []).filter((f) => /^(image|audio)\//.test(f.mime)).map((f) => f.path));
+    const paths = v.msgs.flatMap((m) => (m.files || []).filter((f) => /^(image|audio|video)\//.test(f.mime)).map((f) => f.path));
     signed(paths).then(() => {
       $$1("img[data-src]", box).forEach((im) => { const u = urlOf(im.dataset.src); if (u) im.src = u; });
       $$1("audio[data-asrc]", box).forEach((a) => { const u = urlOf(a.dataset.asrc); if (u) a.src = u; });
+      $$1("video[data-vsrc]", box).forEach((a) => { const u = urlOf(a.dataset.vsrc); if (u) a.src = u; });
     }).catch(() => {});
     const cards = v.msgs.filter((m) => m.card && m.card.t !== "poll" && !m.deleted_at).map((m) => m.card.t + ":" + m.card.id);
     if (cards.length) { if (cards.some((k) => k.startsWith("obf:"))) await isApprover(); loadRecs(cards).then(fillCards); }
@@ -541,7 +542,7 @@ function makeView(root, opt = {}) {
     $$1("[data-dl]", box).forEach((b) => b.onclick = () => { const [id, i] = b.dataset.dl.split(":"); download(v.byId.get(+id)?.files?.[+i]); });
     $$1("[data-fto]", box).forEach((b) => b.onclick = () => { const [id, i] = b.dataset.fto.split(":"); fileTo(v.byId.get(+id), +i); });
     // phone: tap a bubble shows its buttons
-    $$1(".ch-m", box).forEach((m) => m.addEventListener("click", (e) => { if (e.target.closest("button, a, audio")) return; $$1(".ch-m.show", box).forEach((x) => x !== m && x.classList.remove("show")); m.classList.toggle("show"); }));
+    $$1(".ch-m", box).forEach((m) => m.addEventListener("click", (e) => { if (e.target.closest("button, a, audio, video")) return; $$1(".ch-m.show", box).forEach((x) => x !== m && x.classList.remove("show")); m.classList.toggle("show"); }));
     bindTicks();
   }
 

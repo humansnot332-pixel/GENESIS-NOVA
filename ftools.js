@@ -13,8 +13,16 @@ import { sb, S, h, L, ic, toast, loadScript } from "./core.js";
 
 const MAXF = 25 * 1024 * 1024;          // the storage limit for one file
 const MAXIN = 100 * 1024 * 1024;        // what a tool can take in (it comes out smaller)
+const MAXV = 2 * 1024 * 1024 * 1024;     // a video going in (read from disk bit by bit — vtools.js)
+let vtP = null;
+const needVt = () => (vtP ||= import("./vtools.js").catch((e) => { vtP = null; throw e; }));
 const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round((n || 0) / 1024)) + " KB");
 const $1 = (s, r = document) => r.querySelector(s);
+// small copies of vtools' helpers, so drawing never waits for the video module
+const vt_t = (s) => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60), x = s - m * 60; return `${m}:${x < 10 ? "0" : ""}${x.toFixed(1)}`; };
+const vt_p = (v) => { const m = String(v || "").trim().match(/^(?:(\d{1,3}):)?(\d{1,4}(?:\.\d+)?)$/); return m ? (+(m[1] || 0)) * 60 + +m[2] : null; };
+let vtPlan = () => ({ w: 0, h: 0, est: 0 });
+const vtReady = () => needVt().then((V) => { vtPlan = V.plan; }, () => {});
 const $$1 = (s, r = document) => [...r.querySelectorAll(s)];
 const base = (n) => String(n || "file").replace(/\.[A-Za-z0-9]{1,5}$/, "");
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,7 +31,7 @@ const kindOf = (f) => {
   if (/^image\/(jpeg|png|webp|gif|bmp|heic|heif)$/.test(t) || /\.(jpe?g|png|webp|bmp|heic|heif)$/.test(n)) return "img";
   if (t === "application/pdf" || n.endsWith(".pdf")) return "pdf";
   if (/sheet|excel|csv/.test(t) || /\.(xlsx|xlsm|xls|csv|ods)$/.test(n)) return "xls";
-  if (/^video\//.test(t) || /\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/.test(n)) return "vid";
+  if (/^video\//.test(t) || /\.(mp4|mov|m4v|webm|mkv|avi|3gp|3g2|wmv|flv|mpe?g|ts|mts|m2ts|ogv|vob)$/.test(n)) return "vid";
   return "other";
 };
 const ICON = { img: "🖼", pdf: "📕", xls: "📗", vid: "🎞️", other: "📄" };
@@ -351,26 +359,29 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
     img: { mode: "compress", size: "web", own: 1000 },
     pdf: { merge: false, small: false, pages: false, stamp: false, keep: "", rot: 0, split: false, marks: new Set(), where: "last", text: "" },
     xls: { to: "pdf", sheet: 0, land: false, fit: true },
+    vid: { mode: "as", q: "auto", gifW: 480, gifFps: 10, sel: 0 },
   };
+  const ctl = new AbortController();   // closing the window stops a video that is being made
   let pdfRes = null, pdfJob = null, pdfVer = 0, timer = 0;
   const w = layer(title || L("📎 Files bhejo — tools apne aap", "📎 Send files — tools by themselves"), `
-    <div class="chv-drop" id="cvDrop">${h(L("Photo / PDF / Excel — koi bhi file yahan chhodo, ya", "Photo / PDF / Excel — drop any file here, or"))} <button class="btn sm" id="cvPick">${h(L("Chuno", "Choose"))}</button>
-      <button class="btn sm" id="cvCam">📷 ${h(L("Camera", "Camera"))}</button></div>
+    <div class="chv-drop" id="cvDrop">${h(L("Photo / PDF / Excel / Video — koi bhi file yahan chhodo, ya", "Photo / PDF / Excel / Video — drop any file here, or"))} <button class="btn sm" id="cvPick">${h(L("Chuno", "Choose"))}</button>
+      <button class="btn sm" id="cvCam">📷 ${h(L("Camera", "Camera"))}</button>${navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder ? `<button class="btn sm" id="cvRec">🎥 ${h(L("Screen record", "Screen record"))}</button>` : ""}</div>
     ${make ? `<div class="tv-mk">${h(L("Ya banao:", "Or make:"))} <button class="btn sm" id="mkQr">🔳 UPI QR</button><button class="btn sm" id="mkGst">🧮 ${h(L("GST / margin", "GST / margin"))}</button></div>` : ""}
     <div id="cvList"></div><div id="cvTools"></div>
     ${text ? `<input class="input" id="cvText" maxlength="4000" placeholder="${h(L("Saath mein message (optional)", "A message with it (optional)"))}" style="margin-top:10px">` : ""}
     <p class="mu" id="cvNote" style="font-size:12px;margin:8px 0 0"></p>
     <input type="file" id="cvIn" multiple hidden><input type="file" id="cvCamIn" accept="image/*" capture="environment" hidden>`,
     `<button class="btn" data-cancel>Cancel</button><button class="btn primary" id="cvGo" disabled>${h(L("Bhejo", "Send"))}</button>`, { wide: true });
-  w.onclose = () => items.forEach((p) => p.prev && URL.revokeObjectURL(p.prev));
+  w.onclose = () => { ctl.abort(); items.forEach((p) => { p.prev && URL.revokeObjectURL(p.prev); p.url && URL.revokeObjectURL(p.url); }); };
   const of = (k) => items.filter((p) => p.kind === k && !p.err);
 
   const add = async (fs) => {
     for (const f of fs) {
-      const kind = kindOf(f), lim = kind === "img" || kind === "pdf" || kind === "xls" ? MAXIN : MAXF;
+      const kind = kindOf(f), lim = kind === "img" || kind === "pdf" || kind === "xls" ? MAXIN : kind === "vid" ? MAXV : MAXF;
       if (f.size > lim) { toast(`${f.name}: ${L(`${kb(lim)} se badi file nahi`, `files over ${kb(lim)} can't go`)}`, true); continue; }
       const p = { f, kind, prev: kind === "img" ? URL.createObjectURL(f) : null, out: null, crop: null };
       items.push(p);
+      if (kind === "vid") vtReady().then(needVt).then((V) => V.probe(f)).then((info) => { p.info = info; if (info.light && info.video) p.url = URL.createObjectURL(f); autoPick(); draw(); }, () => { p.info = { light: false }; autoPick(); draw(); });
       if (kind === "xls") readBook(f).then((wb) => { p.wb = wb; const ws = wb.Sheets[wb.SheetNames[0]]; p.info = `${wb.SheetNames.length} ${L("sheet", wb.SheetNames.length > 1 ? "sheets" : "sheet")} · ${sheetRows(ws).length} ${L("rows", "rows")}`; draw(); }, () => { p.err = L("Ye Excel khul nahi rahi — waise hi jaayegi", "This Excel won't open — it goes as is"); p.kind = "other"; draw(); });
     }
     autoPick(); await refresh();
@@ -380,6 +391,9 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
     const pdfs = of("pdf"), tot = pdfs.reduce((a, p) => a + p.f.size, 0);
     if (!touched.has("merge")) st.pdf.merge = pdfs.length > 1;
     if (!touched.has("small")) st.pdf.small = pdfs.some((p) => p.f.size > 1.5 * 1048576) || tot > MAXF;
+    const vids = of("vid").filter((p) => p.info);
+    if (!touched.has("vid") && vids.length) st.vid.mode = vids.some((p) => p.f.size > MAXF || !p.info.light) ? "small" : vids.some((p) => p.info.fmt !== "MP4" || (p.info.video && p.info.vcodec !== "avc")) ? "mp4" : "as";
+    if (st.vid.mode === "as" && vids.some((p) => p.f.size > MAXF)) st.vid.mode = "small";
   };
   const refresh = async () => { await runImgs(); queuePdf(); draw(); };
 
@@ -458,8 +472,10 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
     const imgs = of("img"), pdfs = of("pdf"), xls = of("xls"), P = st.pdf, merge = P.merge && pdfs.length > 1;
     $1("#cvList", w).innerHTML = items.map((p, i) => {
       const grip = p.kind === "pdf" && !p.err && merge;
-      const sub = p.err ? `<span class="bad">${h(p.err)}</span>` : `${kb(p.f.size)}${p.info ? " · " + h(p.info) : ""}${p.pages ? ` · ${p.pages} ${L("pages", "pages")}` : ""}${p.out ? ` → <b class="ok">${kb(p.out.size)}</b>${p.out.size < p.f.size ? ` (${Math.max(0, Math.round((1 - p.out.size / p.f.size) * 100))}% ${h(L("chhota", "smaller"))})` : ""}` : ""}`;
-      return `<div class="chv-fl ${grip ? "g" : ""}" data-i="${i}">${grip ? `<span class="tv-grip" data-grip="${i}" title="${h(L("Pakad ke upar / neeche karo", "Drag up / down"))}">⋮⋮</span>` : ""}${p.prev ? `<button type="button" class="tv-thumb" data-crop="${i}" title="${h(L("Tap karke kaato", "Tap to crop"))}"><img src="${p.prev}" alt="">${p.crop ? "<i>✂️</i>" : ""}</button>` : `<span class="fi">${ICON[p.kind]}</span>`}
+      const vi = p.kind === "vid" ? (p.info ? (p.info.dur ? ` · ${vt_t(p.info.dur)}${p.info.w ? ` · ${p.info.w}×${p.info.h}` : ""}` : "") + (p.info.light ? "" : ` · ${h(L("bhaari engine", "heavy engine"))}`) : ` · ⏳`) : "";
+      const sub = p.err ? `<span class="bad">${h(p.err)}</span>` : `${kb(p.f.size)}${vi}${p.info && p.kind !== "vid" ? " · " + h(p.info) : ""}${p.pages ? ` · ${p.pages} ${L("pages", "pages")}` : ""}${p.out ? ` → <b class="ok">${kb(p.out.size)}</b>${p.out.size < p.f.size ? ` (${Math.max(0, Math.round((1 - p.out.size / p.f.size) * 100))}% ${h(L("chhota", "smaller"))})` : ""}` : ""}`;
+      const vsel = p.kind === "vid" && of("vid").length > 1 ? ` data-vsel="${of("vid").indexOf(p)}"` : "";
+      return `<div class="chv-fl ${grip ? "g" : ""} ${vsel && of("vid").indexOf(p) === st.vid.sel ? "sel" : ""}" data-i="${i}"${vsel}>${grip ? `<span class="tv-grip" data-grip="${i}" title="${h(L("Pakad ke upar / neeche karo", "Drag up / down"))}">⋮⋮</span>` : ""}${p.prev ? `<button type="button" class="tv-thumb" data-crop="${i}" title="${h(L("Tap karke kaato", "Tap to crop"))}"><img src="${p.prev}" alt="">${p.crop ? "<i>✂️</i>" : ""}</button>` : `<span class="fi">${ICON[p.kind]}</span>`}
         <div><b>${h(p.f.name)}</b><small class="mu">${sub}</small></div><button class="btn ghost icon sm" data-rm="${i}" aria-label="Remove">${ic("x")}</button></div>`;
     }).join("");
     let t = "";
@@ -506,15 +522,89 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
         ${wb.SheetNames.length > 1 ? `<div class="tv-chips">${wb.SheetNames.slice(0, 12).map((s, i) => chip(i, X.sheet === i, h(s), "data-sh")).join("")}${chip(-1, X.sheet === -1, h(L("Saari sheets", "All sheets")), "data-sh")}</div>` : `<small class="mu">${h(wb.SheetNames[0])}</small>`}
         ${X.to === "pdf" ? `<div class="tv-chips">${chip("p", !X.land, h(L("Khada (portrait)", "Portrait")), "data-ld")}${chip("l", X.land, h(L("Leta (landscape)", "Landscape")), "data-ld")}${chip("fit", X.fit, h(L("Page mein fit", "Fit to page")), "data-fit")}</div>` : ""}</div>`;
     }
+    // videos
+    const vids = of("vid");
+    if (vids.length) t += vidTools(vids);
     $1("#cvTools", w).innerHTML = t;
-    const any = imgs.length || pdfs.length || xls.length;
+    const any = imgs.length || pdfs.length || xls.length || vids.length;
     $1("#cvNote", w).textContent = any ? L("🔒 Sab kuch aapke phone / laptop pe hi hota hai — upload se pehle. File kahin bahar nahi jaati.", "🔒 All of this happens on your own phone / laptop, before the upload. The file goes nowhere else.") : make || !items.length ? L("File daalte hi uske kaam ke tools apne aap aa jaayenge.", "Add a file and its tools show up by themselves.") : "";
     const go = $1("#cvGo", w), making = (imgs.length && st.img.mode === "pdf") || (pdfs.length && pdfBusy()) || (xls.length && st.xls.to !== "as");
-    go.disabled = !items.length || (pdfs.length && pdfBusy() && !pdfRes) || !!pdfRes?.err;
-    go.textContent = making ? L("✨ Banao aur bhejo", "✨ Make and send") : L("Bhejo", "Send");
+    go.disabled = !items.length || (pdfs.length && pdfBusy() && !pdfRes) || !!pdfRes?.err || vids.some((p) => !p.info) || (st.vid.mode === "as" && vids.some((p) => p.f.size > MAXF));
+    go.textContent = making || (vids.length && st.vid.mode !== "as") ? L("✨ Banao aur bhejo", "✨ Make and send") : L("Bhejo", "Send");
     wire();
   }
+  function vidTools(vids) {
+    const V = st.vid; let t = "";
+    if (vids.some((p) => !p.info)) return auto(L("⏳ Video dekh rahe hain…", "⏳ Looking at the video…"));
+    if (V.sel >= vids.length) V.sel = 0;
+    const p = vids[V.sel], i = p.info, big = vids.some((x) => x.f.size > MAXF), heavyAny = vids.some((x) => !x.info.light);
+    const what = { small: L("chhota karke MP4 (25 MB ke andar)", "made smaller as MP4 (under 25 MB)"), mp4: L("MP4 mein badla (har phone / laptop pe chalega)", "turned into MP4 (plays everywhere)"), as: L("waise hi", "as is") }[V.mode];
+    t += auto(touched.has("vid") ? (vids.length > 1 ? L("Video pe tap karke chuno kaunsa kaatna hai.", "Tap a video to pick which one to trim.") : L("Neeche se kaato, photo nikaalo ya GIF banao.", "Trim below, take a photo or make a GIF."))
+      : L(`<b>${vids.length > 1 ? vids.length + " video" : "Video"} mila${big ? " (25 MB se bada)" : ""}</b> → apne aap <b>${what}</b> chuna.${heavyAny ? " Ye format browser khud nahi kholta — bhaari engine lagega (pehli baar ~32 MB aayega)." : ""}`,
+        `<b>${vids.length > 1 ? vids.length + " videos" : "A video"}${big ? " (over 25 MB)" : ""}</b> → <b>${what}</b> picked by itself.${heavyAny ? " The browser can't open this format itself — the heavy engine is used (~32 MB the first time)." : ""}`));
+    const O = [["small", L("🗜 Chhota karo", "🗜 Compress"), L("MP4, 25 MB ke andar", "MP4, under 25 MB")], ["mp4", L("🎬 MP4 banao", "🎬 Make MP4"), L("Har jagah chale", "Plays everywhere")], ["gif", L("🎞 GIF banao", "🎞 Make a GIF"), L(`${15} sec tak, bina awaaz`, "Up to 15 s, no sound")],
+      ["audio", L("🔊 Sirf awaaz", "🔊 Sound only"), L("Audio file (M4A / MP3)", "Audio file (M4A / MP3)")], ["frame", L("🖼 Photo nikaalo", "🖼 Take a photo"), L("Video ka ek frame", "One frame of the video")], ["as", L("📎 Waise hi", "📎 As is"), big ? L("25 MB se badi — nahi jaayegi", "Over 25 MB — can't go") : L("Koi badlaav nahi", "No changes")]];
+    t += `<div class="chv-opts c6">${O.map(([k, a, b]) => `<button type="button" class="chv-opt ${V.mode === k ? "on" : ""}" data-vm="${k}" ${k === "as" && big ? "disabled" : ""}><b>${h(a)}</b><span>${h(b)}</span></button>`).join("")}</div>`;
+    if (V.mode === "as") return t;
+    const dur = i.dur || 0, tr = p.trim, len = tr ? tr[1] - tr[0] : dur;
+    t += `<div class="tv-sub tv-vbox">${p.url ? `<video class="tv-vid" id="vPlay" src="${p.url}" controls playsinline preload="metadata"></video>` : `<div class="tv-novid">🎞 ${h(L("Is format ka preview browser nahi dikha sakta — time likh ke kaato.", "The browser can't preview this format — type the times to trim."))}</div>`}`;
+    if (V.mode === "frame") {
+      t += p.url ? `<small class="mu">⏸ ${h(L("Video ko wahan roko jahan ki photo chahiye", "Pause the video where you want the photo"))} — <b id="vAtT">${h(vt_t(p.at || 0))}</b></small>`
+        : `<label class="tv-tin">${h(L("Kis second ki photo", "Photo at (m:ss)"))} <input class="input" id="vAt" value="${h(vt_t(p.at || 0))}" inputmode="decimal"></label>`;
+    } else {
+      t += `<div class="tv-trim"><span class="t">✂️ ${h(L("KAATO", "TRIM"))}</span>
+        <label class="tv-tin">${h(L("Shuru", "Start"))} <input class="input" id="vS" value="${h(vt_t(tr ? tr[0] : 0))}" inputmode="decimal"></label>
+        <label class="tv-tin">${h(L("Khatam", "End"))} <input class="input" id="vE" value="${h(vt_t(tr ? tr[1] : dur))}" inputmode="decimal"></label>
+        ${p.url ? `<button type="button" class="btn sm" data-vset="s" title="${h(L("Video jahan ruka hai, wahan se shuru", "Start where the video is paused"))}">⇤ ${h(L("Yahan se shuru", "Start here"))}</button><button type="button" class="btn sm" data-vset="e" title="${h(L("Video jahan ruka hai, wahan khatam", "End where the video is paused"))}">${h(L("Yahan khatam", "End here"))} ⇥</button>` : ""}
+        ${tr ? `<button type="button" class="linkbtn" data-vset="x">${h(L("Poora video", "Whole video"))}</button>` : ""}
+        ${dur ? `<small class="mu">${h(tr ? L(`${vt_t(len)} ka hissa jaayega (poora ${vt_t(dur)})`, `${vt_t(len)} goes (of ${vt_t(dur)})`) : L(`Poora ${vt_t(dur)}`, `All ${vt_t(dur)}`))}</small>` : ""}</div>`;
+    }
+    if (V.mode === "small") t += `<div class="tv-chips">${[["auto", L("Auto (25 MB ke andar, best quality)", "Auto (under 25 MB, best quality)")], ["720", "720p"], ["480", L("480p (sabse chhota)", "480p (smallest)")]].map(([k, x]) => chip(k, V.q === k, h(x), "data-vq")).join("")}</div>`;
+    if (V.mode === "gif") t += `<div class="tv-chips">${[[320, L("320 px (chhota)", "320 px (small)")], [480, "480 px"], [640, L("640 px (saaf)", "640 px (sharp)")]].map(([k, x]) => chip(k, V.gifW === k, h(x), "data-gw")).join("")}${[[10, "10 fps"], [15, L("15 fps (smooth)", "15 fps (smooth)")]].map(([k, x]) => chip(k, V.gifFps === k, h(x), "data-gf")).join("")}</div>
+      ${len > 15 ? `<small class="mu">⚠️ ${h(L("GIF 15 sec tak hi — shuru ke 15 sec banenge. Upar se kaat lo.", "A GIF is up to 15 s — the first 15 s are used. Trim above."))}</small>` : ""}`;
+    t += `</div>`;
+    // what comes out
+    if (V.mode === "small" || V.mode === "mp4") {
+      t += `<div class="tv-sum">${vids.map((x) => {
+        if (!x.info.dur) return `<span>🎞 <b>${h(x.f.name)}</b></span><span>${h(L("size convert ke baad pata chalega", "size shown after converting"))}</span>`;
+        const pl = vtPlan(x.info, { mode: V.mode, q: V.q, trim: x.trim, maxB: MAXF });
+        return `<span>🎞 <b>${h(x.f.name)}</b> · ${pl.w}×${pl.h}</span><span>${kb(x.f.size)} → ~<span class="${pl.est > MAXF ? "bad" : "ok"}">${kb(pl.est)}</span>${pl.low ? ` <span class="bad">${h(L("— lamba video, quality kam hogi; kaat ke bhejo", "— a long video, low quality; trim it"))}</span>` : ""}${pl.est > MAXF ? ` <span class="bad">${h(L("— 25 MB se upar, Chhota karo chuno", "— over 25 MB, pick Compress"))}</span>` : ""}</span>`;
+      }).join('</div><div class="tv-sum">')}</div>`;
+    }
+    if (heavyAny) t += `<small class="mu">🐢 ${h(L("Bhaari engine slow hai: 1 minute ka video ~1–3 minute lega. Laptop pe jaldi hota hai.", "The heavy engine is slow: a 1-minute video takes ~1–3 minutes. Faster on a laptop."))}</small>`;
+    return t;
+  }
+  function wireVid() {
+    const vids = of("vid"); if (!vids.length) return;
+    const p = vids[Math.min(st.vid.sel, vids.length - 1)], pl = $1("#vPlay", w);
+    $$1("[data-vm]", w).forEach((b) => b.onclick = () => { st.vid.mode = b.dataset.vm; touched.add("vid"); draw(); });
+    $$1("[data-vq]", w).forEach((b) => b.onclick = () => { st.vid.q = b.dataset.vq; draw(); });
+    $$1("[data-gw]", w).forEach((b) => b.onclick = () => { st.vid.gifW = +b.dataset.gw; draw(); });
+    $$1("[data-gf]", w).forEach((b) => b.onclick = () => { st.vid.gifFps = +b.dataset.gf; draw(); });
+    $$1("[data-vsel]", w).forEach((r) => r.addEventListener("click", (e) => { if (e.target.closest("button")) return; st.vid.sel = +r.dataset.vsel; touched.add("vid"); draw(); }));
+    const dur = p?.info?.dur || 0;
+    const setTrim = (a, b) => {
+      a = Math.max(0, a); b = dur ? Math.min(dur, b) : b;
+      if (!(b - a >= 0.5)) return toast(L("Khatam, shuru se kam se kam 0.5 sec baad hona chahiye", "The end must be at least 0.5 s after the start"), true);
+      p.trim = a <= 0.05 && (!dur || b >= dur - 0.05) ? null : [+a.toFixed(2), +b.toFixed(2)]; draw();
+    };
+    if (pl) {
+      pl.addEventListener("loadedmetadata", () => { if (p.at) pl.currentTime = p.at; else if (p.trim) pl.currentTime = p.trim[0]; }, { once: true });
+      pl.addEventListener("timeupdate", () => { p.at = pl.currentTime; const x = $1("#vAtT", w); if (x) x.textContent = vt_t(p.at); });
+      pl.addEventListener("seeked", () => { p.at = pl.currentTime; const x = $1("#vAtT", w); if (x) x.textContent = vt_t(p.at); });
+    }
+    $$1("[data-vset]", w).forEach((b) => b.onclick = () => {
+      const k = b.dataset.vset, now = pl ? pl.currentTime : 0, cur = p.trim || [0, dur];
+      if (k === "x") { p.trim = null; return draw(); }
+      if (k === "s") setTrim(now, cur[1]); else setTrim(cur[0], now);
+    });
+    const tin = (id, fn) => $1(id, w)?.addEventListener("change", (e) => { const v = vt_p(e.target.value); if (v === null) { toast(L("Time aise likho: 1:05 ya 65", "Write the time like 1:05 or 65"), true); return draw(); } fn(v); });
+    tin("#vS", (v) => setTrim(v, (p.trim || [0, dur])[1] || v + 1));
+    tin("#vE", (v) => setTrim((p.trim || [0, dur])[0], v));
+    tin("#vAt", (v) => { p.at = Math.max(0, dur ? Math.min(dur, v) : v); });
+  }
   function wire() {
+    wireVid();
     $$1("[data-rm]", w).forEach((b) => b.onclick = () => { const p = items.splice(+b.dataset.rm, 1)[0]; p?.prev && URL.revokeObjectURL(p.prev); autoPick(); queuePdf(); draw(); });
     $$1("[data-crop]", w).forEach((b) => b.onclick = async () => {
       const p = items[+b.dataset.crop], z = st.img.mode === "size" ? SIZES[st.img.size] : null;
@@ -574,7 +664,7 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
   }
 
   // ---------- the files that go
-  async function outputs() {
+  async function outputs(prog = () => {}) {
     const files = [], imgs = of("img"), pdfs = of("pdf"), xls = of("xls");
     // photos
     const m = st.img.mode;
@@ -612,12 +702,31 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
         files.push({ name: `${base(p.f.name)}.xlsx`, blob: new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) });
       }
     }
-    items.filter((p) => p.kind === "vid" || p.kind === "other").forEach((p) => files.push({ name: p.f.name, blob: p.f }));
+    // videos
+    const vids = of("vid"), V = st.vid;
+    for (const [n, p] of vids.entries()) {
+      if (V.mode === "as") { files.push({ name: p.f.name, blob: p.f }); continue; }
+      const job = { mode: V.mode, q: V.q, trim: p.trim || null, at: p.at || 0, gifW: V.gifW, gifFps: V.gifFps, maxB: MAXF }, sig = JSON.stringify(job);
+      if (p.vout?.sig !== sig) {
+        const VT = await needVt(), tag = vids.length > 1 ? `${n + 1}/${vids.length} · ` : "";
+        prog(tag + L("video ban raha hai…", "making the video…"));
+        const r = await VT.run(p.f, p.info, job, (x, lab) => prog(`${tag}${lab ? lab + " " : ""}${Math.round(x * 100)}%`), ctl.signal);
+        p.vout = { sig, r };
+      }
+      const r = p.vout.r, video = V.mode === "small" || V.mode === "mp4";
+      if (video && r.blob.size >= p.f.size && p.f.size <= MAXF && /mp4/i.test(p.f.type) && !p.trim) files.push({ name: p.f.name, blob: p.f });   // nothing to gain
+      else files.push({ name: r.name, blob: r.blob, conv: video || V.mode === "audio" ? `${kb(p.f.size)} → ${kb(r.blob.size)}` : r.note || "" });
+    }
+    items.filter((p) => p.kind === "other").forEach((p) => files.push({ name: p.f.name, blob: p.f }));
     return files;
   }
 
   $1("#cvPick", w).onclick = () => $1("#cvIn", w).click();
   $1("#cvCam", w).onclick = () => $1("#cvCamIn", w).click();
+  $1("#cvRec", w)?.addEventListener("click", async () => {
+    try { const VT = await needVt(); const f = await VT.screenRecord({ layer, hide: w }); if (f) add([f]); }
+    catch (e) { w.style.display = ""; toast(e?.message || String(e), true); }
+  });
   $1("#cvIn", w).onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
   $1("#cvCamIn", w).onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
   $1("#mkQr", w)?.addEventListener("click", () => upiQr({ send, rec }));
@@ -629,14 +738,14 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
   $1("#cvGo", w).onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "⏳ " + L("Ban raha hai…", "Working…");
     try {
-      const files = await outputs();
+      const files = await outputs((x) => { b.textContent = "⏳ " + x; });
       const big = files.find((f) => f.blob.size > MAXF);
       if (big) throw new Error(`${big.name}: ${kb(big.blob.size)} — ${L("25 MB se badi file nahi ja sakti. Chhota karo chuno, ya pages kam karo.", "files over 25 MB can't go. Pick compress, or keep fewer pages.")}`);
       b.textContent = "⏳ " + L("Bhej rahe hain…", "Sending…");
       const ok = await send({ text: $1("#cvText", w)?.value.trim() || "", files });
       if (ok) { w.close(); return; }
-    } catch (err) { toast(err?.message || String(err), true); }
-    draw();
+    } catch (err) { if (!ctl.signal.aborted) toast(err?.message || String(err), true); }
+    if (!ctl.signal.aborted) draw();
   };
   draw();
   if (start?.length) add(start); else if (!start) $1("#cvIn", w).click();
