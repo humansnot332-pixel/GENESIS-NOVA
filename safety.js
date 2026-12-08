@@ -35,6 +35,7 @@ export const isNetErr = (e) => /Failed to fetch|NetworkError|Load failed|network
 // the page could not load: the offline copy (when the server is unreachable) or a card with "Try again"
 export async function pageFallback(page, route, uid, err, retry) {
   if (!page.isConnected) return;
+  if (isStale(err) && await healStale()) return;
   const net = isNetErr(err) || !navigator.onLine;
   const s = net ? await snapGet(uid, route) : null;
   if (!page.isConnected) return;
@@ -75,12 +76,30 @@ async function ping() {
   try { const { error } = await sb.from("settings").select("key").limit(1); return !error || !/fetch|network/i.test(error.message); } catch { return false; }
 }
 
+// ---------- old + new files mixed (a deploy landed while the app was open / the phone kept an old copy) ----------
+// The browser then says "Importing binding name 'x' is not found" / "does not provide an export named". Fix it
+// by itself: drop the cached app files, ask for the new version and reload — at most once in 5 minutes.
+// (only the "name not found" errors — a failed download can just be bad internet, and clearing the copy then would leave a blank app)
+const STALE = /Importing binding name|does not provide an export named|import not found:/i;
+export const isStale = (e) => STALE.test(String(e?.message || e || ""));
+export async function healStale() {
+  if (!navigator.onLine) return false;
+  try { if (Date.now() - (+sessionStorage.getItem("gn-heal") || 0) < 300e3) return false; sessionStorage.setItem("gn-heal", String(Date.now())); } catch { return false; }
+  try { const ks = await caches.keys(); await Promise.all(ks.filter((k) => !/ffmpeg/.test(k)).map((k) => caches.delete(k))); } catch {}
+  try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch {}
+  location.reload(); return true;
+}
+
 // ---------- unexpected errors → recorded for the Admin ----------
 const NOISE = /ResizeObserver|Script error\.?$|Non-Error promise rejection|AbortError|The user aborted|Failed to fetch|NetworkError|Load failed|cancelled|play\(\) request|chrome-extension|moz-extension/i;
 export function catchErrors(getRoute) {
   const sent = new Map(); let n = 0;
   const send = (msg, stack) => {
     msg = String(msg || "").slice(0, 500); if (!msg || NOISE.test(msg) || NOISE.test(stack || "")) return;
+    if (isStale(msg)) { healStale().then((fixing) => { if (!fixing) send2(msg, stack); }); return; }   // recorded only if it comes back after the fix
+    send2(msg, stack);
+  };
+  const send2 = (msg, stack) => {
     const k = msg.slice(0, 120); if (sent.has(k) && Date.now() - sent.get(k) < 600e3) return;
     if (++n > 20) return;                      // never more than 20 a session
     sent.set(k, Date.now());
