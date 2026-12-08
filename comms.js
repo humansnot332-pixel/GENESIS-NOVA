@@ -1175,11 +1175,10 @@ async function readMail(id, pane, refresh) {
   if (!r.is_read && r.user_id === S.me.id) { sb.from("email_messages").update({ is_read: true }).eq("id", id).then(() => HOOK.refreshBadges()); }
   const lead = r.leads, mine = r.user_id === S.me.id;
   pane.innerHTML = `
-    <div class="ib-head"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0;flex:1">
-      <h3 style="margin:0 0 4px;font-size:16px">${h(r.subject || "(no subject)")}</h3>
+    <div class="ib-rhead"><div class="ib-rtop"><h3>${h(r.subject || "(no subject)")}</h3>
+      ${r.thread_url ? `<a class="btn sm" href="${h(r.thread_url)}" target="_blank" rel="noopener noreferrer">${r.provider === "outlook" ? "Outlook" : "Gmail"} mein kholo ↗</a>` : ""}</div>
       <div class="mu" style="font-size:13px"><b style="color:var(--tx)">${h(r.counterpart_name || "")}</b> &lt;${h(r.counterpart)}&gt; · ${h(dt(r.created_at))}${!mine ? " · " + L(h(userName(r.user_id)) + " ko", "to " + h(userName(r.user_id))) : ""}</div>
       <div class="row" style="margin-top:6px;gap:6px">${intentBadge(r.intent)}${lead ? `<a href="#" data-ol="${lead.id}" class="badge info">📋 ${h(lead.company)} · ${h(STATUS[lead.status]?.l || lead.status)}</a>` : ""}${r.rfqs ? `<span class="badge">${h(r.rfqs.rfq_no)}</span>` : ""}</div></div>
-      ${r.thread_url ? `<a class="btn sm" href="${h(r.thread_url)}" target="_blank" rel="noopener noreferrer">${r.provider === "outlook" ? "Outlook" : "Gmail"} mein kholo ↗</a>` : ""}</div></div>
     <div class="ib-body">${h(onlyReply(r.body || r.snippet || "")).replace(/\n/g, "<br>")}</div>
     ${lead && r.direction !== "out" ? `<div id="ibQuote"></div>` : ""}
     <div id="ibFiles"></div>

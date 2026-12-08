@@ -487,7 +487,10 @@ fieldset[disabled] .input { opacity: .7; }
 .ib-sub { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ib-snip { font-size: 12.5px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ib-read { min-height: 300px; position: sticky; top: 70px; }
-.ib-head { padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.ib-rhead { padding: 16px 18px; border-bottom: 1px solid var(--line); }   /* the open mail's header (v210: own class, not the page's .ib-head) */
+.ib-rtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.ib-rtop h3 { margin: 0; font-size: 16px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.ib-rtop .btn { flex: none; }
 .ib-body { padding: 16px 18px; font-size: 14px; line-height: 1.6; max-height: calc(100vh - 380px); overflow-y: auto; overflow-wrap: anywhere; }
 .ib-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
 @media (max-width: 900px) {
