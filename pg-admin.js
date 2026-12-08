@@ -925,12 +925,16 @@ VIEWS.audit = async (el) => {
 //  RFQ way 5 — TradeIndia / ExportersIndia (key → pull every 15 min) + JustDial (webhook link)
 // ---------------------------------------------------------------------
 const PT = {
-  tradeindia: { name: "TradeIndia", fields: [["userid", "User ID"], ["profile_id", "Profile ID"]],
-    help: () => L("TradeIndia seller login → My Dashboard → Inquiries &amp; Contacts → <b>My Inquiry API</b> → User ID, Profile ID aur Key copy karke yahan daalo. Har 15 minute nayi enquiries RFQ ban jaati hain.",
-                  "TradeIndia seller login → My Dashboard → Inquiries &amp; Contacts → <b>My Inquiry API</b> → copy the User ID, Profile ID and Key here. New enquiries become RFQs every 15 minutes.") },
-  exportersindia: { name: "ExportersIndia", fields: [["email", L("Account ka email", "Account email")]],
-    help: () => L("ExportersIndia seller panel → <b>Lead API / CRM integration</b> → API key. Na dikhe to ExportersIndia account manager se “Lead API key” maango; woh API link bhi dein to “API link” mein daal do.",
-                  "ExportersIndia seller panel → <b>Lead API / CRM integration</b> → API key. If you can't find it, ask your ExportersIndia account manager for the “Lead API key”; if they give an API link too, put it under “API link”.") },
+  tradeindia: { name: "TradeIndia", ab: "TI", cls: "pt-ti",
+    fields: [["userid", "User ID", "Paste here"], ["profile_id", "Profile ID", "Paste here"]],
+    steps: () => [L("TradeIndia seller login → <b>My Dashboard</b>", "TradeIndia seller login → <b>My Dashboard</b>"),
+      L("Inquiries &amp; Contacts → <b>My Inquiry API</b>", "Inquiries &amp; Contacts → <b>My Inquiry API</b>"),
+      L("User ID, Profile ID aur Key yahan daalo → Save", "Copy the User ID, Profile ID and Key here → Save")] },
+  exportersindia: { name: "ExportersIndia", ab: "EI", cls: "pt-ei",
+    fields: [["email", L("Account ka email", "Account email"), "name@company.com"]],
+    steps: () => [L("ExportersIndia seller panel → <b>Lead API / CRM integration</b>", "ExportersIndia seller panel → <b>Lead API / CRM integration</b>"),
+      L("Email aur API key yahan daalo → Save", "Enter the email and API key here → Save"),
+      L("Key na mile to account manager se “Lead API key” maango", "No key? Ask your account manager for the “Lead API key”")] },
 };
 const hookUrl = (src, tok) => `${CONFIG.SUPABASE_URL}/functions/v1/portal-leads?src=${src}&t=${tok}`;
 
@@ -939,31 +943,33 @@ async function portalCard(el) {
   const { data: st, error } = await sb.rpc("portal_status");
   if (error) { box.innerHTML = `<p class="mu">${L("Portal ka status load nahi hua", "Couldn't load the portal status")}</p>`; return; }
   const adm = isAdmin(), s = st || {};
-  const stat = (p) => {
-    const x = s[p] || {};
-    const badge = p === "justdial" ? "" : x.saved ? `<span class="badge good">✔ ${L("key saved", "key saved")} (…${h(x.tail || "")})</span>` : `<span class="badge">${L("key nahi daali", "no key yet")}</span>`;
-    const cnt = `<span class="mu pt-cnt">${L(`7 din: ${num(x.rfqs_7d || 0)} RFQ`, `7 days: ${num(x.rfqs_7d || 0)} RFQ${x.rfqs_7d === 1 ? "" : "s"}`)}${x.last_at ? " · " + L("aakhri", "last") + " " + h(ago(x.last_at)) : ""}</span>`;
-    return badge + cnt;
-  };
+  const badge = (p) => s[p]?.saved ? `<span class="badge good">✔ ${L("key saved", "key saved")} …${h(s[p].tail || "")}</span>` : `<span class="badge">${L("key nahi daali", "no key yet")}</span>`;
+  const cnt = (p) => { const x = s[p] || {}; return `<span class="mu pt-cnt">${L(`7 din: ${num(x.rfqs_7d || 0)} RFQ`, `7 days: ${num(x.rfqs_7d || 0)} RFQ${x.rfqs_7d === 1 ? "" : "s"}`)}${x.last_at ? " · " + L("aakhri", "last") + " " + h(ago(x.last_at)) : ""}</span>`; };
+  const steps = (arr) => `<ol class="pt-steps">${arr.map((t) => `<li>${t}</li>`).join("")}</ol>`;
   const pull = (p) => {
     const c = PT[p], x = s[p] || {};
-    return `<div class="pt-tile" data-pt="${p}"><div class="pt-h"><b>${c.name}</b>${stat(p)}</div>
-      ${adm ? `<div class="pt-f">${c.fields.map(([k, lab]) => `<label class="pt-l">${h(lab)}<input class="input" data-k="${k}" autocomplete="off" placeholder="${h(lab)}" value="${h(x[k] || "")}"></label>`).join("")}
-        <label class="pt-l">API key<input class="input" data-k="key" type="password" autocomplete="new-password" placeholder="${x.saved ? L("Saved — badalni ho to nayi paste karo", "Saved — paste a new one to change it") : "API key"}"></label>
-        <details class="pt-adv"${x.url ? " open" : ""}><summary class="mu">${L("API link (portal ne diya ho to)", "API link (if the portal gave one)")}</summary>
-          <input class="input mono" data-k="url" autocomplete="off" placeholder="https://…{key}…{from}…{to}" value="${h(x.url || "")}" aria-label="API link"></details></div>` : ""}
-      <div class="row pt-b">${adm ? `<button class="btn sm primary" data-pact="save">Save</button>` : ""}<button class="btn sm" data-pact="test"${x.saved ? "" : " disabled"}>⚡ ${L("Abhi check karo", "Check now")}</button>${adm && x.saved ? `<button class="btn sm ghost" data-pact="del">${L("Key hatao", "Remove key")}</button>` : ""}</div>
-      <p class="mu pt-help">${c.help()}</p></div>`;
+    return `<div class="pt-tile" data-pt="${p}"><div class="pt-h"><span class="pt-logo ${c.cls}">${c.ab}</span><div class="pt-t"><b>${c.name}</b><span class="pt-sub">${badge(p)}${cnt(p)}</span></div></div>
+      ${steps(c.steps())}
+      ${adm ? `<div class="pt-f">${c.fields.map(([k, lab, ph]) => `<label class="pt-l">${h(lab)}<input class="input" data-k="${k}" autocomplete="off" placeholder="${h(ph || "")}" value="${h(x[k] || "")}"></label>`).join("")}
+        <label class="pt-l"><span class="pt-lr">API key${x.saved ? `<button type="button" class="pt-x" data-pact="del">${L("Key hatao", "Remove key")}</button>` : ""}</span><input class="input" data-k="key" type="password" autocomplete="new-password" placeholder="${x.saved ? L("•••• saved · nayi paste karke badlo", "•••• saved · paste new to change") : L("Yahan paste karo", "Paste it here")}"></label>
+        <details class="pt-adv"${x.url ? " open" : ""}><summary class="mu">${L("Portal ne pura API link diya hai?", "Did the portal give a full API link?")}</summary>
+          <input class="input mono" data-k="url" autocomplete="off" placeholder="https://…" value="${h(x.url || "")}" aria-label="API link"></details></div>`
+        : `<p class="mu pt-help">${L("Key sirf Admin daal sakta hai.", "Only an Admin can enter the key.")}</p>`}
+      <div class="pt-foot">${adm ? `<button class="btn sm primary" data-pact="save">${L("Save", "Save")}</button>` : ""}<button class="btn sm" data-pact="test"${x.saved ? "" : ` disabled title="${L("Pehle key save karo", "Save the key first")}"`}>⚡ ${L("Abhi check karo", "Check now")}</button></div></div>`;
   };
-  const jd = `<div class="pt-tile" data-pt="justdial"><div class="pt-h"><b>JustDial</b>${stat("justdial")}</div>
-    <p class="mu pt-help" style="margin:0">${L("JustDial key nahi deta — woh har naya lead khud ek link pe bhejta hai. Ye link apne <b>JustDial account manager</b> ko bhejo aur bolo “Lead API / CRM integration mein ye URL laga do”. Phir har JustDial lead turant RFQ ban jaayega.",
-      "JustDial gives no key — it sends every new lead to a link. Send this link to your <b>JustDial account manager</b> and ask them to set it as the “Lead API / CRM integration” URL. Every JustDial lead then becomes an RFQ right away.")}</p>
-    ${adm && s.hook_token ? `<div class="row pt-link"><input class="input mono" readonly value="${h(hookUrl("justdial", s.hook_token))}" aria-label="JustDial link"><button class="btn sm primary" data-pcopy="justdial">📋 Copy</button></div>`
-      : `<p class="mu pt-help" style="margin:0">${L("Link sirf Admin ko dikhta hai.", "Only an Admin sees the link.")}</p>`}</div>`;
-  box.innerHTML = pull("tradeindia") + pull("exportersindia") + jd + (adm && s.hook_token ? `<details class="pt-push"><summary class="mu">${L("TradeIndia / ExportersIndia bhi lead “push” karte hain? Unke liye link", "Do TradeIndia / ExportersIndia push leads too? Links for them")}</summary>
+  const link = adm && s.hook_token;
+  const jd = `<div class="pt-tile" data-pt="justdial"><div class="pt-h"><span class="pt-logo pt-jd">JD</span><div class="pt-t"><b>JustDial</b><span class="pt-sub">${link ? `<span class="badge good">✔ ${L("link taiyaar", "link ready")}</span>` : ""}${cnt("justdial")}</span></div></div>
+    ${steps([L("Neeche ka link <b>Copy</b> karo", "<b>Copy</b> the link below"),
+      L("Apne <b>JustDial account manager</b> ko bhejo", "Send it to your <b>JustDial account manager</b>"),
+      L("Bolo: “Lead API / CRM integration mein ye URL laga do”", "Ask them to set it as the “Lead API / CRM integration” URL")])}
+    <p class="mu pt-help">${L("Key ki zarurat nahi — har naya JustDial lead turant RFQ ban jaayega.", "No key needed — every new JustDial lead becomes an RFQ right away.")}</p>
+    ${link ? `<code class="pt-url" title="${L("Click karke copy karo", "Click to copy")}" data-pcopy="justdial">${h(hookUrl("justdial", s.hook_token))}</code>
+      <div class="pt-foot"><button class="btn sm primary" data-pcopy="justdial">📋 ${L("Link copy karo", "Copy link")}</button></div>`
+      : `<p class="mu pt-help">${L("Link sirf Admin ko dikhta hai.", "Only an Admin sees the link.")}</p>`}</div>`;
+  box.innerHTML = pull("tradeindia") + pull("exportersindia") + jd + (link ? `<details class="pt-push"><summary class="mu">⚙ ${L("Advanced: TradeIndia / ExportersIndia ke push links", "Advanced: push links for TradeIndia / ExportersIndia")}</summary>
       <p class="mu pt-help">${L("Agar portal key ki jagah webhook / push URL maange to ye link do. Teeno link ek hi secret se chalte hain — “Naya link” dabate hi purane sab band.", "If a portal asks for a webhook / push URL instead of a key, give it this link. All three links share one secret — “New link” stops all the old ones at once.")}</p>
-      ${["tradeindia", "exportersindia"].map((p) => `<div class="row pt-link"><span class="pt-ln">${PT[p].name}</span><input class="input mono" readonly value="${h(hookUrl(p, s.hook_token))}" aria-label="${PT[p].name} link"><button class="btn sm" data-pcopy="${p}">📋 Copy</button></div>`).join("")}
-      <button class="btn sm ghost" data-pact="rotate" style="margin-top:6px">🔄 ${L("Naya link banao", "Make a new link")}</button></details>` : "");
+      ${["tradeindia", "exportersindia"].map((p) => `<div class="pt-prow"><span class="pt-ln">${PT[p].name}</span><code class="pt-url" data-pcopy="${p}">${h(hookUrl(p, s.hook_token))}</code><button class="btn sm" data-pcopy="${p}">📋 Copy</button></div>`).join("")}
+      <button class="btn sm ghost" data-pact="rotate">🔄 ${L("Naya link banao", "Make a new link")}</button></details>` : "");
 
   box.querySelectorAll("[data-pcopy]").forEach((b) => b.onclick = async () => {
     try { await navigator.clipboard.writeText(hookUrl(b.dataset.pcopy, s.hook_token)); toast(L("Copied ✔", "Copied ✔")); }
