@@ -79,7 +79,7 @@ const isDark = () => document.documentElement.dataset.theme === "dark" ||
 function toggleTheme() {
   const t = isDark() ? "light" : "dark"; applyTheme(t);
   try { localStorage.setItem("crm_theme", t); } catch { /* ignore */ }
-  const b = $("#themeBtn"); if (b) b.innerHTML = ic(isDark() ? "sun" : "moon");
+  for (const b of [$("#themeBtn"), $("#themeBtn2")]) if (b) b.innerHTML = ic(isDark() ? "sun" : "moon");
 }
 
 // ---------------------------------------------------------------------
@@ -456,6 +456,7 @@ function renderShell() {
       <div class="side-foot">
         <div class="me"><button type="button" class="me-btn" data-act="profile" title="${h(L("Mera profile", "My profile"))} — ${h(S.me.full_name)}${S.me.designation ? " · " + h(S.me.designation) : ""}">${AV.avatar(S.me, 36)}
             <span class="me-t"><b>${h(S.me.full_name)}</b><small>${h(S.me.designation || roleLabel(S.me))}</small></span></button>
+          <button class="btn ghost icon me-theme" id="themeBtn2" data-act="theme" aria-label="Toggle theme">${ic(isDark() ? "sun" : "moon")}</button>
           <button class="btn ghost icon me-out" data-act="logout" title="Logout" aria-label="Logout">${ic("logout")}</button></div>
       </div>
     </aside>
@@ -471,6 +472,7 @@ function renderShell() {
         <button class="btn sm" id="installBtn" data-act="install" ${installEvt ? "" : "hidden"} title="${L("Phone / PC pe app install karo", "Install as an app on phone / PC")}">📲 ${L("App install", "Install app")}</button>
         ${langSwitch()}
         <button class="btn ghost icon" id="themeBtn" data-act="theme" aria-label="Toggle theme">${ic(isDark() ? "sun" : "moon")}</button>
+        <button type="button" class="btn ghost icon top-me" data-act="profile" title="${h(L("Mera profile", "My profile"))}" aria-label="${h(L("Mera profile", "My profile"))}">${AV.avatar(S.me, 28)}</button>
       </header>
       <div id="banner"></div><div id="olBanner"></div>
       <main class="page" id="page" tabindex="-1"></main>
@@ -746,7 +748,10 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-act]");
   if (!t || !ACT[t.dataset.act]) return;
   e.preventDefault();
-  try { ACT[t.dataset.act](t, e); } catch (x) { fail(x); }
+  // phone: a button inside the side menu (My profile, Logout…) closes the menu first
+  if (!["menu", "theme"].includes(t.dataset.act) && t.closest("#side")) $("#side")?.classList.remove("open");
+  // lazy actions return a promise: a failed load (old cached file, no network) shows an error instead of doing nothing
+  try { const r = ACT[t.dataset.act](t, e); if (r && typeof r.catch === "function") r.catch(fail); } catch (x) { fail(x); }
 });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && S.me) { e.preventDefault(); ACT.palette(); }
