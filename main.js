@@ -1550,7 +1550,7 @@ function editLeadProducts(l, done) {
 // ---------------------------------------------------------------------
 const LF = { q: "", status: "", category: "", owner: "", source: "", city: "", page: 0, sort: "created_at", asc: false, sel: new Set() };
 // Source filter: only sources that really have leads (a new one shows up with its first lead); the CRM's own lead finder = one option
-const AUTO_SRC = ["osm", "google_places"];
+const AUTO_SRC = ["osm", "google_places", "overture"];   // Overture Maps too (v219): one "found automatically" option, not two
 let srcCounts = null;
 function sourceOptions() {
   const c = srcCounts || {}, groups = new Map(); let auto = 0;
