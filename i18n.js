@@ -397,9 +397,11 @@ const D = [
   ["Animated photo ki permission sirf Admin de sakta hai", "Only an Admin can allow animated photos"],
   ["Animated (GIF) photo sirf IT Head, Director aur allowed Admins ke liye hai", "Animated (GIF) photos are only for the IT Head, the Director and allowed Admins"],
   ["Khud ko khud report nahi kar sakte", "You can't report to yourself"],
+  ["⚠️ PC backup 2 din se nahi chala", "⚠️ The PC backup hasn't run for 2 days"],
 ];
 // patterns with a changing part: [regex, replacement]
 const RX = [
+  [/Aakhri PC backup: (.+?)\. Backup wala PC on karo — Company → Backup mein status dekho\./gu, (m, t) => `Last PC backup: ${t.replace("kabhi nahi", "never")}. Turn on the backup PC — see the status in Company → Backup.`],
   // server messages with numbers / codes inside (v188) — these run before the plain "N din" rule
   [/ ne (.+?) ko group se nikala/gu, " removed $1 from the group"],
   [/(\d{1,2} [A-Z][a-z]{2}) ka ticket raise karne ki permission — /gu, "Permission to raise the ticket for $1 — "],

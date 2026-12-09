@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-admin.js · Team, Company settings, Automation, Audit log (from main.js, loaded on first use)
 // =====================================================================
-import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
+import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, download, OPEN_STATUSES, toastAction, bannerUrl, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
 import { L } from "./i18n.js";
 import { CONFIG } from "./config.js";
 import * as AV from "./avatars.js";
@@ -626,6 +626,78 @@ async function wireBackupCard(el) {
     wireBackupCard(el);
   });
 }
+// ---- PC backup (migration 159): an office PC copies the backups + every stored file every hour
+const fmtMB = (b) => (+b || 0) >= 1073741824 ? ((+b) / 1073741824).toFixed(1) + " GB" : ((+b || 0) / 1048576).toFixed(1) + " MB";
+async function wirePcb(el) {
+  const box = $("#pcbBox", el); if (!box) return;
+  const { data: st, error } = await sb.rpc("pcb_status");
+  if (!$("#pcbBox", el)) return;
+  if (error) { box.innerHTML = `<div class="empty">${h(friendly(error))}</div>`; return; }
+  const head = `<div class="pcb-h"><b>💻 ${L("Office PC pe copy", "Copy on an office PC")}</b><span class="sp"></span>`;
+  if (!st?.set_up) {
+    box.innerHTML = `${head}</div>
+      <p class="mu" style="margin:4px 0 10px;font-size:12.5px">${L("Ek office PC har ghante <b>saare backups + saari files</b> (mail / ticket attachments, HR documents, logo) apne aap ek folder mein copy karega. Folder Google Drive / OneDrive ke andar rakho toh cloud pe bhi copy rahegi. Supabase band ho jaye tab bhi data aapke paas.", "An office PC copies <b>every backup + every file</b> (mail / ticket attachments, HR documents, logo) into a folder every hour, by itself. Put the folder inside Google Drive / OneDrive and there's a cloud copy too. Even if Supabase goes away, the data stays with you.")}</p>
+      <button class="btn primary sm" id="pcbNew">💻 ${L("PC backup set up karo", "Set up PC backup")}</button>`;
+  } else {
+    const age = st.last_ok ? (Date.now() - new Date(st.last_ok)) / 3600000 : null;
+    const [cls, word] = st.error ? ["bad", L("Galti", "Error")] : age == null ? ["warn", L("Pehli copy ka intezaar", "Waiting for the first copy")]
+      : age < 2 ? ["good", "Live"] : age < 48 ? ["warn", L("Late", "Late")] : ["bad", L("Ruka hua", "Stopped")];
+    const pct = st.server_files ? Math.min(100, Math.round((st.files || 0) * 100 / st.server_files)) : 100;
+    box.innerHTML = `${head}<span class="badge ${cls}">${h(word)}</span></div>
+      <div class="pcb-grid">
+        <div><span class="mu">${L("Aakhri copy", "Last copy")}</span><b>${st.last_ok ? h(ago(st.last_ok)) : "—"}</b></div>
+        <div><span class="mu">PC</span><b>${h(st.pc || "—")}</b></div>
+        <div><span class="mu">${L("PC pe files", "Files on the PC")}</span><b>${num(st.files || 0)} / ${num(st.server_files || 0)}</b></div>
+        <div><span class="mu">${L("Size", "Size")}</span><b>${fmtMB(st.bytes)} / ${fmtMB(st.server_bytes)}</b></div>
+      </div>
+      <div class="pcb-bar"><i style="width:${pct}%"></i></div>
+      ${st.error ? `<p class="pcb-err">⚠️ ${h(st.error)}</p>` : ""}
+      ${age != null && age >= 48 ? `<p class="pcb-err">⚠️ ${L("2 din se copy nahi hui — backup wala PC on karo / internet dekho.", "No copy for 2 days — turn on the backup PC / check its internet.")}</p>` : ""}
+      ${age == null && !st.error ? `<p class="mu" style="font-size:12.5px;margin:6px 0 0">${L("Dono files PC pe ek folder mein rakh ke <b>Install-GenesisBackup.bat</b> chalao — pehli copy ke baad yahan “Live” dikhega.", "Put both files in one folder on the PC and run <b>Install-GenesisBackup.bat</b> — after the first copy this shows “Live”.")}</p>` : ""}
+      <p class="mu" style="font-size:12px;margin:8px 0 10px">${L(`Key …${h(st.hint || "")} · ${h(st.created_by || "")} ne ${h(dOnly(st.created_at))} ko banayi. PC se kuch delete nahi hota — CRM mein file hate toh bhi PC pe rahegi.`, `Key …${h(st.hint || "")} · made by ${h(st.created_by || "")} on ${h(dOnly(st.created_at))}. Nothing is ever deleted on the PC — a file removed from the CRM stays there.`)}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="pcbNew">🔁 ${L("Naya setup (naya PC / file kho gayi)", "New setup (new PC / lost file)")}</button>
+        <button class="btn sm danger" id="pcbOff">⏹ ${L("Band karo", "Turn off")}</button></div>`;
+  }
+  $("#pcbNew", box).onclick = (e) => busy(e.currentTarget, async () => {
+    if (st?.set_up && !(await confirmBox(L("Naya setup banate hi purane PC ki file kaam karna band kar degi. Usi PC pe naya setup chalana hoga.", "A new setup stops the old PC's file at once. You'll need to run the new setup on the PC."), L("Haan, naya banao", "Yes, make a new one")))) return;
+    await makePcb(); wirePcb(el);
+  });
+  const off = $("#pcbOff", box);
+  if (off) off.onclick = () => busy(off, async () => {
+    if (!(await confirmBox(L("PC ki file ab kaam nahi karegi. PC pe jo copy hai woh wahi rahegi. Task hatane ke liye PC pe Task Scheduler → “Genesis Nova Backup” delete kar do.", "The PC's file stops working. The copy already on the PC stays. To remove the task, delete “Genesis Nova Backup” in Task Scheduler on the PC."), L("Haan, band karo", "Yes, turn off"), { danger: true }))) return;
+    const { error: e } = await sb.rpc("pcb_off"); if (e) throw e;
+    toast(L("PC backup band ho gaya", "PC backup turned off")); wirePcb(el);
+  });
+}
+// the two files with this CRM + a fresh key inside — the key is never shown or stored anywhere else
+async function makePcb() {
+  const [ps, bat] = await Promise.all(["pc-backup.ps1", "pc-backup-install.bat"].map(async (f) => {
+    const r = await fetch(f, { cache: "no-store" }); if (!r.ok) throw new Error(L("Backup file nahi mili", "Couldn't get the backup file") + " (" + f + ")");
+    return r.text();
+  }));
+  const { data: key, error } = await sb.rpc("pcb_new_key"); if (error) throw error;
+  const crlf = (s) => s.replace(/\r?\n/g, "\r\n");
+  const script = "\ufeff" + crlf(ps.replace("__CRM_URL__", CONFIG.SUPABASE_URL).replace("__CRM_ANON__", CONFIG.SUPABASE_ANON_KEY).replace("__BACKUP_KEY__", key));
+  const installer = crlf(bat);
+  const m = modal({
+    title: L("PC backup tayyar", "PC backup ready"),
+    body: `<p style="margin-top:0">${L("Dono files download karo aur backup wale PC pe <b>ek hi folder</b> mein rakho — jaise <b>D:\\GenesisNovaBackup</b>, ya Google Drive / OneDrive ke andar ek folder (tab cloud pe bhi copy rahegi):", "Download both files and put them in <b>one folder</b> on the backup PC — e.g. <b>D:\\GenesisNovaBackup</b>, or a folder inside Google Drive / OneDrive (then there's a cloud copy too):")}</p>
+      <div class="tly-dl"><button class="btn primary" data-dl="ps">⬇️ 1 · GenesisNovaBackup.ps1</button><button class="btn primary" data-dl="bat">⬇️ 2 · Install-GenesisBackup.bat</button></div>
+      <ol class="tly-ol">
+        <li>${L("<b>Install-GenesisBackup.bat</b> pe double-click. Windows “protected your PC” bole toh <b>More info → Run anyway</b>.", "Double-click <b>Install-GenesisBackup.bat</b>. If Windows says “protected your PC”, click <b>More info → Run anyway</b>.")}</li>
+        <li>${L("Pehli baar saari files aayengi (thoda time lagega). Uske baad har ghante sirf nayi files.", "The first run brings every file (takes a while). After that, only new files every hour.")}</li>
+        <li>${L("Is card pe “Live” dikhega. Kuch galat ho toh usi folder ki <b>backup.log</b> kholo — wajah likhi hogi.", "This card then shows “Live”. If something goes wrong, open <b>backup.log</b> in that folder — it says why.")}</li>
+        <li>${L("PC on rahega tabhi copy hogi. 2 din copy na ho toh Admins ko notification aayega.", "Copies happen only while the PC is on. If there's no copy for 2 days, Admins get a notification.")}</li>
+      </ol>
+      <p class="mu" style="font-size:12.5px;margin-bottom:0">🔐 ${L(".ps1 file mein backup ki key hai aur PC wale folder mein company ka saara data hoga — folder sirf Admin ke account mein rakho, file kisi ko mat bhejna. File kho jaye toh yahan se naya setup bana lo (purana band ho jayega).", "The .ps1 file holds the backup key, and the PC folder will hold all company data — keep it in an Admin's account only and don't send the file to anyone. If it's lost, make a new setup here (the old one stops).")}</p>`,
+    foot: `<button class="btn" data-close>${L("Ho gaya", "Done")}</button>`,
+  });
+  $$("[data-dl]", m).forEach((b) => b.onclick = () => {
+    if (b.dataset.dl === "ps") download("GenesisNovaBackup.ps1", script, "application/octet-stream");
+    else download("Install-GenesisBackup.bat", installer, "application/octet-stream");
+    b.classList.remove("primary"); b.textContent = "✔ " + b.textContent.replace(/^⬇️ /, "");
+  });
+}
 VIEWS.company = async (el) => {
   const { data } = await sb.from("settings").select("key, value").in("key", ["company", "payment_terms_days", "outlook", "branding", "email_banner", "mail_track", "erp_access"]);
   const m = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
@@ -648,7 +720,8 @@ VIEWS.company = async (el) => {
     ${isAdmin() ? `<div class="card" style="max-width:860px" id="bkCard"><div class="card-h"><h3>💾 ${L("Backup", "Backup")}</h3><span class="sp"></span>
       <button class="btn sm primary" id="bkNow">${L("Abhi backup lo", "Back up now")}</button></div>
       <div class="card-b"><p class="mu" style="margin-top:0">${L("Har raat 3 baje poore CRM ka apne aap backup hota hai — <b>Excel</b> (har section ki alag sheet) + <b>JSON</b> (restore ke liye). Private, sirf Admin download kar sakta hai. 30 din ke roz ke backup + har mahine ki 1 tarikh wala 1 saal tak rakha jaata hai. Hafte mein ek baar latest backup download karke company laptop / OneDrive pe bhi rakh lo.", "The whole CRM is backed up automatically every night at 3 AM — <b>Excel</b> (one sheet per section) + <b>JSON</b> (for restore). Private, only Admins can download. Daily backups are kept for 30 days, the 1st-of-month one for a year. Once a week, download the latest one and keep a copy on a company laptop / OneDrive too.")}</p>
-      <div id="bkList"><div class="empty">Loading…</div></div></div></div>` : ""}
+      <div id="bkList"><div class="empty">Loading…</div></div>
+      <div id="pcbBox" class="pcb"></div></div></div>` : ""}
     ${isAdmin() ? SF.healthCardHtml() : ""}
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Ye details quotation print, customer ke online quotation page aur invoices pe aati hain. Customer ka state aapke state se alag ho toh IGST, warna CGST+SGST apne aap lagta hai.", "These details appear on printed quotations, the customer's online quotation page and invoices. IGST applies automatically when the customer's state differs from yours, otherwise CGST+SGST."))}</p>`;
   wireOutlookCard(el, m.outlook || {});
@@ -661,7 +734,7 @@ VIEWS.company = async (el) => {
     if (error) { e.target.checked = !on; throw error; }
     toast(on ? L("✔ ERP data ab sab employees ko dikhega", "✔ ERP data is now visible to every employee") : L("ERP data ab sirf Admin / Manager ko", "ERP data is now for Admin / Manager only"));
   }));
-  if (isAdmin()) { wireBackupCard(el); SF.wireHealthCard(el).catch(() => {}); }
+  if (isAdmin()) { wireBackupCard(el); wirePcb(el).catch(() => {}); SF.wireHealthCard(el).catch(() => {}); }
   $("#coSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = { ...c }; $$("[data-co]", el).forEach((i) => { v[i.dataset.co] = i.value.trim(); });
     if (!v.name || !v.state) return toast(L("Company naam aur State zaroori hai", "Company name and State are required"), true);

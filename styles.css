@@ -2685,3 +2685,13 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .pt-ln { font-size: 12.5px; font-weight: 600; }
 @media (max-width: 980px) { .pt-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .pt-prow { grid-template-columns: minmax(0, 1fr) auto; } .pt-prow .pt-url { grid-column: 1 / -1; grid-row: 2; } }
+/* PC backup card (v222) */
+.pcb { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.pcb-h { display: flex; align-items: center; gap: 8px; }
+.pcb-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 10px 0 8px; }
+.pcb-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.pcb-grid .mu { font-size: 11.5px; } .pcb-grid b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcb-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.pcb-bar > i { display: block; height: 100%; background: var(--good); border-radius: inherit; transition: width .4s; }
+.pcb-err { color: var(--bad); font-size: 12.5px; margin: 8px 0 0; }
+@media (max-width: 640px) { .pcb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
