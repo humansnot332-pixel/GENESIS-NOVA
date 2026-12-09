@@ -1,4 +1,4 @@
--- 157 (v220, 9 Dec 2026): renewal OBF approval → next term takes the qty / seats from the approved OBF line
+-- 157 (DB only, 9 Dec 2026): renewal OBF approval → next term takes the qty / seats from the approved OBF line
 -- (5 seats renewed as 8 → next term shows 8, not 5). Amount: one-line OBF = its subtotal (unchanged);
 -- more lines = only the renewal product's line. Rest of obf_decide unchanged.
 CREATE OR REPLACE FUNCTION public.obf_decide(p_id bigint, p_approve boolean, p_note text DEFAULT NULL::text)
