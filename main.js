@@ -607,6 +607,10 @@ const LIVE = {
   tasks: ["tasks", "today", "dashboard"], quotations: ["quotes", "dashboard", "daily"], products: ["products"],
   orders: ["orders"], invoices: ["orders"], payments: ["orders", "daily"], renewals: ["renewals"], tickets: ["support"],
   message_templates: ["templates"], lock_requests: ["requests"], rfqs: ["rfqs", "dashboard"],
+  // v221 (migration 158): approvals that used to need a manual refresh
+  att_requests: ["attendance"], att_late_asks: ["attendance"], leave_requests: ["attendance"],
+  obfs: ["obf", "dashboard"], proformas: ["quotes"], purchase_orders: ["purchase"],
+  emp_docs: ["hr", "myfile"], emp_letters: ["hr", "myfile"], emp_resign: ["hr", "myfile"],
 };
 // a deleted row fades out at once on every screen (then the page re-draws with fresh numbers)
 const GONE = {
@@ -633,9 +637,16 @@ function lazyRefresh(gap = 20000) {
 }
 function liveRefresh(ms) { if (document.hidden) { bgDirty = true; return; } softRefresh(ms); }
 const onScreen = (table, id) => id != null && !!GONE[table] && !!document.querySelector(GONE[table](id));
-const BADGE_TABLES = new Set(["rfqs", "lock_requests", "tickets", "renewals"]);
+const BADGE_TABLES = new Set(["rfqs", "lock_requests", "tickets", "renewals", "obfs", "proformas", "att_requests", "att_late_asks", "leave_requests"]);
 const SUMMARY = new Set(["dashboard", "pipeline", "daily", "reports"]);
-addEventListener("visibilitychange", () => { if (!document.hidden && bgDirty) { bgDirty = false; softRefresh(150); refreshBadges(); } });
+// back to the app: redraw if something changed meanwhile — or if it was away 45 s+ (a phone / sleeping laptop drops the
+// live connection, so changes made then never arrive); the redraw is one call for the open page
+let hiddenAt = 0;
+addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (bgDirty || (hiddenAt && Date.now() - hiddenAt > 45e3)) { bgDirty = false; softRefresh(150); refreshBadges(); }
+  hiddenAt = 0;
+});
 function onLive(table, routes, p) {
   if (p.eventType !== "DELETE" && myEcho()) { badgesSoon(400); return; }
   if (p.eventType === "DELETE") {
@@ -716,11 +727,17 @@ function subscribeRealtime() {
       badgesSoon(300);
       if (p.new.kind === "access") reloadMe(true);
       if (p.new.kind === "mail_open" && S.route === "inbox") liveRefresh(300);
+      else if (p.new.link && String(p.new.link).replace(/^#\//, "").split(/[/?]/)[0] === S.route) liveRefresh(400);
       if (S.route === "requests" && p.new.kind === "lock_request") softRefresh();
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "email_messages", filter: `user_id=eq.${S.me.id}` }, () => {
       if (["inbox", "dashboard"].includes(S.route)) liveRefresh(300);
       badgesSoon(300);
+    })
+    // a sent mail was opened / replied to / confirmed as sent → the Sent list shows it without a refresh
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "email_messages", filter: `user_id=eq.${S.me.id}` }, () => {
+      if (S.route === "inbox") liveRefresh(700);
+      badgesSoon(700);
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => loadAnnouncement())
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => badgesSoon(700))   // only my chats arrive (row rules)
@@ -731,13 +748,18 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "email_outbox", filter: `user_id=eq.${S.me.id}` }, (p) => {
       if (p.new.status === "sent") toast(L(`✅ Mail chala gaya: ${p.new.subject}`, `✅ Mail sent: ${p.new.subject}`));
       else if (p.new.status === "failed") toast(L(`❌ Mail nahi gaya: ${p.new.subject} — ${p.new.error || ""}`, `❌ Mail failed: ${p.new.subject} — ${p.new.error || ""}`), true);
+      if (["sent", "failed"].includes(p.new.status) && S.route === "inbox") liveRefresh(500);
     });
   // everything else: any add / edit / delete on another device shows up here within a second or two
   for (const [table, routes] of Object.entries(LIVE)) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, (p) => onLive(table, routes, p));
   }
   channel.on("postgres_changes", { event: "DELETE", schema: "public", table: "leads" }, (p) => onLive("leads", [], p));
-  channel.subscribe();
+  let liveDropped = false;
+  channel.subscribe((st) => {
+    if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") liveDropped = true;
+    else if (st === "SUBSCRIBED" && liveDropped) { liveDropped = false; liveRefresh(300); badgesSoon(300); }
+  });
 }
 
 // ---------------------------------------------------------------------
