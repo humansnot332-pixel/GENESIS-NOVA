@@ -876,7 +876,24 @@ async function quoteRep(q) {
   const erp = String(q.note_internal || "").match(/Banayi:\s*([^·]+)/);
   return erp ? { name: erp[1].trim() } : null;
 }
-const pdfName = (q) => `Quotation ${String(q.quote_no || "draft").replace(/[\\/:*?"<>|]+/g, "-")}.pdf`;
+// the file name says what is inside: "Quotation PR-26-19013 - Acme Architects - AutoCAD LT + 2 more.pdf"
+// (company without Pvt Ltd / LLP; the product = the biggest line by value; 2 products both when short, else "+ N more")
+const fileBit = (v, n) => {
+  let t = String(v || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (t.length > n) t = t.slice(0, n).replace(/\s+\S*$/, "") || t.slice(0, n);
+  return t.replace(/[\s,.;&+–—-]+$/, "").trim();
+};
+const pdfName = (q) => {
+  const no = String(q.quote_no || "draft").replace(/[\\/:*?"<>|]+/g, "-");
+  const co = fileBit(String(q.to_party?.name || "").replace(/\b(pvt|private|ltd|limited|llp|opc)\b\.?/gi, " ").replace(/\(\s*\)/g, " "), 40);
+  const prodName = (it) => { const t = String(it.desc || "").split("\n")[0], cut = t.indexOf("("); return fileBit(cut > 5 ? t.slice(0, cut) : t, 40); };
+  const lines = (q.items || []).filter((it) => !it.opt && prodName(it))
+    .map((it, i) => ({ n: prodName(it), v: (+it.qty || 0) * (+it.price || 0), i })).sort((a, b) => b.v - a.v || a.i - b.i);
+  const names = [...new Set(lines.map((x) => x.n))];
+  const prod = !names.length ? "" : names.length === 1 ? names[0]
+    : names.length === 2 && (names[0] + names[1]).length <= 50 ? `${names[0]} + ${names[1]}` : `${names[0]} + ${names.length - 1} more`;
+  return [`Quotation ${no}`, co, prod].filter(Boolean).join(" - ") + ".pdf";
+};
 /** the quotation as a PDF that looks exactly like the customer's online page (quote.html, drawn in a hidden
  *  frame in preview mode — no view counted); the customer ticks / unticks items and the totals with GST
  *  change inside the PDF → { blob, name, pages, bytes } */
