@@ -754,6 +754,7 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
     counterpart: toList.join(", "), cc: cc.join(", ") || null, subject, body: text, provider, template_id: tplId,
     ...(track?.token ? { track_token: track.token, track_links: track.links } : {}),
     ...(thread ? { thread_id: String(thread).slice(0, 300) } : {}),   // Outlook conversation: a reply in it counts, whoever sends it
+    ...(opts.quote?.id ? { quote_id: opts.quote.id } : {}),   // Quotations → Send: the reply view shows this quotation (migration 160)
     ...(fu && lead ? { fu_days: 3 } : {}),     // the lead's follow-up date is set when the mail is really sent (migration 140)
   }];
   // keep lead/RFQ links only where this user may work on them (RLS would reject otherwise)
@@ -1141,24 +1142,35 @@ export function onlyReply(t) {
   return out || t.trim();
 }
 // the quotation this reply is about (number in the subject / text, else the latest one sent before the reply)
-async function replyQuote(box, r, lead) {
+async function replyQuote(box, r, lead, sent = null) {
   if (!box) return;
-  // only quotations that actually went to the customer (a link / mail / PDF was made → sent_at), made before the reply
-  const { data: qs } = await sb.from("quotations").select("id, quote_no, quote_date, created_at, sent_at, import_batch, status, grand_total, items, view_count, customer_response")
-    .eq("lead_id", lead.id).or("status.neq.draft,sent_at.not.is.null").lte("created_at", new Date(Date.parse(r.created_at) + 864e5).toISOString())
-    .order("created_at", { ascending: false }).limit(15);
-  if (!qs?.length || !box.isConnected) return;
-  const { scoreQuotes } = await import("./proforma.js");
-  const sc = scoreQuotes(qs, r, onlyReply(r.body || r.snippet || "")), best = sc[0];
-  // not sure which one it is → show nothing rather than a wrong quotation
-  if (!best || !(best.num || best.s >= 15) || !box.isConnected) return;
-  const ranked = sc.map((x) => x.q), q = best.q;
+  const QCOLS = "id, quote_no, quote_date, created_at, sent_at, import_batch, status, grand_total, items, view_count, customer_response";
+  let q = null, ranked = [];
+  // the mail we sent carried this quotation (Quotations → Send) → no guessing
+  if (sent?.quote_id) q = (await sb.from("quotations").select(QCOLS).eq("id", sent.quote_id).maybeSingle()).data;
+  const known = !!q;
+  if (!q) {
+    // only quotations that actually went to the customer (a link / mail / PDF was made → sent_at), made before the reply
+    const { data: qs } = await sb.from("quotations").select(QCOLS)
+      .eq("lead_id", lead.id).or("status.neq.draft,sent_at.not.is.null").lte("created_at", new Date(Date.parse(r.created_at) + 864e5).toISOString())
+      .order("created_at", { ascending: false }).limit(15);
+    if (!qs?.length || !box.isConnected) return;
+    const { scoreQuotes } = await import("./proforma.js");
+    const sentText = sent ? onlyReply(sent.body || "") : "";
+    const sc = scoreQuotes(qs, sent ? { ...r, subject: `${r.subject || ""} ${sent.subject || ""}` } : r, onlyReply(r.body || r.snippet || "") + "\n" + sentText), best = sc[0];
+    // our mail in this conversation talked about a quotation → the best match is shown even when the guess is weaker
+    const quoteMail = !!sent && /quot|proforma|offer|pricing|price/i.test(`${sent.subject || ""} ${sentText}`);
+    // not sure which one it is → show nothing rather than a wrong quotation
+    if (!best || !(best.num || best.s >= 15 || (quoteMail && best.s > 0)) || !box.isConnected) return;
+    ranked = sc.map((x) => x.q); q = best.q;
+  }
+  if (!q || !box.isConnected) return;
   const items = (q.items || []).filter((it) => !it.opt);
   const st = { sent: ["info", L("Bheji", "Sent")], won: ["good", "🏆 Won"], lost: ["bad", "Lost"] }[q.status] || ["", q.status];
   box.innerHTML = `<div class="ibq">
     <div class="ibq-ic" aria-hidden="true">📄</div>
     <div class="ibq-m">
-      <div class="ibq-t">${L("Ye reply is quotation ka hai", "This reply is about")} <b class="mono">${h(q.quote_no)}</b>
+      <div class="ibq-t">${known ? L("Aapki mail ke saath ye quotation gayi thi", "Your mail carried this quotation") : L("Ye reply is quotation ka hai", "This reply is about")} <b class="mono">${h(q.quote_no)}</b>
         <span class="badge ${st[0]}">${h(st[1])}</span>${q.view_count ? ` <span class="badge info" title="${h(L("Customer ne online dekhi", "Viewed online by the customer"))}">👁 ${num(q.view_count)}</span>` : ""}${q.customer_response === "accepted" ? ` <span class="badge good">✅ ${L("Accept ki", "Accepted")}</span>` : ""}</div>
       <div class="ibq-s">${h(dOnly(q.quote_date || q.created_at))} · ${num(items.length)} ${L("item", items.length === 1 ? "item" : "items")} · <b>${h(inr(+q.grand_total || 0))}</b></div>
       ${items.length ? `<ol class="ibq-items">${items.slice(0, 4).map((it) => `<li>${h(String(it.desc || "").slice(0, 90))}${+it.qty > 1 ? ` <b>× ${num(+it.qty)}</b>` : ""}</li>`).join("")}${items.length > 4 ? `<li class="mu">+ ${num(items.length - 4)} ${L("aur", "more")}</li>` : ""}</ol>` : ""}
@@ -1167,6 +1179,44 @@ async function replyQuote(box, r, lead) {
     <div class="ibq-b"><button class="btn sm" data-ibq-pdf title="PDF">👁 PDF</button><button class="btn sm primary" data-act="quote" data-id="${q.id}">${L("Quotation kholo", "Open quotation")}</button></div></div>`;
   $("[data-ibq-pdf]", box).onclick = (e) => busy(e.currentTarget, () => HOOK.quotePdfView(q.id));
   $("[data-ibq-all]", box)?.addEventListener("click", (e) => { e.preventDefault(); HOOK.quotesFor(lead.id, lead.company); });
+}
+// the CRM mail this reply answers: the last one we sent in the same Outlook / Gmail conversation, else the same lead + subject
+const OUT_COLS = "id, user_id, subject, body, created_at, counterpart, cc, quote_id, files, files_at, provider, sent_state";
+const baseSubj = (v) => String(v || "").replace(/^\s*((re|fw|fwd|aw|sv|antw|wg|tr)\s*(\[\d+\])?\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+async function sentFor(r) {
+  if (r.thread_id) {
+    const { data } = await sb.from("email_messages").select(OUT_COLS).eq("direction", "out").eq("thread_id", r.thread_id)
+      .lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(1);
+    if (data?.[0]) return data[0];
+  }
+  const b = baseSubj(r.subject);
+  if (!b || (!r.lead_id && !r.rfq_id)) return null;
+  let q = sb.from("email_messages").select(OUT_COLS).eq("direction", "out").lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(20);
+  q = r.lead_id ? q.eq("lead_id", r.lead_id) : q.eq("rfq_id", r.rfq_id);
+  const { data } = await q;
+  return (data || []).find((x) => baseSubj(x.subject) === b) || null;
+}
+async function drawSent(box, s) {
+  if (!box || !s || !box.isConnected) return;
+  const files = s.files > 0 ? (await loadFiles("email_id", s.id)).filter((f) => !/^(geninfo-banner|gnbanner)/i.test(f.name || "")) : [];
+  if (!box.isConnected) return;
+  const text = onlyReply(s.body || "");
+  const waiting = !files.length && s.provider === "outlook" && s.sent_state === "sent" && !s.files_at;
+  box.innerHTML = `<div class="ibs">
+    <div class="ibs-h"><span class="ibs-ic" aria-hidden="true">↩</span><b>${L("Aapne bheja tha", "You sent")}</b>
+      <span class="mu">· ${h(dt(s.created_at))}${s.counterpart ? " · " + L("ko", "to") + " " + h(s.counterpart) : ""}${s.user_id !== S.me.id ? " · " + h(userName(s.user_id)) : ""}</span>
+      ${s.sent_state === "draft" ? `<span class="badge warn">${L("Draft", "Draft")}</span>` : ""}${files.length ? `<span class="badge">📎 ${num(files.length)}</span>` : ""}</div>
+    <div class="ibs-sub">${h(s.subject || "(no subject)")}</div>
+    ${text ? `<div class="ibs-body">${h(text).replace(/\n/g, "<br>")}</div><button type="button" class="btn sm ghost ibs-more" data-ibs-more hidden>${L("Poori mail ▾", "Full mail ▾")}</button>` : ""}
+    <div class="ibs-files"></div>
+    ${waiting ? `<div class="mu ibs-wait">📎 ${L("Outlook se bheji hui files 1–2 minute mein yahan aa jayengi", "Files you sent from Outlook show up here in 1–2 minutes")}</div>` : ""}
+  </div>`;
+  const body = $(".ibs-body", box), more = $("[data-ibs-more]", box);
+  if (body && more && body.scrollHeight > body.clientHeight + 4) {
+    more.hidden = false;
+    more.onclick = () => { const open = body.classList.toggle("open"); more.textContent = open ? L("Kam dikhao ▴", "Show less ▴") : L("Poori mail ▾", "Full mail ▾"); };
+  }
+  if (files.length) { const fb = $(".ibs-files", box); fb.innerHTML = filesHtml(files, `📎 ${files.length} ${L("file bheji thi", files.length > 1 ? "files sent" : "file sent")}`); wireFiles(fb, files); }
 }
 async function readMail(id, pane, refresh) {
   pane.innerHTML = `<div class="empty">Loading…</div>`;
@@ -1182,6 +1232,7 @@ async function readMail(id, pane, refresh) {
     <div class="ib-body">${h(onlyReply(r.body || r.snippet || "")).replace(/\n/g, "<br>")}</div>
     ${lead && r.direction !== "out" ? `<div id="ibQuote"></div>` : ""}
     <div id="ibFiles"></div>
+    ${r.direction !== "out" ? `<div id="ibSent"></div>` : ""}
     ${mine && lead ? `<div class="dealcard" id="ibDeal" hidden aria-live="polite"></div>` : ""}
     ${mine ? `<div class="smartrep" id="ibSmart" aria-live="polite"></div>` : ""}
     ${mine ? `<div class="ib-actions2">
@@ -1202,7 +1253,10 @@ async function readMail(id, pane, refresh) {
       </div>
     </div>` : ""}`;
   pane.querySelector("[data-ol]")?.addEventListener("click", (e) => { e.preventDefault(); HOOK.openLead(lead.id); });
-  if (lead && r.direction !== "out") replyQuote($("#ibQuote", pane), r, lead).catch(() => {});
+  // the mail we sent in this conversation (its text, files and quotation) — v223
+  const sentP = r.direction !== "out" ? sentFor(r).catch(() => null) : Promise.resolve(null);
+  sentP.then((s) => drawSent($("#ibSent", pane), s)).catch(() => {});
+  if (lead && r.direction !== "out") sentP.then((s) => replyQuote($("#ibQuote", pane), r, lead, s)).catch(() => {});
   // our own banner rides along in the quoted signature of every reply — it is not the customer's attachment
   const files = (await loadFiles("email_id", id)).filter((f) => !/^(geninfo-banner|gnbanner)/i.test(f.name || ""));
   const fb = $("#ibFiles", pane);
