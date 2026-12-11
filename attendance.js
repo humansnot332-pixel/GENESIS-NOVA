@@ -97,7 +97,7 @@ export async function dashCard(box, pre) {
       <div class="bad"><b>${t.work && t.started ? num(t.not_in?.length || 0) : "—"}</b><span>${L("abhi tak nahi aaye", "not in yet")}</span></div>
       ${t.loc ? `<div class="out"><b>${num(out.length)}</b><span>${L("office ke bahar se", "outside the office")}</span></div>` : ""}</div>` : ""}
     ${!t.work ? `<p class="mu" style="margin:6px 0 0">☕ ${L("Aaj office ki chhutti hai", "The office is off today")}</p>` : ""}
-    ${rows.join("") || (t.work ? `<p class="mu" style="margin:8px 0 0">🎉 ${L("Aaj koi chhutti pe nahi", "Nobody is on leave today")}</p>` : "")}</div></div>`;
+    ${rows.length ? `<div class="da-g">${rows.join("")}</div>` : (t.work ? `<p class="mu" style="margin:8px 0 0">🎉 ${L("Aaj koi chhutti pe nahi", "Nobody is on leave today")}</p>` : "")}</div></div>`;   // v225: rows in one grid so every label column lines up
 }
 
 // ---------------------------------------------------------------- salary sheet (Admins)

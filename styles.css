@@ -1717,11 +1717,12 @@ details.fd > summary.fd-sum:hover .fd-tog { border-color: var(--accent); color: 
 .da-k > div { --c: var(--tx); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; background: color-mix(in srgb, var(--c) 6%, var(--surface)); }
 .da-k > .ok { --c: #16a34a; } .da-k > .warn { --c: #d97706; } .da-k > .lv { --c: #2563eb; } .da-k > .bad { --c: #dc2626; } .da-k > .out { --c: #db2777; }
 .da-k b { font-size: 20px; color: var(--c); } .da-k b small { font-size: 13px; color: var(--mu); font-weight: 500; } .da-k span { font-size: 12px; color: var(--mu); }
-.da-r { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; } .da-r:first-of-type { border-top: 0; }
-.da-r > b { flex: none; white-space: nowrap; padding-top: 4px; } .da-r > div { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.da-g { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; }
+.da-r { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; } .da-r:first-child { border-top: 0; } .da-k ~ .da-g > .da-r:first-child { border-top: 1px solid var(--line); }
+.da-r > b { white-space: nowrap; padding-top: 4px; } .da-r > div { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .da-c { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .da-c small { color: var(--mu); font-size: 11.5px; }
-@media (max-width: 640px) { .da-r { flex-direction: column; gap: 6px; } .da-r > b { width: auto; padding: 0; } }
+@media (max-width: 640px) { .da-g { display: block; } .da-r { display: flex; flex-direction: column; gap: 6px; } .da-r > b { padding: 0; } }
 .ib-n { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; background: #d97706; color: #fff; font-size: 11px; line-height: 17px; text-align: center; margin-left: 2px; }
 
 /* inbox head: tabs left, a quiet sync line right; one search row below */
