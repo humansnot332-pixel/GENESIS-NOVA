@@ -429,7 +429,7 @@ async function quoteEditor(q0) {
   };
   const drawItems = () => {
     $("#qi tbody", m).innerHTML = q.items.map((it, i) => `<tr style="cursor:default"${it.opt ? ' class="opt"' : ""}>
-      <td class="qchk"><input type="checkbox" data-inc data-i="${i}"${it.opt ? "" : " checked"} title="${h(L("Total mein shamil", "Included in the total"))}" aria-label="${h(L("Total mein shamil: ", "Included in the total: ") + (it.desc || "item " + (i + 1)))}"></td>
+      <td class="qchk"><input type="checkbox" data-inc data-i="${i}"${it.opt ? "" : " checked"} title="${h(L("Total mein shamil", "Included in the total"))}" aria-label="${h(L("Total mein shamil: ", "Included in the total: ") + (it.desc || "item " + (i + 1)))}"><div class="qsr">${i + 1}</div>${i < q.items.length - 1 ? `<button type="button" class="qins" data-ins="${i + 1}" title="${h(L("Yahan naya item jodo", "Add an item here"))}" aria-label="${h(L(`Item ${i + 1} aur ${i + 2} ke beech naya item`, `New item between ${i + 1} and ${i + 2}`))}">+</button>` : ""}</td>
       <td><input class="input" data-i="${i}" data-k="desc" value="${h(it.desc)}" maxlength="400" list="prodDL" placeholder="${h(L("Product list se chuno ya likho…", "Pick from product list or type…"))}">
         <div class="qdet"${it.details ? "" : " hidden"}><textarea class="input" data-i="${i}" data-k="details" rows="${Math.max(2, Math.min(6, String(it.details || "").split("\n").length))}" maxlength="1000" placeholder="${h(L("Specs / configuration — product ke neeche chhapega", "Specs / configuration — printed under the product"))}">${h(it.details || "")}</textarea></div>
         <div class="qmeta"><label>Unit <input class="input" data-i="${i}" data-k="unit" value="${h(it.unit || "")}" maxlength="20" list="unitDL" placeholder="Number"></label>
@@ -499,6 +499,7 @@ async function quoteEditor(q0) {
   });
   m.addEventListener("click", (e) => {
     const dt = e.target.closest("[data-det]"); if (dt) { const td = dt.closest("td"); td.querySelector(".qdet").hidden = false; dt.hidden = true; td.querySelector("textarea").focus(); return; }
+    const ins = e.target.closest("[data-ins]"); if (ins) { const at = +ins.dataset.ins; q.items.splice(at, 0, { desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); $(`[data-i="${at}"][data-k="desc"]`, m)?.focus(); return; }   // ⊕ between two items (v232)
     const cg = e.target.closest("[data-chg]"); if (cg) { q.items.push({ desc: cg.dataset.chg, hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); $(`[data-i="${q.items.length - 1}"][data-k="price"]`, m)?.focus(); return; }
     const r = e.target.closest("[data-rm]"); if (r) { q.items.splice(+r.dataset.rm, 1); if (!q.items.length) q.items.push({ desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); } });
   $("#qadd", m).onclick = () => { q.items.push({ desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); };
