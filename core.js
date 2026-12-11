@@ -7,7 +7,7 @@ export { L, isEn };
 
 if (!window.supabase) throw new Error("supabase-js failed to load");
 // every successful delete / bulk change the user makes is announced, so the app can offer "↩ Undo"
-const UNDO_TABLES = /\/rest\/v1\/(leads|rfqs|quotations|products|renewals|orders|invoices|payments|tickets|tasks|message_templates|email_messages|announcements)\?/;
+const UNDO_TABLES = /\/rest\/v1\/(leads|rfqs|quotations|products|renewals|orders|invoices|payments|tickets|tasks|message_templates|email_messages|announcements|proformas|obfs|purchase_orders)\?/;
 const UNDO_RPC = /\/rest\/v1\/rpc\/(merge_leads|assign_leads|undo_import)\b/;
 // look-ups sent as POST: they are not "my change", so they must not hide a teammate's live update
 const READ_RPC = /\/rest\/v1\/rpc\/(mail_status|dashboard_stats|calls_report|stale_locks|recent_changes|public_branding|product_costs|lock_bans|lead_quality|lead_cities|heartbeat|find_duplicates|dup_groups|lead_dupes|rfq_dupes|customer_sales|email_report|daily_report|banner_team_status|badge_counts)\b/;
