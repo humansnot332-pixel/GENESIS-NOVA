@@ -203,6 +203,8 @@ const D = [
   ["naye RFQs add hue", "new RFQs added"], ["naye leads,", "new leads,"], ["assign hue", "assigned"],
   ["Lead reassign sirf Manager/Admin kar sakta hai", "Only a Manager/Admin can reassign leads"], ["Admin apna khud ka role/active nahi hata sakta", "An Admin can't remove their own role / active status"],
   ["Lock badalne ke liye Claim / Release button use karo", "Use the Lock / Release buttons to change a lock"],
+  ["Ye quotation kisi aur ki hai — unse ya manager se bhejwao", "This quotation belongs to someone else — ask them or a manager to send it"],
+  ["Is quotation ka customer kisi aur ke paas lock hai — pehle Request bhejo", "This quotation's customer is locked by someone else — send a request first"],
   ["Sirf Admin", "Admins only"], ["Password kam se kam 10 characters, letters + number", "Password needs at least 10 characters, letters + a number"],
   ["Role galat hai", "Invalid role"], ["User limit (40) poori ho gayi", "User limit (40) reached"], ["Khud ko disable nahi kar sakte", "You can't disable yourself"],
   ["Khud ko delete nahi kar sakte", "You can't delete yourself"], ["Not allowed (token galat ya user inactive)", "Not allowed (wrong token or inactive user)"],
