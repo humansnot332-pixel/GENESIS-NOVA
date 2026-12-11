@@ -26,6 +26,8 @@ function calc(items) {
 }
 
 // ---------------------------------------------------------------- list
+// v227 · one tab box for the PO page: Open | Received | All | Vendors
+const poTabs = (f) => `<div class="seg" role="tablist" aria-label="${h(L("Vendor PO", "Vendor PO"))}">${[["open", L("Khule", "Open")], ["received", L("Maal aa gaya", "Received")], ["all", L("Sab", "All")], ["vendors", "📇 " + L("Vendors", "Vendors")]].map(([k, l]) => `<button class="seg-b ${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-pf="${k}">${h(l)}</button>`).join("")}</div>`;
 export async function viewPurchase(el) {
   const f = el.dataset.f || "open";
   if (f === "vendors") return viewVendors(el);
@@ -35,8 +37,8 @@ export async function viewPurchase(el) {
   const { data, error } = await q; if (error) throw error;
   const ist = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), today = ist(new Date());
   const late = (p) => p.status === "sent" && (p.expected_at || (p.sent_at && ist(new Date(new Date(p.sent_at).getTime() + 7 * 864e5)))) < today;
-  el.innerHTML = `<div class="toolbar"><div class="chips">${[["open", L("Khule", "Open")], ["received", L("Maal aa gaya", "Received")], ["all", L("Sab", "All")], ["vendors", "📇 " + L("Vendors", "Vendors")]].map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-pf="${k}">${h(l)}</button>`).join("")}</div>
-    ${dateBarHtml("vpo", PD)}<span class="mu tb-note">📦 ${L("OBF approve hote hi har vendor ka PO apne aap banta hai", "Every vendor gets a PO by itself when an OBF is approved")}</span></div>
+  el.innerHTML = `<div class="pg-head">${poTabs(f)}<span class="mu pg-note">📦 ${L("OBF approve hote hi har vendor ka PO apne aap banta hai", "Every vendor gets a PO by itself when an OBF is approved")}</span>
+    ${dateBarHtml("vpo", PD)}</div>
   <div class="card"><div class="tbl-wrap">${!data.length ? `<div class="empty"><b>${L("Koi vendor PO nahi", "No vendor POs")}</b>${L("OBF mein vendor + cost bharo — approve hote hi PO yahan aa jayega.", "Fill vendor + cost in the OBF — the PO shows up here once it is approved.")}</div>`
     : `<table class="tbl"><thead><tr><th>PO</th><th>Vendor</th><th>Status</th><th class="num">Total</th><th>${L("Kiske liye", "For")}</th><th>${L("Kab tak", "Due")}</th></tr></thead><tbody>
     ${data.map((p) => `<tr data-po="${p.id}"><td class="mono">${h(p.po_no)}</td><td class="co">${h(p.vendor_name)}</td><td>${badge(p.status)}${late(p) ? ` <span class="badge bad">⏰ ${L("late", "late")}</span>` : ""}</td>
@@ -62,10 +64,10 @@ async function viewVendors(el) {
   const vk = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const prN = {}; (vp.data || []).forEach((r) => { prN[vk(r.vendor)] = (prN[vk(r.vendor)] || 0) + 1; });
   const rows = (data || []).filter((v) => !q.length || q.every((w) => [v.code, v.name, v.contact, v.email, v.phone, v.area, v.city, v.gstin].join(" ").toLowerCase().includes(w)));
-  el.innerHTML = `<div class="toolbar"><div class="chips">${[["open", L("Khule", "Open")], ["received", L("Maal aa gaya", "Received")], ["all", L("Sab", "All")], ["vendors", "📇 " + L("Vendors", "Vendors")]].map(([k, l]) => `<button class="chip ${k === "vendors" ? "on" : ""}" data-pf="${k}">${h(l)}</button>`).join("")}</div>
-    <input class="input" id="vq" placeholder="${h(L("Vendor / contact / area / GSTIN search…", "Search vendor / contact / area / GSTIN…"))}" value="${h(el.dataset.vq || "")}" style="max-width:300px">
-    <span class="mu">${(rows.length).toLocaleString("en-IN")} vendors</span><span class="sp" style="flex:1"></span>
-    ${mgr ? `<button class="btn" id="vErp">⬆️ ${L("ERP list", "ERP list")}</button>` : ""}<button class="btn primary" id="vAdd">＋ Vendor</button></div>
+  el.innerHTML = `<div class="pg-head">${poTabs("vendors")}
+    <div class="pg-acts">${mgr ? `<button class="btn" id="vErp">⬆️ ${L("ERP list", "ERP list")}</button>` : ""}<button class="btn primary" id="vAdd">＋ Vendor</button></div></div>
+    <div class="toolbar"><input class="input grow" id="vq" placeholder="${h(L("Vendor / contact / area / GSTIN search…", "Search vendor / contact / area / GSTIN…"))}" value="${h(el.dataset.vq || "")}">
+    <span class="mu">${(rows.length).toLocaleString("en-IN")} vendors</span></div>
   <div class="card"><div class="tbl-wrap">${!rows.length ? `<div class="empty"><b>${L("Koi vendor nahi mila", "No vendor found")}</b></div>` : `<table class="tbl"><thead><tr><th>Vendor</th><th>${L("Phone", "Phone")}</th><th>Email</th><th>${L("Area", "Area")}</th><th>GSTIN</th><th class="num">POs</th>${mgr ? `<th class="num">🔒 ${L("Prices", "Prices")}</th>` : ""}</tr></thead><tbody>
     ${rows.slice(0, 500).map((v) => `<tr data-vd="${v.id}"><td><div class="co">${h(v.name)}${v.active === false ? ` <span class="badge bad">${L("Band", "Inactive")}</span>` : ""}</div><div class="sub">${h([v.code, v.contact].filter(Boolean).join(" · "))}</div></td>
       <td style="white-space:nowrap">${v.phone ? `<a href="tel:${h(telOf(v.phone))}" data-stop>${h(String(v.phone).split(",")[0])}</a>` : ""}${v.landline ? `<div class="sub">${h(v.landline)}</div>` : ""}</td>

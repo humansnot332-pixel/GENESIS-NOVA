@@ -2721,3 +2721,7 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .seg-b:hover { color: var(--tx); background: var(--hover); }
 .seg-b.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 @media (max-width: 640px) { .pg-head .seg { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); } .seg-b { padding: 0 4px; font-size: 12.5px; } .pg-acts { margin-left: 0; width: 100%; } .pg-acts .btn { flex: 1; justify-content: center; } }
+/* v227 · a short note in a page header fills the gap between the tabs and the right-hand controls */
+.pg-note { flex: 1 1 220px; text-align: right; font-size: 12.5px; }
+.pg-head .datebar { margin: 0; }
+@media (max-width: 640px) { .pg-note { text-align: left; flex-basis: 100%; order: 3; } }
