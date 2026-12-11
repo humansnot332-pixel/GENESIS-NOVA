@@ -385,7 +385,21 @@ export function lockOf(row) {
   const mine = !free && row.owner_id === S.me?.id;
   return { free, mine, other: !free && !mine, holder: free ? null : userName(row.owner_id), until: row?.lock_until };
 }
-export const canWork = (row) => isMgr() || lockOf(row).mine;
+export const canWork = (row) => isMgr() || lockOf(row).mine || !!row?._myLine;   // _myLine: I hold a product line on it (v238)
+export const ownsLead = (row) => isMgr() || lockOf(row).mine;                     // may change the lead itself (status, details)
+// v238 · product-line locks on a lead: the active ones, and mine
+export const activeLines = (lines) => (lines || []).filter((x) => new Date(x.lock_until).getTime() > Date.now());
+export const myLine = (lines) => activeLines(lines).find((x) => x.owner_id === S.me?.id) || null;
+export function lineFailMsg(r) {
+  if (r.reason === "taken") return L(`🧩 Ye line ${r.holder_name || "kisi aur"} ke paas hai`, `🧩 ${r.holder_name || "Someone else"} already holds this line`);
+  if (r.reason === "have") return L(`🧩 Aapke paas is customer pe pehle se “${r.line}” line hai — ek customer pe ek line`, `🧩 You already hold the “${r.line}” line on this customer — one line per customer`);
+  if (r.reason === "team") return L(`🏷 “${r.category}” aapki team ki line nahi hai`, `🏷 “${r.category}” is not your team's line`);
+  if (r.reason === "free") return L("Ye lead free hai — seedha poora lock kar lo", "This lead is free — just lock it");
+  if (r.reason === "mine") return L("Ye lead already aapka hai", "This lead is already yours");
+  if (r.reason === "closed") return L("Ye lead Lost / Junk hai", "This lead is lost / junk");
+  if (r.reason === "limit") return L(`Aapke paas already ${r.limit} active locks hain — pehle kuch release karo`, `You already hold ${r.limit} active locks — release some first`);
+  return L("Line lock nahi mil paya", "Couldn't take the line");
+}
 export function lockBadge(row) {
   const k = lockOf(row);
   if (k.free) return `<span class="badge">🔓 Free</span>`;

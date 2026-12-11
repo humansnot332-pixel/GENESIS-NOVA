@@ -1,6 +1,6 @@
 // Genesis CRM service worker — makes the app installable and opens the shell offline.
 // Data (Supabase) is never cached: every API call always goes to the network.
-const CACHE = "gnova-v237";
+const CACHE = "gnova-v238";
 // the 32 MB video engine (ffmpeg/) lives in its own cache, kept across deploys — it never changes with the CRM
 const ENGINE = "gnova-ffmpeg-0.12.10";
 const SHELL = ["./", "index.html", "styles.css", "main.js", "core.js", "comms.js", "biz.js", "login-fx.js", "import.js", "legacy.js", "i18n.js", "data.js", "config.js", "rte.js", "obf.js", "vpo.js", "files.js", "push.js", "qcheck.js", "qpdf.js", "qpick.js", "lprod.js", "renup.js", "catimp.js", "sales.js", "proforma.js", "datebar.js", "daysum.js", "tour.js", "welcome.js", "hr.js", "pg-quotes.js", "pg-admin.js", "pg-profile.js", "pcard.js", "teams.js", "fx.js", "autodesk.js", "avatars.js", "logins.js", "attendance.js", "tally.js", "safety.js", "ovt.js", "find.js", "chat.js", "lsearch.js",

@@ -5,7 +5,7 @@
 // =====================================================================
 import {
   sb, S, h, ic, dt, ago, num, inr, dOnly, toast, fail, modal, closeModal, confirmBox, busy, isMgr, isAdmin, userName, ROLE,
-  STATUS, OPEN_STATUSES, HOOK, lockOf, canWork, claim, claimFailMsg, claimOkMsg, tplContext, TPL_VARS, fillTemplate,
+  STATUS, OPEN_STATUSES, HOOK, lockOf, canWork, claim, claimFailMsg, claimOkMsg, tplContext, TPL_VARS, fillTemplate, CATEGORIES, lineFailMsg,
   mdToPlain, mdToHtml, mdToWhatsApp, composeUrl, URL_LIMIT, waUrl, openTab, copyRich, mailHtml, loadScript, isMobile, callFn, bannerHtml, bannerUrl, bannerOn, toastAction,
 } from "./core.js";
 import { L, isEn, getLang } from "./i18n.js";
@@ -126,6 +126,11 @@ export async function ensureWork(entity, row) {
   if (!row) return true;
   if (canWork(row)) return true;
   const k = lockOf(row);
+  if (k.other && entity === "lead") {          // v238: my product line on this customer is enough to call / mail / quote
+    const { data: ln } = await sb.from("lead_lines").select("id").eq("lead_id", row.id).eq("owner_id", S.me.id).gt("lock_until", new Date().toISOString()).limit(1);
+    if (ln?.length) { row._myLine = true; return true; }
+    toast(L(`🔒 ${k.holder} is pe kaam kar raha hai — lead kholke "🧩 Apna product pitch karo" ya "Request access" karo`, `🔒 ${k.holder} is working on this — open the lead and use "🧩 Pitch my product" or "Request access"`), true); return false;
+  }
   if (k.other) { toast(L(`🔒 ${k.holder} is pe kaam kar raha hai — pehle "Request access" karo`, `🔒 ${k.holder} is working on this — send a "Request access" first`), true); return false; }
   const r = await claim(entity, row.id);
   if (!r.ok) { toast(claimFailMsg(r), true); return false; }
@@ -2088,14 +2093,50 @@ function lockRules(done) {
     closeModal(); toast(L("Lock rules saved ✔", "Lock rules saved ✔")); done?.();
   });
 }
+// v238 · "🧩 Apna product pitch karo": take one product line on a customer someone else holds.
+// taken = lines already held (by the lead holder or others) → not offered. Resolves true when the line is mine.
+export function pitchLine(lead, taken = []) {
+  const busyL = new Set(taken.filter(Boolean).map((x) => x.toLowerCase()));
+  const opts = CATEGORIES.filter((c) => !busyL.has(c.toLowerCase()));
+  return new Promise((res) => {
+    let done = false;
+    const m = modal({
+      title: L("🧩 Apna product pitch karo", "🧩 Pitch my product"),
+      body: `<p>${L(`<b>${h(lead.company)}</b> ${h(userName(lead.owner_id))} ke paas hai. Aap apni product line le sakte ho — unka lock waisa hi rahega, unhe message chala jayega.`,
+        `<b>${h(lead.company)}</b> is with ${h(userName(lead.owner_id))}. You can take your own product line — their lock stays as it is and they get a message.`)}</p>
+        <label class="f">${L("Aap kya bechoge?", "What will you sell?")}</label>
+        ${opts.length ? `<div class="chips" id="plC">${opts.map((c, i) => `<button type="button" class="chip${i ? "" : " on"}" data-pl="${h(c)}">${h(c)}</button>`).join("")}</div>` : `<p class="mu">${L("Saari lines kisi na kisi ke paas hain", "Every line is already taken")}</p>`}
+        <p class="mu" style="font-size:12.5px;margin-top:10px">${L("Line lock milte hi number dikhega — call, email, note, task aur apni quotation bhej sakte ho. Lead ka status / details holder hi badlega. Lock har call / email pe badhta hai.",
+          "Once you hold the line the number shows — you can call, email, add notes and tasks and send your own quotations. Only the holder changes the lead's status / details. The lock renews with every call / email.")}</p>`,
+      foot: `<button class="btn" data-close>Cancel</button>${opts.length ? `<button class="btn primary" id="plGo">🧩 ${L("Line lock karo", "Take the line")}</button>` : ""}`,
+    });
+    $$("[data-close]", m).forEach((b) => b.addEventListener("click", () => { if (!done) { done = true; res(false); } }));
+    $$("[data-pl]", m).forEach((b) => b.onclick = () => { $$("[data-pl]", m).forEach((x) => x.classList.toggle("on", x === b)); });
+    $("#plGo", m)?.addEventListener("click", (e) => busy(e.target, async () => {
+      const line = $("[data-pl].on", m)?.dataset.pl;
+      if (!line) return;
+      const { data: r, error } = await sb.rpc("claim_line", { p_lead: lead.id, p_line: line });
+      if (error) throw error;
+      if (!r?.ok) return toast(lineFailMsg(r || {}), true);
+      done = true; res(true); closeModal();
+      toast(L(`🧩 ${line} line aapki — ab call / email / quote kar sakte ho`, `🧩 The ${line} line is yours — you can call / email / quote now`));
+      HOOK.softRefresh();
+    }));
+  });
+}
 export function requestAccess(entity, row) {
   const k = lockOf(row);
   const m = modal({
     title: L(`🙋 ${k.holder} se access maango`, `🙋 Request access from ${k.holder}`),
     body: `<p>${L(`<b>${h(row.company)}</b> abhi <b>${h(k.holder)}</b> ke paas locked hai (till ${h(dt(k.until))}). Request bhejne pe unhe notification jayega; wo approve karenge toh lock aapke naam ho jayega.`,
       `<b>${h(row.company)}</b> is currently locked by <b>${h(k.holder)}</b> (until ${h(dt(k.until))}). They'll get a notification; if they approve, the lock moves to you.`)}</p>
-      <label class="f">Reason (optional)</label><input class="input" id="raN" maxlength="300" placeholder="e.g. Ye mera purana client hai / unhone mujhe call kiya">`,
+      <label class="f">Reason (optional)</label><input class="input" id="raN" maxlength="300" placeholder="e.g. Ye mera purana client hai / unhone mujhe call kiya">
+      ${entity === "lead" ? `<div class="raline">🧩 ${L("Sirf apna product bechna hai (jaise SketchUp)? Poora lead maangne ki zarurat nahi —", "Only want to sell your own product (e.g. SketchUp)? No need to ask for the whole lead —")} <button class="btn sm" id="raLine">${L("Apna product pitch karo", "Pitch my product")}</button></div>` : ""}`,
     foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="raGo">Request bhejo</button>`,
+  });
+  $("#raLine", m)?.addEventListener("click", async () => {
+    closeModal();
+    if (await pitchLine(row, [])) HOOK.openLead?.(row.id);
   });
   $("#raGo", m).onclick = (e) => busy(e.target, async () => {
     const { data, error } = await sb.rpc("request_access", { p_entity: entity, p_id: row.id, p_note: $("#raN", m).value.trim() || null });

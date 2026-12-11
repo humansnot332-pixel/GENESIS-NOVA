@@ -2,7 +2,7 @@
 //  Genesis CRM — app shell, router and all screens
 // =====================================================================
 import {
-  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
+  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
 
 import * as FX from "./fx.js";
@@ -10,7 +10,7 @@ import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as SF from "./safety.js";
 import {
-  openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, toggleNotifications, requestAccess, startOutlookAutoSync, outlookForget, openChip, gmailSetup,
+  openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, toggleNotifications, requestAccess, pitchLine, startOutlookAutoSync, outlookForget, openChip, gmailSetup,
 } from "./comms.js";
 import {
   viewProducts, viewRenewals, viewOrders, viewSupport, viewDaily, viewDuplicates, leadPanel, leadPanelData, ticketForm, ticketView,
@@ -1165,6 +1165,7 @@ const leadBundle = (id) => Promise.all([
   sb.from("tasks").select("*").eq("lead_id", id).eq("done", false).order("due_at"),
   sb.from("lock_history").select("*").eq("entity", "lead").eq("entity_id", id).order("at", { ascending: false }).limit(30),
   sb.from("email_messages").select("id, direction, counterpart, subject, snippet, intent, created_at, user_id").eq("lead_id", id).order("created_at", { ascending: false }).limit(20),
+  sb.from("lead_lines").select("id, line, owner_id, lock_until, locked_at").eq("lead_id", id).order("id"),
 ]);
 let nextPre = null;      // { id, p, at } the next queue lead, already loading
 async function openLead(id, opt = {}) {
@@ -1173,8 +1174,8 @@ async function openLead(id, opt = {}) {
   // opt.have = the drawer's own data, just changed on this screen (e.g. after "Lock & start") → draw at once, no refetch
   const hv = opt.have; opt = { ...opt, have: undefined };
   const pre = nextPre && nextPre.id === id && Date.now() - nextPre.at < 60e3 ? nextPre.p : null; if (pre) nextPre = null;
-  const [{ data: l, error }, { data: acts }, { data: tasks }, { data: lhist }, { data: mails }] = hv
-    ? [{ data: hv.l, error: null }, { data: hv.acts }, { data: hv.tasks }, { data: hv.lhist }, { data: hv.mails }]
+  const [{ data: l, error }, { data: acts }, { data: tasks }, { data: lhist }, { data: mails }, { data: lnRows }] = hv
+    ? [{ data: hv.l, error: null }, { data: hv.acts }, { data: hv.tasks }, { data: hv.lhist }, { data: hv.mails }, { data: hv.lines }]
     : await (pre || leadBundle(id));
   // working through a queue: the next lead starts loading now, so "next" opens at once
   if (opt.queue && !hv) { const nx = queueIds.filter((x) => x !== id)[0]; if (nx && nextPre?.id !== nx) nextPre = { id: nx, p: leadBundle(nx), at: Date.now() }; }
@@ -1189,7 +1190,22 @@ async function openLead(id, opt = {}) {
   if (seq !== leadSeq) return;
   const SC = isEn() ? SCRIPTS_EN : SCRIPTS, sc = SC[l.category] || SC["IT Hardware"];
   const name = S.me.full_name.split(" ")[0];
-  const lk = lockOf(l), canEdit = canWork(l), see = canEdit;     // only the holder (or a manager) sees full contact
+  // v238 · product lines: someone else holds the lead, I hold my own line on it → call / mail / note / task / quote, not edit the lead
+  const lines = activeLines(lnRows), mineLn = myLine(lines);
+  l._myLine = !!mineLn;
+  const lk = lockOf(l), canEdit = ownsLead(l), see = canWork(l), lineOnly = see && !canEdit;   // only the holder (or a manager / line holder) sees full contact
+  const ownLn = lk.free ? null : l.owner_line;
+  const takenLines = [ownLn, ...lines.map((x) => x.line)].filter(Boolean);
+  const lineUntil = (u) => (new Date(u).getFullYear() > 9000 ? L("permanent (won)", "permanent (won)") : lockTill(u));
+  const linesHtml = lk.free && !lines.length ? "" : `<div class="llines">
+      ${lk.mine ? `<div class="llrow own"><span>🔒 ${L("Meri line", "My line")}</span><select class="input" id="ownLine" aria-label="${h(L("Meri product line", "My product line"))}"><option value="">${L("— sab / chuna nahi —", "— all / not set —")}</option>${CATEGORIES.filter((c) => c === ownLn || !lines.some((x) => x.line.toLowerCase() === c.toLowerCase())).map((c) => `<option ${c === ownLn ? "selected" : ""}>${h(c)}</option>`).join("")}</select><small>${L("Chuno to wo line koi aur nahi le payega", "Set it and nobody else can take that line")}</small></div>`
+        : ownLn ? `<div class="llrow"><span>🔒 <b>${h(ownLn)}</b></span><span>${h(lk.holder)}</span></div>` : ""}
+      ${lines.map((x) => `<div class="llrow${x.owner_id === S.me.id ? " llme" : ""}"><span>🧩 <b>${h(x.line)}</b></span><span>${h(x.owner_id === S.me.id ? L("Aap", "You") : userName(x.owner_id))} · <small>${h(lineUntil(x.lock_until))}</small></span>${x.owner_id === S.me.id || isMgr() ? `<button class="btn sm ghost" data-llrel="${x.id}">🔓 ${x.owner_id === S.me.id ? L("Chhodo", "Release") : L("Hatao", "Remove")}</button>` : ""}</div>`).join("")}
+      ${lk.other && !mineLn && !isMgr() ? `<button class="btn sm" data-pitch>🧩 ${L("Apna product pitch karo", "Pitch my product")}</button>` : ""}
+    </div>`;
+  // another person called / mailed / met this customer in the last day → say so before I call
+  const recentOther = see ? (acts || []).find((a) => a.user_id && a.user_id !== S.me.id && ["call", "email", "whatsapp", "meeting"].includes(a.kind)
+    && Date.now() - new Date(a.created_at).getTime() < 864e5) : null;
   // same lead already open (after a call / status change)? swap the content in place — no flicker, keep scroll
   const prevD = document.querySelector(".drawer"), same = prevD && +prevD.dataset.id === l.id;
   const keepTop = same ? prevD.querySelector(".drawer-b")?.scrollTop || 0 : 0;
@@ -1205,9 +1221,12 @@ async function openLead(id, opt = {}) {
         <button class="btn ghost icon" data-dclose aria-label="Close">${ic("x")}</button></div>
       <div class="row" style="margin-top:8px">${statusBadge(l.status)}<span class="badge">${h(l.category)}</span><span class="badge ${l.score >= 70 ? "good" : ""}">Score ${l.score}</span><span class="badge">${h(SOURCES[l.source] || l.source)}</span>${followBadge(l.next_follow_up)}</div>
       ${lk.mine ? `<div class="lockbar mine">🔒 <div><b>Aap is lead pe kaam kar rahe ho</b><small>Lock ${lk.until && new Date(lk.until).getFullYear() > 9000 ? "permanent (won)" : h(lockTill(lk.until))} · har call / email pe apne aap badhta hai</small></div><button class="btn sm" data-lk="release">🔓 Release</button></div>`
-      : lk.other ? `<div class="lockbar other">🔒 <div><b>${h(lk.holder)} is lead pe kaam kar raha/rahi hai</b><small>${L(`Locked ${h(ago(l.locked_at))} · ${h(lockTill(lk.until))}. Aap dekh sakte ho, par call / email / edit sirf ${h(lk.holder)} karega.`, `Locked ${h(ago(l.locked_at))} · ${h(lockTill(lk.until))}. You can view it, but only ${h(lk.holder)} can call / email / edit.`)}</small></div>
+      : lk.other && mineLn ? `<div class="lockbar mine">🧩 <div><b>${L(`Aap is customer pe ${h(mineLn.line)} bech rahe ho`, `You're selling ${h(mineLn.line)} to this customer`)}</b><small>${L(`Lead ${h(lk.holder)} ke paas hai — status / details wahi badlenge. Aapki line ${h(lineUntil(mineLn.lock_until))} · har call / email pe badhti hai.`, `The lead is with ${h(lk.holder)} — they change its status / details. Your line ${h(lineUntil(mineLn.lock_until))} · renews with every call / email.`)}</small></div></div>`
+      : lk.other ? `<div class="lockbar other">🔒 <div><b>${h(lk.holder)} is lead pe kaam kar raha/rahi hai</b><small>${L(`Locked ${h(ago(l.locked_at))} · ${h(lockTill(lk.until))}. Aap dekh sakte ho, par call / email / edit sirf ${h(lk.holder)} karega — ya apna product pitch karo (🧩 neeche).`, `Locked ${h(ago(l.locked_at))} · ${h(lockTill(lk.until))}. You can view it, but only ${h(lk.holder)} can call / email / edit — or pitch your own product (🧩 below).`)}</small></div>
           ${isMgr() ? `<button class="btn sm" data-lk="force">Force release</button>` : `<button class="btn sm primary" data-lk="request">🙋 Request access</button>`}</div>`
       : `<div class="lockbar free">🔓 <div><b>Free lead</b><small>Jo pehle lock karega, wahi kaam karega. Lock karte hi number dikhega.</small>${lastDrop ? `<small class="lastdrop">↩ ${L("Pichhli baar", "Last time")}: ${h(userName(lastDrop.from_user))} ${L("ne chhoda", "dropped it")} — “${h(lastDrop.reason)}” · ${h(ago(lastDrop.at))}</small>` : ""}</div><button class="btn sm primary" data-lk="claim">🔒 Lock karke shuru karo</button></div>`}
+      ${linesHtml}
+      ${recentOther ? `<div class="llwarn">⚠️ ${L(`<b>${h(userName(recentOther.user_id))}</b> ne ${h(ago(recentOther.created_at))} is customer se baat ki (${h(recentOther.kind)}) — call se pehle neeche Activity dekh lo`, `<b>${h(userName(recentOther.user_id))}</b> contacted this customer ${h(ago(recentOther.created_at))} (${h(recentOther.kind)}) — check the Activity below before you call`)}</div>` : ""}
       <div class="contact">
         ${l.phone ? (see ? `<a class="btn primary" href="${h(telHref(l.phone))}">${ic("phone")} ${h(l.phone)}</a><button class="btn icon" data-copy="${h(l.phone)}" title="Copy" aria-label="Copy number">${ic("copy")}</button>`
           : lk.free ? `<button class="btn primary" data-lk="claimcall">${ic("phone")} Lock & call</button>` : `<span class="btn" aria-disabled="true">${ic("phone")} ${h(maskPhone(l.phone))}</span>`) : ""}
@@ -1219,14 +1238,14 @@ async function openLead(id, opt = {}) {
     <div class="drawer-b">
       <div class="lsales" id="lSales" hidden></div>
       ${canEdit || (l.products || []).length ? `<div class="lprods" id="lProds"></div>` : ""}
-      ${canEdit ? `<div class="card" style="padding:14px">
-        <div class="sec-t" style="margin:0 0 8px">Call ka result</div>
+      ${see ? `<div class="card" style="padding:14px">
+        <div class="sec-t" style="margin:0 0 8px">Call ka result${lineOnly ? ` <span class="mu" style="font-weight:400">· ${L("sirf aapki activity mein jayega", "goes to your activity only")}</span>` : ""}</div>
         <textarea class="input" id="callNote" placeholder="${h(L("Short note (optional) — kisse baat hui, kya bola…", "Short note (optional) — who you spoke to, what they said…"))}" maxlength="1000" style="min-height:56px;margin-bottom:8px"></textarea>
-        <div class="outcomes">${OUTCOMES.map(([k, lab, tone]) => `<button class="btn ${tone === "good" ? "primary" : ""} ${tone === "bad" ? "danger" : ""}" data-out="${k}">${h(lab)}</button>`).join("")}</div>
-        <div class="row" style="margin-top:12px"><span class="mu" style="font-size:12.5px">Follow-up:</span>
+        <div class="outcomes">${OUTCOMES.filter(([k]) => !(lineOnly && ["won", "wrong_number"].includes(k))).map(([k, lab, tone]) => `<button class="btn ${tone === "good" ? "primary" : ""} ${tone === "bad" ? "danger" : ""}" data-out="${k}">${h(lab)}</button>`).join("")}</div>
+        ${canEdit ? `<div class="row" style="margin-top:12px"><span class="mu" style="font-size:12.5px">Follow-up:</span>
           ${[["+3h", 3], ["Kal", 24], ["+3 din", 72], ["+1 hafta", 168]].map(([lab, hr]) => `<button class="chip" data-fu="${hr}">${lab}</button>`).join("")}
           <input type="datetime-local" class="input" id="fuAt" style="width:auto;height:28px" value="${h(toLocalInput(l.next_follow_up))}" aria-label="Follow-up date"><button class="btn sm" data-fu="custom">Set</button>
-          ${l.next_follow_up ? `<button class="btn sm ghost" data-fu="clear">Clear</button>` : ""}</div>
+          ${l.next_follow_up ? `<button class="btn sm ghost" data-fu="clear">Clear</button>` : ""}</div>` : ""}
         ${opt.queue ? `<div class="row" style="margin-top:12px"><button class="btn right" data-next>${ic("next")} Skip → next lead</button></div>` : ""}
       </div>` : ""}
 
@@ -1250,7 +1269,7 @@ async function openLead(id, opt = {}) {
           <dt>Notes</dt><dd style="white-space:pre-wrap">${h(l.notes || "—")}</dd>
         </dl></div></div>
 
-      <div class="card sec"><div class="card-h"><h3>Tasks</h3><span class="sp"></span>${canEdit ? `<button class="btn sm" data-task>${ic("plus")} Task</button>` : ""}</div><div class="card-b" style="padding:6px 16px">
+      <div class="card sec"><div class="card-h"><h3>Tasks</h3><span class="sp"></span>${see ? `<button class="btn sm" data-task>${ic("plus")} Task</button>` : ""}</div><div class="card-b" style="padding:6px 16px">
         ${(tasks || []).map((t) => `<label class="row check" style="padding:6px 0"><input type="checkbox" data-tdone="${t.id}"> <span style="flex:1">${h(t.title)}</span> ${followBadge(t.due_at)}</label>`).join("") || '<div class="mu" style="padding:8px 0">Koi open task nahi</div>'}
       </div></div>
 
@@ -1258,8 +1277,8 @@ async function openLead(id, opt = {}) {
       <div id="lpanel"></div>
 
       <div class="row sec">
-        ${canEdit ? `<button class="btn" data-note>${ic("file")} Note add karo</button>
-        <button class="btn" data-mkrfq>${ic("inbox")} RFQ banao</button>
+        ${see ? `<button class="btn" data-note>${ic("file")} Note add karo</button>
+        ${canEdit ? `<button class="btn" data-mkrfq>${ic("inbox")} RFQ banao</button>` : ""}
         <button class="btn" data-mkq>${ic("file")} Quotation banao</button>` : ""}
         ${isAdmin() ? `<button class="btn danger right" data-del>${ic("trash")} Delete</button>` : ""}
       </div>
@@ -1313,7 +1332,7 @@ async function openLead(id, opt = {}) {
       const now = new Date().toISOString();
       const l2 = { ...l, owner_id: S.me.id, locked_at: now, lock_until: r.until || l.lock_until };
       const h2 = [{ entity: "lead", entity_id: id, why: "claim", from_user: null, to_user: S.me.id, at: now, reason: null }, ...(lhist || [])];
-      const out = await openLead(id, { ...opt, have: { l: l2, acts, tasks, lhist: h2, mails } });
+      const out = await openLead(id, { ...opt, have: { l: l2, acts, tasks, lhist: h2, mails, lines: lnRows } });
       FX.lockFlash(); return out;
     }
     if (a === "release" || a === "force") {
@@ -1332,10 +1351,27 @@ async function openLead(id, opt = {}) {
       // free now: draw straight from what's on screen (no reload)
       const now = new Date().toISOString();
       const h2 = [{ entity: "lead", entity_id: id, why: a === "force" ? "manager" : "release", from_user: l.owner_id, to_user: null, at: now, reason: why || null }, ...(lhist || [])];
-      return openLead(id, { ...opt, have: { l: { ...l, owner_id: null, lock_until: null, locked_at: null }, acts, tasks, lhist: h2, mails } });
+      return openLead(id, { ...opt, have: { l: { ...l, owner_id: null, lock_until: null, locked_at: null }, acts, tasks, lhist: h2, mails, lines: lnRows } });
     }
     if (a === "request") return requestAccess("lead", l);
   }));
+  // v238 · product lines
+  d.querySelector("[data-pitch]")?.addEventListener("click", async () => { if (await pitchLine(l, takenLines)) reopen(); });
+  $$("[data-llrel]", d).forEach((b) => b.onclick = () => busy(b, async () => {
+    const x = lines.find((y) => y.id === +b.dataset.llrel); if (!x) return;
+    if (!(await confirmBox(x.owner_id === S.me.id ? L(`“${x.line}” line chhodni hai? Number phir chhup jayega.`, `Release the “${x.line}” line? The number will be hidden again.`) : L(`${userName(x.owner_id)} ki “${x.line}” line hatani hai?`, `Remove ${userName(x.owner_id)}'s “${x.line}” line?`), L("Haan", "Yes"), { danger: true }))) return;
+    const { data, error: e1 } = await sb.rpc("release_line", { p_id: x.id, p_reason: null });
+    if (e1) throw e1;
+    if (!data?.ok) return toast(L("Ye line aapki nahi hai", "This line isn't yours"), true);
+    toast(L("🔓 Line chhod di", "🔓 Line released")); after(); reopen();
+  }));
+  $("#ownLine", d)?.addEventListener("change", async (e) => {
+    const v = e.target.value || null;
+    const { data: ok, error: e1 } = await sb.from("leads").update({ owner_line: v }).eq("id", id).select("id");
+    if (e1) { e.target.value = ownLn || ""; return fail(e1); }
+    if (!ok?.length) { toast("Lead ab aapke paas locked nahi hai", true); return reopen(); }
+    l.owner_line = v; toast(v ? L(`🔒 Aapki line: ${v}`, `🔒 Your line: ${v}`) : L("Line hata di", "Line cleared"));
+  });
   d.querySelector("[data-copy]")?.addEventListener("click", (e) => { navigator.clipboard?.writeText(e.currentTarget.dataset.copy); toast("Copied"); });
 
   const setFollow = async (at) => {
@@ -1354,7 +1390,7 @@ async function openLead(id, opt = {}) {
   $$("[data-out]", d).forEach((b) => b.onclick = () => busy(b, async () => {
     const [k, lab, , st, hrs] = OUTCOME[b.dataset.out];
     let value = null;
-    if (k === "won") {
+    if (k === "won" && !lineOnly) {
       const v = prompt("Deal value (₹) — optional", l.deal_value || "");
       if (v === null) return;
       value = Number(String(v).replace(/[^\d.]/g, "")) || null;
@@ -1362,6 +1398,7 @@ async function openLead(id, opt = {}) {
     const { error: e1 } = await sb.from("activities").insert({ lead_id: id, kind: "call", outcome: k, body: $("#callNote", d).value.trim() || null });
     if (e1) throw e1;
     const upd = {};
+    if (lineOnly) { toast("✔ " + lab); after(); return reopen(); }      // the lead's status / follow-up stay the holder's
     if (st) upd.status = st;
     if (hrs) upd.next_follow_up = new Date(Date.now() + hrs * 3600e3).toISOString();
     else if (st) upd.next_follow_up = null;
