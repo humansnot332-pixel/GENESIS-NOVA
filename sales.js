@@ -25,24 +25,31 @@ function periods() {
   ];
 }
 const F = { p: "all", from: "", to: "", q: "", cat: "", owner: "", find: "", show: 100 };   // remembered while the CRM is open
-let CATS = null, LAST = { key: "", r: null };
-export const salesReset = () => { LAST = { key: "", r: null }; };   // the last answer: "find a customer" filters it without asking the server again
+let CATS = null, SEQ = 0;
+// v228 · answers are kept for a few minutes per filter set, so going back to a period is instant;
+// "All time" takes the server ~2 s, the other periods well under 0.1 s.
+const CACHE = new Map(), TTL = 3 * 60e3;
+export const salesReset = () => { CACHE.clear(); };
+async function fetchSales(args) {
+  const key = JSON.stringify(args), hit = CACHE.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.p;
+  const p = Promise.resolve(sb.rpc("customer_sales", args)).then((res) => { if (res.error) { CACHE.delete(key); throw res.error; } return res.data; });
+  CACHE.set(key, { p, at: Date.now() }); p.catch(() => {});
+  if (CACHE.size > 20) CACHE.delete(CACHE.keys().next().value);
+  return p;
+}
+const argsFor = (pk) => { const c = periods().find((x) => x[0] === pk); const from = c ? c[2] : F.from, to = c ? c[3] : F.to;
+  return { p_from: from || null, p_to: to || null, p_q: F.q || null, p_cat: F.cat || null, p_owner: F.owner || null, p_lead: null, p_limit: 2000 }; };
 
-export async function viewSales(el, { barChart, openLead }, useLast = false) {
-  const mgr = isMgr();
-  const P = periods(), cur = P.find((x) => x[0] === F.p);
-  const from = cur ? cur[2] : F.from, to = cur ? cur[3] : F.to;
-  const args = { p_from: from || null, p_to: to || null, p_q: F.q || null, p_cat: F.cat || null, p_owner: F.owner || null, p_lead: null, p_limit: 2000 };
-  const key = JSON.stringify(args);
-  let r = useLast && LAST.key === key ? LAST.r : null;
-  if (!r) {
-    const [cats, res] = await Promise.all([
-      CATS ? null : sb.from("products").select("category").not("category", "is", null).limit(5000),
-      sb.rpc("customer_sales", args)]);
-    if (cats) CATS = [...new Set((cats.data || []).map((x) => x.category))].sort();
-    if (res.error) throw res.error;
-    r = res.data; LAST = { key, r };
-  }
+export async function viewSales(el, { barChart, openLead }) {
+  const mgr = isMgr(), seq = ++SEQ;
+  const P = periods(), args = argsFor(F.p), from = args.p_from || "", to = args.p_to || "";
+  const [cats, r] = await Promise.all([
+    CATS ? null : sb.from("products").select("category").not("category", "is", null).limit(5000),
+    fetchSales(args)]);
+  if (cats) CATS = [...new Set((cats.data || []).map((x) => x.category))].sort();
+  if (seq !== SEQ || !el.isConnected) return;   // a newer click already asked for other dates: drop this answer
+  el.classList.remove("sl-busy");
   const T = r?.total || {}, all = r?.customers || [], find = F.find.toLowerCase().trim();
   const rows = all.filter((c) => !find || [c.company, c.cname, c.city, c.top_item].join(" ").toLowerCase().includes(find));
   const top10 = all.slice(0, 10).reduce((s, c) => s + (+c.won_amt || 0), 0);
@@ -50,16 +57,16 @@ export async function viewSales(el, { barChart, openLead }, useLast = false) {
   const months = (r?.by_month || []).slice(-24).map((x) => ({ l: new Date(x.m + "-01T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "2-digit" }), v: Math.round(+x.amt || 0), t: new Date(x.m + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" }) }));
   const max = Math.max(1, ...rows.map((c) => +c.won_amt || 0));
   const team = mgr ? (S.team || []).filter((u) => u.active) : [];
-  el.innerHTML = `<div class="toolbar sl-bar">
-      <div class="chips">${P.map(([k, l]) => `<button class="chip ${F.p === k ? "on" : ""}" data-sp="${k}">${h(l)}</button>`).join("")}<button class="chip ${F.p === "custom" ? "on" : ""}" data-sp="custom">📅 ${L("Dates", "Dates")}</button></div>
-      ${F.p === "custom" ? `<input class="input" type="date" id="slFrom" value="${h(F.from)}" aria-label="From" style="width:150px"><span class="mu">→</span><input class="input" type="date" id="slTo" value="${h(F.to)}" aria-label="To" style="width:150px">` : ""}
+  el.innerHTML = `<div class="pg-head sl-head">
+      <div class="seg" role="tablist" aria-label="${h(L("Period", "Period"))}">${[...P.map(([k, l]) => [k, l]), ["custom", "📅 " + L("Dates", "Dates")]].map(([k, l]) => `<button class="seg-b ${F.p === k ? "on" : ""}" role="tab" aria-selected="${F.p === k}" data-sp="${k}">${h(l)}</button>`).join("")}</div>
+      ${F.p === "custom" ? `<span class="sl-dates"><input class="input" type="date" id="slFrom" value="${h(F.from)}" aria-label="From"><span class="mu">→</span><input class="input" type="date" id="slTo" value="${h(F.to)}" aria-label="To"></span>` : ""}
+      <div class="pg-acts"><button class="btn" id="slCsv">⬇️ Export</button></div>
     </div>
-    <div class="toolbar sl-bar">
-      <input class="input" id="slQ" placeholder="${h(L("Product filter — jaise autocad, laptop, firewall…", "Product filter — e.g. autocad, laptop, firewall…"))}" value="${h(F.q)}" style="max-width:280px">
-      <select class="input" id="slCat" style="max-width:230px" aria-label="Category"><option value="">${L("Sab categories", "All categories")}</option>${(CATS || []).map((c) => `<option ${c === F.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
-      ${mgr ? `<select class="input" id="slOwn" style="max-width:200px" aria-label="Salesperson"><option value="">${L("Sab salespeople", "All salespeople")}</option>${team.map((u) => `<option value="${u.id}" ${u.id === F.owner ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>` : ""}
-      <input class="input" id="slFind" placeholder="${h(L("Customer dhoondo…", "Find a customer…"))}" value="${h(F.find)}" style="max-width:220px">
-      <span class="sp" style="flex:1"></span><button class="btn" id="slCsv">⬇️ Export</button>
+    <div class="toolbar sl-bar sl-head">
+      <input class="input" id="slQ" placeholder="${h(L("Product filter — jaise autocad, laptop, firewall…", "Product filter — e.g. autocad, laptop, firewall…"))}" value="${h(F.q)}">
+      <select class="input" id="slCat" aria-label="Category"><option value="">${L("Sab categories", "All categories")}</option>${(CATS || []).map((c) => `<option ${c === F.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
+      ${mgr ? `<select class="input" id="slOwn" aria-label="Salesperson"><option value="">${L("Sab salespeople", "All salespeople")}</option>${team.map((u) => `<option value="${u.id}" ${u.id === F.owner ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>` : ""}
+      <input class="input" id="slFind" placeholder="${h(L("Customer dhoondo…", "Find a customer…"))}" value="${h(F.find)}">
     </div>
     <div class="kpis sl-kpis">
       <div class="kpi"><div class="l">${L("Kul sales (GST ke bina)", "Total sales (without GST)")}</div><div class="v">${h(inrShort(+T.won || 0))}</div><div class="s">${num(+T.won_n || 0)} ${+T.won_n === 1 ? "order / won quotation" : "orders / won quotations"}</div></div>
@@ -81,20 +88,32 @@ export async function viewSales(el, { barChart, openLead }, useLast = false) {
     <p class="mu" style="font-size:12.5px">💡 ${L("Sales = jeeti hui quotations (ERP history + CRM mein jo bhi won ho — OBF approve hote hi), GST ke bina. Product / category filter lagane pe sirf wahi items gine jaate hain. Naya data apne aap judta rehta hai.",
       "Sales = won quotations (ERP history + anything won in the CRM — e.g. when its OBF is approved), without GST. With a product / category filter only those items count. New sales are added automatically.")}</p>`;
 
-  const again = () => { F.show = 100; return viewSales(el, { barChart, openLead }).catch(fail); };
-  $("#slMore", el)?.addEventListener("click", () => { F.show += 200; viewSales(el, { barChart, openLead }, true).catch(fail); });
-  $$("[data-sp]", el).forEach((b) => b.onclick = () => { F.p = b.dataset.sp; if (F.p === "custom" && !F.from) { const c = periods()[0]; F.from = c[2]; F.to = c[3]; } again(); });
-  $("#slFrom", el)?.addEventListener("change", (e) => { F.from = e.target.value; again(); });
-  $("#slTo", el)?.addEventListener("change", (e) => { F.to = e.target.value; again(); });
-  let t; const keep = (id) => () => { const n = $(id, el); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+  // the click shows at once (tab lit, table dimmed); the answer fills in when it comes
+  const again = (keepFocus) => { F.show = 100; el.classList.add("sl-busy");
+    return viewSales(el, { barChart, openLead }).then(keepFocus, (e) => { el.classList.remove("sl-busy"); fail(e); }); };
+  $("#slMore", el)?.addEventListener("click", () => { F.show += 200; viewSales(el, { barChart, openLead }).catch(fail); });
+  $$("[data-sp]", el).forEach((b) => b.onclick = () => {
+    if (F.p === b.dataset.sp) return;
+    $$("[data-sp]", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
+    F.p = b.dataset.sp; if (F.p === "custom" && !F.from) { const c = periods()[0]; F.from = c[2]; F.to = c[3]; } again(); });
+  // typing a date fires "change" on every digit: wait until it is a whole date and the typing stops
+  let dt; const okDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) > 1999;
+  const onDate = (k, id) => (e) => { clearTimeout(dt); const v = e.target.value; if (!okDate(v)) return;
+    dt = setTimeout(() => { F[k] = v; if (F.from && F.to && F.from > F.to) return; again(keep(id)); }, 600); };
+  $("#slFrom", el)?.addEventListener("change", onDate("from", "#slFrom"));
+  $("#slTo", el)?.addEventListener("change", onDate("to", "#slTo"));
+  let t; const keep = (id) => () => { const n = $(id, el); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch {} } };
   $("#slQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value.trim(); F.show = 100; viewSales(el, { barChart, openLead }).then(keep("#slQ"), fail); }, 450); };
-  $("#slFind", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.find = e.target.value; F.show = 100; viewSales(el, { barChart, openLead }, true).then(keep("#slFind"), fail); }, 200); };
+  $("#slFind", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.find = e.target.value; F.show = 100; viewSales(el, { barChart, openLead }).then(keep("#slFind"), fail); }, 200); };
   $("#slCat", el).onchange = (e) => { F.cat = e.target.value; again(); };
   $("#slOwn", el)?.addEventListener("change", (e) => { F.owner = e.target.value; again(); });
   $("#slCsv", el).onclick = () => download(`customer-sales-${F.p === "custom" ? `${F.from}_${F.to}` : F.p}.csv`, toCSV(rows.map((c, i) => ({ rank: i + 1, customer: c.company || c.cname, city: c.city || "",
     sales: Math.round(+c.won_amt || 0), orders: c.won_n, quoted: c.quoted_n, quoted_value: Math.round(+c.quoted_amt || 0), first: c.first_won, last: c.last_won, top: c.top_item || "" })),
     [["rank", "#"], ["customer", "Customer"], ["city", "City"], ["sales", "Sales (without GST)"], ["orders", "Orders"], ["quoted", "Quotations"], ["quoted_value", "Quoted value"], ["first", "First order"], ["last", "Last order"], ["top", "Buys most"]]));
   $$("[data-sc]", el).forEach((tr) => tr.onclick = () => customerCard(rows[+tr.dataset.sc], { openLead, from, to }));
+  // warm the other quick periods in the background (each is well under 0.1 s), so the next click is instant
+  if (F.p !== "custom") { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 400));
+    idle(() => P.filter(([k]) => k !== "all" && k !== F.p).reduce((c, [k]) => c.then(() => el.isConnected && fetchSales(argsFor(k)).catch(() => {})), Promise.resolve())); }
 }
 
 // one customer: year-wise sales, what they buy, their won quotations
