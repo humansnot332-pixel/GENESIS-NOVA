@@ -56,6 +56,23 @@ export async function viewPurchase(el) {
 const telOf = (p) => String(p || "").split(/[,/]/)[0].replace(/[^\d+]/g, "");
 const ckey = (c) => String(c || "").trim().toLowerCase();
 const supTxt = (x) => [x.category, x.products].filter(Boolean).join(" · ");
+// v237 · the category filter, grouped: Hardware / Network & Security / Software / Service, one tidy row each
+const VC_GROUPS = [
+  ["svc", "🔧", ["Service & rental", "Service & rental"], /repair|service|rental|\bamc\b|maintenance/i],
+  ["net", "🌐", ["Network & security", "Network & security"], /network|firewall|antivirus|security|cctv|wi-?fi|switch|router|cabl/i],
+  ["sw", "🧾", ["Software & cloud", "Software & cloud"], /licen|microsoft|google|workspace|tally|domain|hosting|software|cloud|adobe|autodesk|email/i],
+  ["hw", "💻", ["Hardware", "Hardware"], /laptop|macbook|monitor|printer|refurb|\bups\b|rack|desktop|server|material|hardware|storage|toner|cartridge|accessor|computer|pc\b/i],
+  ["oth", "🏬", ["Distributor & others", "Distributor & others"], /./],
+];
+function catPanel(catList, vc, noCat, total) {
+  const groups = VC_GROUPS.map((g) => ({ g, items: [] }));
+  catList.forEach((c) => groups.find((x) => x.g[3].test(c[1].name)).items.push(c));
+  const chip = (k, label, n, cls = "") => `<button class="chip${cls}${vc === k ? " on" : ""}" data-vc="${h(k)}">${label}<span class="cnt">${n}</span></button>`;
+  return `<div class="vcat-panel" role="group" aria-label="${h(L("Kya supply karta hai", "What they supply"))}">
+    <div class="vcg-top">${chip("", L("Sab vendors", "All vendors"), total)}${noCat ? chip("-", "⚠ " + L("Category nahi", "No category"), noCat, " warnc") : ""}</div>
+    ${["hw", "net", "sw", "svc", "oth"].map((id) => groups.find((x) => x.g[0] === id)).filter((x) => x.items.length).map(({ g, items }) => `<div class="vcg"><span class="vcg-l">${g[1]} ${L(...g[2])}</span><div class="chips">${items.map(([k, c]) => chip(k, h(c.name), c.v.size)).join("")}</div></div>`).join("")}
+  </div>`;
+}
 async function viewVendors(el) {
   const mgr = isMgr(), q = (el.dataset.vq || "").toLowerCase().split(/\s+/).filter(Boolean), vc = el.dataset.vc || "";
   const [{ data, error }, { data: pos }, vp, { data: sup }] = await Promise.all([
@@ -85,7 +102,7 @@ async function viewVendors(el) {
     <div class="pg-acts">${mgr ? `<button class="btn" id="vErp">⬆️ ${L("ERP list", "ERP list")}</button>` : ""}<button class="btn primary" id="vAdd">＋ Vendor</button></div></div>
     <div class="toolbar"><input class="input grow" id="vq" placeholder="${h(L("Vendor / contact / area / GSTIN / kya deta hai search…", "Search vendor / contact / area / GSTIN / what they supply…"))}" value="${h(el.dataset.vq || "")}">
     <span class="mu">${(rows.length).toLocaleString("en-IN")} vendors</span></div>
-    ${catList.length ? `<div class="chips vcats" role="group" aria-label="${h(L("Kya supply karta hai", "What they supply"))}"><button class="chip${vc ? "" : " on"}" data-vc="">${L("Sab", "All")}</button>${catList.map(([k, c]) => `<button class="chip${vc === k ? " on" : ""}" data-vc="${h(k)}">${h(c.name)} <span class="mu">${c.v.size}</span></button>`).join("")}${noCat ? `<button class="chip${vc === "-" ? " on" : ""}" data-vc="-">${L("Category nahi", "No category")} <span class="mu">${noCat}</span></button>` : ""}</div>` : ""}
+    ${catList.length ? catPanel(catList, vc, noCat, (data || []).length) : ""}
   <div class="card"><div class="tbl-wrap">${!rows.length ? `<div class="empty"><b>${L("Koi vendor nahi mila", "No vendor found")}</b></div>` : `<table class="tbl"><thead><tr><th>Vendor</th><th>${vc && vc !== "-" ? h(cats[vc]?.name || "") + " — " + L("kaun / phone", "who / phone") : L("Kya deta hai", "Supplies")}</th><th>${L("Phone", "Phone")}</th><th>Email</th><th>${L("Area", "Area")}</th><th>GSTIN</th><th class="num">POs</th>${mgr ? `<th class="num">🔒 ${L("Prices", "Prices")}</th>` : ""}</tr></thead><tbody>
     ${rows.slice(0, 500).map((v) => `<tr data-vd="${v.id}"><td><div class="co">${h(v.name)}${v.active === false ? ` <span class="badge bad">${L("Band", "Inactive")}</span>` : ""}</div><div class="sub">${h([v.code, v.contact].filter(Boolean).join(" · "))}</div></td>
       <td>${supCell(v)}</td>

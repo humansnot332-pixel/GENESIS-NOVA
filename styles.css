@@ -2754,8 +2754,6 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 }
 
 /* v231 · vendor categories — what each vendor supplies */
-.vcats { margin: 0 0 10px; }
-.vcats .chip .mu { font-size: 11.5px; margin-left: 2px; }
 .vchips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 320px; }
 .vchips .badge { white-space: nowrap; }
 .vsl { font-size: 13px; line-height: 1.5; white-space: nowrap; }
@@ -2765,7 +2763,18 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .vsup-row:last-child { border-bottom: 0; }
 .vsup-add { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1fr auto; gap: 6px; margin-top: 8px; }
 @media (max-width: 640px) { .vsup-add { grid-template-columns: 1fr 1fr; } .vsup-add .btn { grid-column: 1 / -1; } .vsup-row { grid-template-columns: auto 1fr auto; } .vsup-row .sub { grid-column: 1 / -1; grid-row: 2; } }
-@media (max-width: 640px) { .vcats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .vcats .chip { flex: none; } }
+/* v237 · grouped category filter */
+.vcat-panel { display: grid; gap: 2px; margin: 0 0 12px; padding: 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.vcg-top { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.vcg { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; padding: 4px 0; }
+.vcg + .vcg { border-top: 1px dashed var(--line); }
+.vcg-l { font-size: 11.5px; font-weight: 700; color: var(--mu); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.vcat-panel .chips { gap: 5px; }
+.vcat-panel .chip .cnt { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--surface-2); color: var(--mu); font-size: 11px; font-weight: 600; text-align: center; line-height: 16px; }
+.vcat-panel .chip.on .cnt { background: rgba(255,255,255,.25); color: inherit; }
+.vcat-panel .chip.warnc { border-color: color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); background: var(--warn-soft); }
+.vcat-panel .chip.warnc.on { background: var(--warn); border-color: var(--warn); color: #fff; }
+@media (max-width: 640px) { .vcg { grid-template-columns: 1fr; gap: 4px; } .vcg .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .vcg .chip { flex: none; } }
 
 /* v232 · quotation items: Sr. no. + ⊕ "add an item between these two" */
 #qi td.qchk { position: relative; }
