@@ -51,57 +51,106 @@ export async function viewPurchase(el) {
 
 // ---------------------------------------------------------------- vendor directory
 // everyone can look a vendor up (call / mail); managers also see how many prices the CRM has learned from POs
-const telOf = (p) => String(p || "").split(",")[0].replace(/[^\d+]/g, "");
+// v231 · every vendor shows what it supplies (Laptops · HP, Printer, UPS…) — the chips on top filter the list,
+// and with a category picked the row shows THAT line's person + phone (Redington has a different person per line)
+const telOf = (p) => String(p || "").split(/[,/]/)[0].replace(/[^\d+]/g, "");
+const ckey = (c) => String(c || "").trim().toLowerCase();
+const supTxt = (x) => [x.category, x.products].filter(Boolean).join(" · ");
 async function viewVendors(el) {
-  const mgr = isMgr(), q = (el.dataset.vq || "").toLowerCase().split(/\s+/).filter(Boolean);
-  const [{ data, error }, { data: pos }, vp] = await Promise.all([
+  const mgr = isMgr(), q = (el.dataset.vq || "").toLowerCase().split(/\s+/).filter(Boolean), vc = el.dataset.vc || "";
+  const [{ data, error }, { data: pos }, vp, { data: sup }] = await Promise.all([
     sb.from("vendors").select("id, code, name, contact, email, phone, landline, gstin, pan, address, area, city, state, pincode, kind, active").order("name").limit(3000),
     sb.from("purchase_orders").select("vendor_id").limit(5000),
     mgr ? sb.from("vendor_prices").select("vendor").limit(20000) : Promise.resolve({ data: [] }),
+    sb.from("vendor_supply").select("id, vendor_id, category, products, contact, phone").order("id").limit(10000),
   ]);
   if (error) throw error;
   const poN = {}; (pos || []).forEach((p) => { poN[p.vendor_id] = (poN[p.vendor_id] || 0) + 1; });
   const vk = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const prN = {}; (vp.data || []).forEach((r) => { prN[vk(r.vendor)] = (prN[vk(r.vendor)] || 0) + 1; });
-  const rows = (data || []).filter((v) => !q.length || q.every((w) => [v.code, v.name, v.contact, v.email, v.phone, v.area, v.city, v.gstin].join(" ").toLowerCase().includes(w)));
+  const supOf = {}, cats = {};
+  (sup || []).forEach((x) => { (supOf[x.vendor_id] ||= []).push(x); const k = ckey(x.category); cats[k] ||= { name: x.category, v: new Set() }; cats[k].v.add(x.vendor_id); });
+  const catList = Object.entries(cats).sort((a, b) => b[1].v.size - a[1].v.size || a[1].name.localeCompare(b[1].name));
+  const rows = (data || []).filter((v) => (!vc || (vc === "-" ? !supOf[v.id] : (supOf[v.id] || []).some((x) => ckey(x.category) === vc)))
+    && (!q.length || q.every((w) => [v.code, v.name, v.contact, v.email, v.phone, v.area, v.city, v.gstin, ...(supOf[v.id] || []).map((x) => [supTxt(x), x.contact, x.phone].join(" "))].join(" ").toLowerCase().includes(w))));
+  const noCat = (data || []).filter((v) => !supOf[v.id]).length;
+  const supCell = (v) => {
+    const all = supOf[v.id] || [];
+    if (vc && vc !== "-") return all.filter((x) => ckey(x.category) === vc).map((x) => `<div class="vsl"><b>${h(x.products || x.category)}</b>${x.contact || x.phone ? ` <span class="sub">${h(x.contact || "")}${x.phone ? ` · <a href="tel:${h(telOf(x.phone))}" data-stop>${h(x.phone)}</a>` : ""}</span>` : ""}</div>`).join("");
+    const seen = new Set(), chips = [];
+    all.forEach((x) => { const t = supTxt(x), k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); chips.push(`<span class="badge acc">${h(t)}</span>`); } });
+    return chips.length ? `<div class="vchips">${chips.join("")}</div>` : `<span class="mu">—</span>`;
+  };
   el.innerHTML = `<div class="pg-head">${poTabs("vendors")}
     <div class="pg-acts">${mgr ? `<button class="btn" id="vErp">⬆️ ${L("ERP list", "ERP list")}</button>` : ""}<button class="btn primary" id="vAdd">＋ Vendor</button></div></div>
-    <div class="toolbar"><input class="input grow" id="vq" placeholder="${h(L("Vendor / contact / area / GSTIN search…", "Search vendor / contact / area / GSTIN…"))}" value="${h(el.dataset.vq || "")}">
+    <div class="toolbar"><input class="input grow" id="vq" placeholder="${h(L("Vendor / contact / area / GSTIN / kya deta hai search…", "Search vendor / contact / area / GSTIN / what they supply…"))}" value="${h(el.dataset.vq || "")}">
     <span class="mu">${(rows.length).toLocaleString("en-IN")} vendors</span></div>
-  <div class="card"><div class="tbl-wrap">${!rows.length ? `<div class="empty"><b>${L("Koi vendor nahi mila", "No vendor found")}</b></div>` : `<table class="tbl"><thead><tr><th>Vendor</th><th>${L("Phone", "Phone")}</th><th>Email</th><th>${L("Area", "Area")}</th><th>GSTIN</th><th class="num">POs</th>${mgr ? `<th class="num">🔒 ${L("Prices", "Prices")}</th>` : ""}</tr></thead><tbody>
+    ${catList.length ? `<div class="chips vcats" role="group" aria-label="${h(L("Kya supply karta hai", "What they supply"))}"><button class="chip${vc ? "" : " on"}" data-vc="">${L("Sab", "All")}</button>${catList.map(([k, c]) => `<button class="chip${vc === k ? " on" : ""}" data-vc="${h(k)}">${h(c.name)} <span class="mu">${c.v.size}</span></button>`).join("")}${noCat ? `<button class="chip${vc === "-" ? " on" : ""}" data-vc="-">${L("Category nahi", "No category")} <span class="mu">${noCat}</span></button>` : ""}</div>` : ""}
+  <div class="card"><div class="tbl-wrap">${!rows.length ? `<div class="empty"><b>${L("Koi vendor nahi mila", "No vendor found")}</b></div>` : `<table class="tbl"><thead><tr><th>Vendor</th><th>${vc && vc !== "-" ? h(cats[vc]?.name || "") + " — " + L("kaun / phone", "who / phone") : L("Kya deta hai", "Supplies")}</th><th>${L("Phone", "Phone")}</th><th>Email</th><th>${L("Area", "Area")}</th><th>GSTIN</th><th class="num">POs</th>${mgr ? `<th class="num">🔒 ${L("Prices", "Prices")}</th>` : ""}</tr></thead><tbody>
     ${rows.slice(0, 500).map((v) => `<tr data-vd="${v.id}"><td><div class="co">${h(v.name)}${v.active === false ? ` <span class="badge bad">${L("Band", "Inactive")}</span>` : ""}</div><div class="sub">${h([v.code, v.contact].filter(Boolean).join(" · "))}</div></td>
+      <td>${supCell(v)}</td>
       <td style="white-space:nowrap">${v.phone ? `<a href="tel:${h(telOf(v.phone))}" data-stop>${h(String(v.phone).split(",")[0])}</a>` : ""}${v.landline ? `<div class="sub">${h(v.landline)}</div>` : ""}</td>
       <td class="sub">${v.email ? `<a href="mailto:${h(v.email)}" data-stop>${h(v.email)}</a>` : "—"}</td>
       <td class="sub">${h([v.area, v.city && v.city !== v.area ? v.city : "", v.pincode].filter(Boolean).join(", ") || "—")}</td>
       <td class="mono sub">${h(v.gstin || "—")}</td><td class="num">${poN[v.id] || ""}</td>${mgr ? `<td class="num">${prN[vk(v.name)] || ""}</td>` : ""}</tr>`).join("")}</tbody></table>`}</div></div>
-  <p class="mu" style="font-size:12.5px">💡 ${L("OBF mein vendor isi list se chuno — har PO ke baad us vendor ka rate apne aap yaad rehta hai, agli OBF mein cost aur margin khud bharte hain.", "Pick the OBF vendor from this list — after each PO the CRM remembers that vendor's rate, so the next OBF fills cost and margin by itself.")}</p>`;
+  <p class="mu" style="font-size:12.5px">💡 ${L("OBF mein vendor isi list se chuno — har PO ke baad us vendor ka rate apne aap yaad rehta hai, agli OBF mein cost aur margin khud bharte hain. Vendor kholke “Kya supply karta hai” mein category jodo / hatao.", "Pick the OBF vendor from this list — after each PO the CRM remembers that vendor's rate, so the next OBF fills cost and margin by itself. Open a vendor to add / remove what they supply.")}</p>`;
   $$("[data-pf]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.pf; viewPurchase(el); });
+  $$("[data-vc]", el).forEach((b) => b.onclick = () => { el.dataset.vc = b.dataset.vc; viewVendors(el); });
   const vq = $("#vq", el); let t;
   vq.oninput = () => { clearTimeout(t); t = setTimeout(() => { el.dataset.vq = vq.value; viewVendors(el).then(() => { const n = $("#vq", el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
   $$("[data-stop]", el).forEach((a) => a.onclick = (e) => e.stopPropagation());
-  $$("[data-vd]", el).forEach((r) => r.onclick = () => vendorForm((data || []).find((v) => v.id === +r.dataset.vd), () => viewVendors(el)));
-  $("#vAdd", el).onclick = () => vendorForm({}, () => viewVendors(el));
+  const allCats = catList.map(([, c]) => c.name);
+  $$("[data-vd]", el).forEach((r) => r.onclick = () => vendorForm((data || []).find((v) => v.id === +r.dataset.vd), () => viewVendors(el), supOf[+r.dataset.vd] || [], allCats));
+  $("#vAdd", el).onclick = () => vendorForm({}, () => viewVendors(el), [], allCats);
   $("#vErp", el)?.addEventListener("click", () => import("./catimp.js").then((x) => x.openCatalogImport(() => viewVendors(el))));
 }
-function vendorForm(v, done) {
+function vendorForm(v, done, sup0 = [], allCats = []) {
   const F = [["name", L("Vendor / company *", "Vendor / company *"), 120], ["contact", L("Contact person", "Contact person"), 120], ["phone", L("Mobile", "Mobile"), 120], ["landline", "Landline", 60],
     ["email", "Email", 200], ["gstin", "GSTIN", 15], ["pan", "PAN", 10], ["code", L("Vendor code", "Vendor code"), 20], ["area", L("Area", "Area"), 80], ["city", L("City", "City"), 80],
     ["state", L("State", "State"), 60], ["pincode", "Pincode", 10]];
+  let sup = sup0.map((x) => ({ ...x }));
   const m = modal({ title: v.id ? "🏭 " + v.name : L("🏭 Naya vendor", "🏭 New vendor"), wide: true,
     body: `<div class="grid3">${F.map(([k, l, n]) => `<div><label class="f" for="vf_${k}">${h(l)}</label><input class="input" id="vf_${k}" maxlength="${n}" value="${h(v[k] || "")}"></div>`).join("")}</div>
       <label class="f" for="vf_address">${L("Address", "Address")}</label><textarea class="input" id="vf_address" rows="2" maxlength="500">${h(v.address || "")}</textarea>
+      <div class="vsup"><div class="vsup-h">🧰 ${L("Kya supply karta hai", "What they supply")}</div><div id="vsList"></div>
+        <div class="vsup-add"><input class="input" id="vs_cat" list="vsCatDL" maxlength="60" placeholder="${h(L("Category — Laptops, Printer…", "Category — Laptops, Printer…"))}" aria-label="Category"><datalist id="vsCatDL">${allCats.map((c) => `<option value="${h(c)}">`).join("")}</datalist>
+        <input class="input" id="vs_prod" maxlength="200" placeholder="${h(L("Brand / product — HP, Dell…", "Brand / product — HP, Dell…"))}" aria-label="${h(L("Brand / product", "Brand / product"))}">
+        <input class="input" id="vs_con" maxlength="120" placeholder="${h(L("Kisse baat kare", "Contact person"))}" aria-label="${h(L("Kisse baat kare", "Contact person"))}">
+        <input class="input" id="vs_ph" maxlength="60" placeholder="${h(L("Phone", "Phone"))}" aria-label="${h(L("Phone", "Phone"))}">
+        <button class="btn" id="vsAdd" type="button">＋ ${L("Jodo", "Add")}</button></div></div>
       ${v.id ? `<label class="qtdef" style="margin-top:8px"><input type="checkbox" id="vf_active"${v.active === false ? "" : " checked"}> ${L("Active (OBF / PO mein dikhe)", "Active (shown in OBF / PO)")}</label>` : ""}`,
     foot: `${v.id && isMgr() ? `<button class="btn danger" id="vfDel">${L("Delete", "Delete")}</button>` : ""}<span class="sp" style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="vfSave">Save</button>` });
+  const drawSup = () => {
+    $("#vsList", m).innerHTML = sup.length ? sup.map((x, i) => `<div class="vsup-row"><span class="badge acc">${h(x.category)}</span><span>${h(x.products || "")}</span><span class="sub">${h([x.contact, x.phone].filter(Boolean).join(" · "))}</span><button class="btn sm ghost" type="button" data-vsx="${i}" aria-label="${h(L("Hatao", "Remove"))}">✕</button></div>`).join("")
+      : `<div class="mu" style="font-size:12.5px">${L("Abhi kuch nahi — neeche category likh ke “Jodo” dabao", "Nothing yet — type a category below and press “Add”")}</div>`;
+    $$("[data-vsx]", m).forEach((b) => b.onclick = () => { sup.splice(+b.dataset.vsx, 1); drawSup(); });
+  };
+  drawSup();
+  const addSup = () => {
+    const g = (id) => $(id, m).value.trim().replace(/\s+/g, " ");
+    let cat = g("#vs_cat"); if (!cat) { $("#vs_cat", m).focus(); return toast(L("Category likho — jaise Laptops", "Type a category — like Laptops"), true); }
+    cat = allCats.find((c) => ckey(c) === ckey(cat)) || cat;          // same spelling as the rest of the list
+    const row = { category: cat, products: g("#vs_prod") || null, contact: g("#vs_con") || null, phone: g("#vs_ph") || null };
+    if (sup.some((x) => ckey(x.category) === ckey(cat) && ckey(x.contact) === ckey(row.contact) && (x.phone || "") === (row.phone || ""))) return toast(L("Ye line pehle se hai", "That line is already there"), true);
+    sup.push(row); ["#vs_cat", "#vs_prod", "#vs_con", "#vs_ph"].forEach((id) => { $(id, m).value = ""; }); drawSup(); $("#vs_cat", m).focus();
+  };
+  $("#vsAdd", m).onclick = addSup;
+  ["#vs_cat", "#vs_prod", "#vs_con", "#vs_ph"].forEach((id) => $(id, m).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addSup(); } }));
   $("#vfSave", m).onclick = (e) => busy(e.target, async () => {
     const row = Object.fromEntries(F.map(([k]) => [k, $("#vf_" + k, m).value.trim() || null]));
     row.address = $("#vf_address", m).value.trim() || null;
     if (!row.name || !/[a-z]/i.test(row.name)) { $("#vf_name", m).focus(); return toast(L("Vendor ka sahi naam daalo", "Enter the vendor's name"), true); }
+    if ($("#vs_cat", m).value.trim()) addSup();                         // typed a line but forgot "Add"
     if (row.gstin) row.gstin = row.gstin.toUpperCase();
     if (row.pan) row.pan = row.pan.toUpperCase();
     if (row.email) row.email = row.email.toLowerCase();
     if (v.id) row.active = $("#vf_active", m).checked;
-    const res = v.id ? await sb.from("vendors").update({ ...row, updated_at: new Date().toISOString() }).eq("id", v.id) : await sb.from("vendors").insert(row);
+    const res = v.id ? await sb.from("vendors").update({ ...row, updated_at: new Date().toISOString() }).eq("id", v.id).select("id").single() : await sb.from("vendors").insert(row).select("id").single();
     if (res.error) { if (res.error.code === "23505") return toast(L("Ye vendor code pehle se kisi aur ka hai", "That vendor code is already used"), true); throw res.error; }
+    const vid = res.data.id, keep = new Set(sup.filter((x) => x.id).map((x) => x.id));
+    const gone = sup0.filter((x) => !keep.has(x.id)).map((x) => x.id), add = sup.filter((x) => !x.id).map((x) => ({ vendor_id: vid, category: x.category, products: x.products, contact: x.contact, phone: x.phone }));
+    if (gone.length) { const { error } = await sb.from("vendor_supply").delete().in("id", gone); if (error) throw error; }
+    if (add.length) { const { error } = await sb.from("vendor_supply").insert(add); if (error && error.code !== "23505") throw error; }
     closeModal(); toast("Saved ✔"); done?.();
   });
   $("#vfDel", m)?.addEventListener("click", (e) => busy(e.target, async () => {

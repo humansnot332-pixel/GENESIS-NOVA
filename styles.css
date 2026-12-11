@@ -2752,3 +2752,17 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
   .lpeek td:nth-child(1) { grid-area: co; } .lpeek td:nth-child(2) { grid-area: ci; font-size: 12.5px; color: var(--mu); }
   .lpeek td:nth-child(3) { grid-area: lk; } .lpeek td:nth-child(4) { display: none; } .lpeek td:nth-child(5) { grid-area: rq; }
 }
+
+/* v231 · vendor categories — what each vendor supplies */
+.vcats { margin: 0 0 10px; }
+.vcats .chip .mu { font-size: 11.5px; margin-left: 2px; }
+.vchips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 320px; }
+.vchips .badge { white-space: nowrap; }
+.vsl { font-size: 13px; line-height: 1.5; white-space: nowrap; }
+.vsup { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface-2); }
+.vsup-h { font-weight: 700; margin-bottom: 6px; }
+.vsup-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.vsup-row:last-child { border-bottom: 0; }
+.vsup-add { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1fr auto; gap: 6px; margin-top: 8px; }
+@media (max-width: 640px) { .vsup-add { grid-template-columns: 1fr 1fr; } .vsup-add .btn { grid-column: 1 / -1; } .vsup-row { grid-template-columns: auto 1fr auto; } .vsup-row .sub { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 640px) { .vcats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .vcats .chip { flex: none; } }
