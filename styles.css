@@ -2710,3 +2710,14 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .pcb-bar > i { display: block; height: 100%; background: var(--good); border-radius: inherit; transition: width .4s; }
 .pcb-err { color: var(--bad); font-size: 12.5px; margin: 8px 0 0; }
 @media (max-width: 640px) { .pcb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* v226 · page header: status tabs in one box on the left, actions on the right; search + date on the row below */
+.pg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-acts { display: flex; gap: 8px; margin-left: auto; }
+.pg-acts .btn { height: 38px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.seg-b { border: 0; background: transparent; color: var(--tx-2); font: inherit; font-size: 13px; font-weight: 600; height: 30px; padding: 0 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+.seg-b:hover { color: var(--tx); background: var(--hover); }
+.seg-b.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+@media (max-width: 640px) { .pg-head .seg { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); } .seg-b { padding: 0 4px; font-size: 12.5px; } .pg-acts { margin-left: 0; width: 100%; } .pg-acts .btn { flex: 1; justify-content: center; } }

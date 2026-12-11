@@ -1869,11 +1869,11 @@ VIEWS.rfqs = async (el) => {
   const { data, error } = await q; if (error) throw error;
   const today = new Date(new Date().toDateString());
   el.innerHTML = `
-    <div class="toolbar"><div class="chips">${[["open", "Open"], ...RFQ_STATUSES.map(([k, l]) => [k, l]), ["all", "All"]].map(([k, l]) => `<button class="chip ${RF.st === k ? "on" : ""}" data-rs="${k}">${l}</button>`).join("")}</div>
-      <input class="input grow" id="rq" placeholder="Search RFQ…" value="${h(RF.q)}" aria-label="Search RFQs">
-      ${dateBarHtml("rfqs", RQD)}
-      <div class="tb-acts"><button class="btn" data-act="rfqHook">🔗 ${L("Enquiry link", "Enquiry link")}</button>
+    <div class="pg-head"><div class="seg" role="tablist" aria-label="RFQ status">${[["open", "Open"], ...RFQ_STATUSES.map(([k, l]) => [k, l]), ["all", "All"]].map(([k, l]) => `<button class="seg-b ${RF.st === k ? "on" : ""}" role="tab" aria-selected="${RF.st === k}" data-rs="${k}">${l}</button>`).join("")}</div>
+      <div class="pg-acts"><button class="btn" data-act="rfqHook">🔗 ${L("Enquiry link", "Enquiry link")}</button>
       <button class="btn primary" data-act="newRfq">${ic("plus")} RFQ</button></div></div>
+    <div class="toolbar"><input class="input grow" id="rq" placeholder="Search RFQ…" value="${h(RF.q)}" aria-label="Search RFQs">
+      ${dateBarHtml("rfqs", RQD)}</div>
     <div class="card"><div class="tbl-wrap">${!data.length ? `<div class="empty"><b>Koi RFQ nahi</b>IndiaMART / website se naye RFQ apne aap yahan aayenge.</div>` : `
       <table class="tbl"><thead><tr><th>RFQ</th><th>Company</th><th>Requirement</th><th>Due</th><th>Status</th><th>Lock</th><th class="num">Quoted</th><th>Source</th></tr></thead><tbody>
       ${data.map((r) => {
