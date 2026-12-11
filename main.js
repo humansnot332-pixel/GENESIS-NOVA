@@ -1609,15 +1609,21 @@ async function fillSources(el) {
 const PAGE = 50;
 const LD = dateState("leads");
 const srchPat = (q) => { const w = String(q || "").split(/[^\p{L}\p{N}@.&'+-]+/u).filter(Boolean); return w.length ? `"*${w.join("*")}*"` : ""; };
-function leadQuery(sel, count) {
+// v234 · every typed word must be somewhere in these columns, in any order ("narayan associates" finds "Narayan & Associates");
+// "&", dots, "Pvt Ltd" are skipped. Each word is its own .or() → PostgREST ANDs them.
+const STOPW = new Set(["m", "s", "ms", "messrs", "the", "and", "of", "pvt", "private", "ltd", "limited", "llp", "inc", "co", "company", "corp", "corporation"]);
+const srchWords = (q) => { const all = String(q || "").toLowerCase().split(/[^\p{L}\p{N}@]+/u).filter(Boolean); const k = all.filter((x) => !STOPW.has(x)); return (k.length ? k : all).slice(0, 8); };
+const wordFilter = (q, text, cols, extra = () => []) => { srchWords(text).forEach((x) => { q = q.or([...cols.map((c) => `${c}.ilike."*${x.replace(/["\\]/g, "")}*"`), ...extra(x)].join(",")); }); return q; };
+function leadQuery(sel, count, ids = null) {
   let q = sb.from("leads").select(sel, count ? { count: "exact" } : undefined).eq("hidden", false);   // renewal-only customers stay out of the list
   q = applyDates(q, "created_at", LD, true);
   // words in order, anything between them: "dr shah" finds "Dr. Shah", "mehta, pune" finds "Mehta Traders Pune";
   // quotes / commas / brackets can no longer break the search
-  const w = srchPat(LF.q);
-  if (w) {
+  if (ids) q = q.in("id", ids.length ? ids : [0]);      // best-match mode: the server already searched (search_leads)
+  else if (LF.q.trim()) {
     const d = LF.q.replace(/\D/g, "");
-    q = q.or([`company.ilike.${w}`, `contact_name.ilike.${w}`, `city.ilike.${w}`, `area.ilike.${w}`, `email.ilike.${w}`, ...(d.length >= 4 ? [`phone_norm.like.*${d}*`] : [])].join(","));
+    if (/^[\d\s+()-]+$/.test(LF.q.trim()) && d.length >= 4) q = q.like("phone_norm", `*${d.slice(-10)}*`);
+    else q = wordFilter(q, LF.q, ["company", "contact_name", "city", "area", "email", "gstin"]);
   }
   if (LF.status === "open") q = q.in("status", OPEN_STATUSES); else if (LF.status) q = q.eq("status", LF.status);
   if (LF.category) q = q.eq("category", LF.category);
@@ -1655,7 +1661,11 @@ VIEWS.leads = async (el, soft) => {
     <div id="lpeek"></div>
     <div id="lbulk"></div>`;
     let t;
-    $("#lq", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { LF.q = e.target.value; LF.page = 0; drawLeads(el); }, 300); };
+    $("#lq", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => {
+      const was = LF.q.trim(); LF.q = e.target.value; LF.page = 0;
+      if (LF.q.trim() && !was && LF.sort === "created_at" && !LF.asc) LF.sort = "rel";       // v234 · searching → best match first
+      if (!LF.q.trim() && LF.sort === "rel") { LF.sort = "created_at"; LF.asc = false; }
+      drawLeads(el); }, 300); };
     const FIL = [["#lst", "status"], ["#lcat", "category"], ["#lcity", "city"], ["#lsrc", "source"], ["#lown", "owner"]];
     const markClr = () => { const c = $("#lclr", el); if (c) c.hidden = !FIL.some(([, k]) => LF[k]); FIL.forEach(([sel, k]) => $(sel, el)?.classList.toggle("on", !!LF[k])); };
     FIL.forEach(([s, k]) => { const x = $(s, el); if (x) x.onchange = () => { LF[k] = x.value; LF.page = 0; LF.sel.clear(); markClr(); drawLeads(el); }; });
@@ -1678,13 +1688,29 @@ const loadCities = () => (citiesData && Date.now() - citiesAt < 300e3 ? Promise.
 let drawSeq = 0;
 async function drawLeads(el) {
   const my = ++drawSeq;
-  const { data, count, error } = await leadQuery("id, company, contact_name, phone, email, city, area, category, status, score, owner_id, lock_until, next_follow_up, last_contacted, deal_value, source, created_at, email_count, reply_count", true)
-    .order(LF.sort, { ascending: LF.asc, nullsFirst: false }).order("id", { ascending: false }).range(LF.page * PAGE, LF.page * PAGE + PAGE - 1);
+  const COLS = "id, company, contact_name, phone, email, city, area, category, status, score, owner_id, lock_until, next_follow_up, last_contacted, deal_value, source, created_at, email_count, reply_count";
+  let data, count, error;
+  if (LF.q.trim() && LF.sort === "rel") {
+    // v234 · "Best match": the server ranks (exact name → starts with → contains → words → typos), the filters still apply
+    const { findLeads } = await import("./lsearch.js");
+    const r0 = await findLeads(LF.q, 500);
+    if (my !== drawSeq) return;
+    if (r0.error) return fail(r0.error);
+    const rank = new Map((r0.data || []).map((x, i) => [x.id, i]));
+    const r1 = rank.size ? await leadQuery(COLS, false, [...rank.keys()]).limit(500) : { data: [] };
+    ({ error } = r1);
+    const all = (r1.data || []).sort((a, b) => rank.get(a.id) - rank.get(b.id));
+    count = all.length; data = all.slice(LF.page * PAGE, LF.page * PAGE + PAGE);
+  } else {
+    ({ data, count, error } = await leadQuery(COLS, true)
+      .order(LF.sort === "rel" ? "created_at" : LF.sort, { ascending: LF.sort === "rel" ? false : LF.asc, nullsFirst: false }).order("id", { ascending: false }).range(LF.page * PAGE, LF.page * PAGE + PAGE - 1));
+  }
   if (my !== drawSeq) return;   // a newer search / filter already asked again
   if (error) return fail(error);
   if (!$("#ltb", el)) return;   // user already moved to another page while this was loading
   const th = (k, l, cls = "") => `<th class="${cls}" data-sort="${k}" aria-sort="${LF.sort === k ? (LF.asc ? "ascending" : "descending") : "none"}">${l}${LF.sort === k ? (LF.asc ? " ↑" : " ↓") : ""}</th>`;
-  $("#ltb", el).innerHTML = !data.length ? `<div class="empty"><b>Koi lead nahi mila</b>Filters badal ke dekho</div>` : `
+  const relOn = LF.q.trim() && LF.sort === "rel";
+  $("#ltb", el).innerHTML = !data.length ? `<div class="empty"><b>Koi lead nahi mila</b>Filters badal ke dekho<div class="mu" id="lunseen" style="margin-top:8px;font-size:12.5px"></div></div>` : `
     <table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" id="lall" aria-label="Select all"></th>
       ${th("company", "Company")}<th>Phone</th>${th("city", "City")}${th("status", "Status")}${th("score", "Score", "num")}<th>Lock</th>${th("next_follow_up", "Follow-up")}${th("deal_value", "Value", "num")}${th("created_at", "Added")}</tr></thead>
     <tbody>${data.map((l) => `<tr data-act="lead" data-id="${l.id}">
@@ -1697,7 +1723,9 @@ async function drawLeads(el) {
       <td class="num">${l.deal_value ? inrShort(l.deal_value) : ""}</td>
       <td class="sub">${h(ago(l.created_at))}<div>${h(SOURCES[l.source] || l.source)}</div></td></tr>`).join("")}</tbody></table>`;
   const pages = Math.max(1, Math.ceil((count || 0) / PAGE));
-  $("#lpg", el).innerHTML = `<span>${num(count)} leads</span><button class="btn sm" id="pp" ${LF.page ? "" : "disabled"}>‹ Prev</button><span>Page ${LF.page + 1} / ${pages}</span><button class="btn sm" id="pn" ${LF.page + 1 < pages ? "" : "disabled"}>Next ›</button>`;
+  $("#lpg", el).innerHTML = `<span>${num(count)} leads</span>${LF.q.trim() ? `<button class="btn sm ${relOn ? "primary" : ""}" id="lrel" title="${h(L("Sabse sahi match upar", "Closest match on top"))}">🎯 ${L("Best match", "Best match")}</button>` : ""}<button class="btn sm" id="pp" ${LF.page ? "" : "disabled"}>‹ Prev</button><span>Page ${LF.page + 1} / ${pages}</span><button class="btn sm" id="pn" ${LF.page + 1 < pages ? "" : "disabled"}>Next ›</button>`;
+  $("#lrel", el)?.addEventListener("click", () => { LF.sort = "rel"; LF.page = 0; drawLeads(el); });
+  if (!data.length && LF.q.trim()) import("./lsearch.js").then((x) => x.unseenNote(LF.q)).then((n) => { const u = $("#lunseen", el); if (u && n && my === drawSeq) u.textContent = n; }).catch(() => {});
   $("#pp", el).onclick = () => { LF.page--; drawLeads(el); };
   $("#pn", el).onclick = () => { LF.page++; drawLeads(el); };
   $$("th[data-sort]", el).forEach((t) => t.onclick = () => { const k = t.dataset.sort; LF.asc = LF.sort === k ? !LF.asc : k === "company" || k === "city"; LF.sort = k; drawLeads(el); });
@@ -1889,8 +1917,7 @@ const RQD = dateState("rfqs");
 VIEWS.rfqs = async (el) => {
   let q = applyDates(sb.from("rfqs").select("*").order("created_at", { ascending: false }).limit(300), "created_at", RQD, true);
   if (RF.st === "open") q = q.in("status", ["new", "in_progress", "quoted", "negotiating"]); else if (RF.st !== "all") q = q.eq("status", RF.st);
-  const s = srchPat(RF.q);
-  if (s) q = q.or(`company.ilike.${s},product.ilike.${s},rfq_no.ilike.${s},city.ilike.${s},contact.ilike.${s}`);
+  if (RF.q.trim()) q = wordFilter(q, RF.q, ["company", "product", "rfq_no", "city", "contact"]);
   const { data, error } = await q; if (error) throw error;
   const today = new Date(new Date().toDateString());
   el.innerHTML = `
@@ -2274,7 +2301,7 @@ ACT.palette = () => {
     if (s.length >= 2 && w) {
       const d = s.replace(/\D/g, "");
       const [{ data: ls }, { data: rs }] = await Promise.all([
-        sb.from("leads").select("id, company, city, status").eq("hidden", false).or(`company.ilike.${w},contact_name.ilike.${w}` + (d.length >= 4 ? `,phone_norm.like.*${d}*` : "")).limit(8),
+        import("./lsearch.js").then((x) => x.findLeads(raw, 8)),          // v234 · smart, best match first
         sb.from("rfqs").select("id, rfq_no, company").or(`company.ilike.${w},rfq_no.ilike.${w}`).limit(4),
       ]);
       if (my !== seq) return; // a newer search already ran

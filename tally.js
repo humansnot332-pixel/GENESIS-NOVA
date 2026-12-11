@@ -150,19 +150,12 @@ function linkForm(u, done) {
     title: L("Lead se jodo", "Tie to a lead"),
     body: `<p style="margin-top:0"><b>${h(u.name)}</b>${u.gstin ? ` <span class="mono mu">${h(u.gstin)}</span>` : ""}${+u.outstanding > 0 ? ` · ${inr(u.outstanding)} ${L("baaki", "due")}` : ""}</p>
       <label class="f" for="tlyLead">${L("CRM mein ye customer kaun hai?", "Which CRM lead is this customer?")}</label>
-      <input class="input" id="tlyLead" list="tlyLeadL" autocomplete="off" placeholder="${h(L("Company ka naam likho…", "Type company name…"))}" value="${h(u.name.replace(/\s*(pvt\.?|private|ltd\.?|limited|llp)\b.*$/i, "").slice(0, 40))}"><datalist id="tlyLeadL"></datalist>
+      <input class="input" id="tlyLead" autocomplete="off" placeholder="${h(L("Company ka naam likho…", "Type company name…"))}" value="${h(u.name.replace(/\s*(pvt\.?|private|ltd\.?|limited|llp)\b.*$/i, "").slice(0, 40))}">
       <p class="mu" style="font-size:12px;margin-bottom:0">${L("Is customer ke saare Tally bills aur baaki is lead pe aa jayenge.", "All this customer's Tally bills and dues move onto this lead.")}</p>`,
     foot: `<button class="btn" data-close>${L("Cancel", "Cancel")}</button><button class="btn primary" id="tlyLinkGo">${L("Jodo", "Tie")}</button>`,
   });
-  const inp = $("#tlyLead", m), dl = $("#tlyLeadL", m); let t;
-  const look = () => {
-    clearTimeout(t); const v = inp.value.trim(); if (v.length < 2 || /#\d+$/.test(v)) return;
-    t = setTimeout(async () => {
-      const { data } = await sb.from("leads").select("id, company, city").ilike("company", `%${v.replace(/[%_,()]/g, " ")}%`).limit(15);
-      dl.innerHTML = (data || []).map((l) => `<option value="${h(l.company + " #" + l.id)}">${h(l.city || "")}</option>`).join("");
-    }, 220);
-  };
-  inp.addEventListener("input", look); look();
+  const inp = $("#tlyLead", m);
+  import("./lsearch.js").then(({ leadSuggest }) => { const s = leadSuggest(inp, { onPick: (l) => { inp.value = l.company + " #" + l.id; } }); s.search(); });
   $("#tlyLinkGo", m).onclick = (e) => busy(e.currentTarget, async () => {
     const id = inp.value.match(/#(\d+)\s*$/)?.[1];
     if (!id) return toast(L("List mein se company chuno", "Pick a company from the list"), true);

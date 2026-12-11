@@ -35,17 +35,12 @@ async function fullLead(id) { const { data } = await sb.from("leads").select("*"
 
 // ---------- lead picker (type company → choose) ----------
 function leadPickerHtml(id, lead) {
-  return `<input class="input" id="${id}" list="${id}L" autocomplete="off" placeholder="${h(L("Company ka naam likho…", "Type company name…"))}" value="${lead ? h(lead.company + " #" + lead.id) : ""}"><datalist id="${id}L"></datalist>`;
+  return `<input class="input" id="${id}" autocomplete="off" placeholder="${h(L("Company ka naam likho…", "Type company name…"))}" value="${lead ? h(lead.company + " #" + lead.id) : ""}">`;
 }
 function wireLeadPicker(m, id) {
-  const inp = $("#" + id, m), dl = $("#" + id + "L", m); let t;
-  inp.addEventListener("input", () => {
-    clearTimeout(t); const v = inp.value.trim(); if (v.length < 2 || /#\d+$/.test(v)) return;
-    t = setTimeout(async () => {
-      const { data } = await sb.from("leads").select("id, company, city").ilike("company", `%${v.replace(/[%_,()]/g, " ")}%`).limit(15);
-      dl.innerHTML = (data || []).map((l) => `<option value="${h(l.company + " #" + l.id)}">${h(l.city || "")}</option>`).join("");
-    }, 220);
-  });
+  const inp = $("#" + id, m);
+  // v234 · smart search: words in any order, "&" / "Pvt Ltd" / small typos don't matter, best match first
+  import("./lsearch.js").then(({ leadSuggest }) => leadSuggest(inp, { onPick: (l) => { inp.value = l.company + " #" + l.id; inp.dispatchEvent(new Event("change", { bubbles: true })); } }));
   return () => { const x = inp.value.match(/#(\d+)\s*$/); return x ? +x[1] : null; };
 }
 

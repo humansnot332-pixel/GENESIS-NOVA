@@ -660,14 +660,19 @@ async function quoteEditor(q0) {
     clearTimeout(csT); const t = csIn.value.trim();
     if (t.length < 2) return csClose();
     csT = setTimeout(async () => {
-      const s2 = t.replace(/[,()*%\\.:"']/g, " ").trim(), d = t.replace(/\D/g, "");
-      const ors = [`company.ilike.*${s2}*`, ...(d.length >= 4 ? [`phone_norm.ilike.*${d.slice(-10)}*`] : []), ...(/^[0-9a-z]{5,15}$/i.test(t) ? [`gstin.ilike.*${t}*`] : [])];
-      const { data } = await sb.from("leads").select("id, company, contact_name, phone, email, address, area, city, state, gstin").or(ors.join(",")).order("updated_at", { ascending: false }).limit(8);
+      // v234 · smart search: any word order, "&" / "Pvt Ltd" / small typos ignored, best match first
+      const { findLeads, unseenNote } = await import("./lsearch.js");
+      const { data } = await findLeads(t, 8, true);
       if (csIn.value.trim() !== t) return;
       csRows = data || [];
-      csList.innerHTML = csRows.map((l) => `<button type="button" class="qcs-i" role="option" data-lid="${l.id}"><b>${h(l.company)}</b><span>${h([l.contact_name, l.city || l.area, l.phone, l.gstin].filter(Boolean).join(" · "))}</span></button>`).join("")
-        || `<div class="qcs-e">${L("Koi customer nahi mila — naya naam likh do, chalega", "No customer found — just type the new name")}</div>`;
-      csList.hidden = false; csIn.setAttribute("aria-expanded", "true");
+      const paint = (note = "") => {
+        csList.innerHTML = csRows.map((l) => `<button type="button" class="qcs-i" role="option" data-lid="${l.id}"><b>${h(l.company)}</b><span>${h([l.contact_name, l.city || l.area, l.phone, l.gstin].filter(Boolean).join(" · "))}</span></button>`).join("")
+          + (!csRows.length ? `<div class="qcs-e">${L("Koi customer nahi mila — naya naam likh do, chalega", "No customer found — just type the new name")}</div>` : "")
+          + (note ? `<div class="qcs-n">${h(note)}</div>` : "");
+        csList.hidden = false; csIn.setAttribute("aria-expanded", "true");
+      };
+      paint();
+      if (csRows.length < 3) { const note = await unseenNote(t).catch(() => ""); if (note && csIn.value.trim() === t) paint(note); }
     }, 220);
   });
   csList.addEventListener("mousedown", (e) => { const b = e.target.closest("[data-lid]"); if (!b) return; e.preventDefault(); pickLead(csRows.find((x) => x.id === +b.dataset.lid)); });

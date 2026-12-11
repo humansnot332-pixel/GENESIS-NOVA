@@ -772,7 +772,7 @@ function makeView(root, opt = {}) {
     const like = `%${q.replace(/[%_,()]/g, " ").trim()}%`;
     const out = [];
     const [l, r, qq, o] = await Promise.all([
-      sb.from("leads").select("id, company, city, status").ilike("company", like).limit(5),
+      import("./lsearch.js").then((x) => x.findLeads(q, 5)),
       sb.from("rfqs").select("id, rfq_no, company").or(`rfq_no.ilike.${like},company.ilike.${like}`).limit(4),
       sb.from("quotations").select("id, quote_no, grand_total").ilike("quote_no", like).limit(4),
       sb.from("obfs").select("id, obf_no, customer").ilike("obf_no", like).limit(3)]);
@@ -1019,7 +1019,7 @@ function makeView(root, opt = {}) {
     $1("#ftLead", w)?.addEventListener("click", () => toLead(lead.id, lead.company));
     let qt; $1("#ftQ", w).oninput = (e) => { clearTimeout(qt); qt = setTimeout(async () => {
       const q = e.target.value.trim(); if (q.length < 2) return ($1("#ftR", w).innerHTML = "");
-      const { data } = await sb.from("leads").select("id, company, city").ilike("company", `%${q.replace(/[%_,()]/g, " ")}%`).limit(6);
+      const { findLeads } = await import("./lsearch.js"); const { data } = await findLeads(q, 6, true);
       $1("#ftR", w).innerHTML = (data || []).map((l) => `<button class="ch-found" data-fl="${l.id}" data-fn="${h(l.company)}"><b>${h(l.company)}</b> <small class="mu">${h(l.city || "")}</small></button>`).join("") || `<div class="mu" style="padding:6px">—</div>`;
       $$1("[data-fl]", w).forEach((b) => b.onclick = () => toLead(+b.dataset.fl, b.dataset.fn));
     }, 250); };
