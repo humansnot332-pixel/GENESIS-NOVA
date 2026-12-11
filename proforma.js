@@ -135,7 +135,8 @@ export async function proformaFromQuote(q, { lead = null, openComposer, ensureWo
 }
 
 /**
- * The card in the Inbox mail view. ctx: { r, lead, text, openComposer, ensureWork, refresh }
+ * The card in the Inbox mail view. ctx: { r, lead, text, quoteId, openComposer, ensureWork, refresh }
+ * ctx.quoteId: the quotation this mail is about (the one shown above it) — it is picked first.
  * Shows only when the mail looks like an answer to a quotation (an approval or a choice of lines).
  * Returns true when it is shown (the "make quotation" suggestions are then hidden — the quote exists).
  * ctx.force (the 🧾 Proforma button): show it even when the mail is not an approval — every line ticked,
@@ -145,10 +146,17 @@ export async function proformaFromQuote(q, { lead = null, openComposer, ensureWo
 export async function drawDeal(box, ctx) {
   const { lead, text = "", force = false } = ctx, r = ctx.r || null;
   if (!box || (!lead && !ctx.quotes)) return false;
-  const quotes = ctx.quotes || (await sb.from("quotations")
-    .select("sent_at, import_batch, id, quote_no, quote_date, created_at, items, to_party, status, grand_total, round_off, show_optional, note_customer, payment_terms, delivery, validity_days, ref, site, amc, owner_id, lead_id, terms_html, annexure_html, notes")
-    .eq("lead_id", lead.id).neq("status", "lost").order("created_at", { ascending: false }).limit(25)).data;
-  const ranked = rankQuotes((quotes || []).filter((q) => mainItems(q).length), r || {}, text);
+  const QSEL = "sent_at, import_batch, id, quote_no, quote_date, created_at, items, to_party, status, grand_total, round_off, show_optional, note_customer, payment_terms, delivery, validity_days, ref, site, amc, owner_id, lead_id, terms_html, annexure_html, notes";
+  const quotes = ctx.quotes || (await sb.from("quotations").select(QSEL)
+    .eq("lead_id", lead.id).neq("status", "lost").order("created_at", { ascending: false }).limit(25)).data || [];
+  // v233 · the quotation the Inbox card above shows (the one our mail carried) comes first — no second, different guess
+  if (ctx.quoteId && !quotes.some((x) => x.id === ctx.quoteId)) {
+    const { data: cq } = await sb.from("quotations").select(QSEL).eq("id", ctx.quoteId).maybeSingle();
+    if (cq && cq.status !== "lost") quotes.push(cq);
+  }
+  const ranked = rankQuotes(quotes.filter((q) => mainItems(q).length), r || {}, text);
+  const ci = ctx.quoteId ? ranked.findIndex((x) => x.id === ctx.quoteId) : -1;
+  if (ci > 0) ranked.unshift(...ranked.splice(ci, 1));
   if (!ranked.length) return force ? "none" : false;
   if (!box.isConnected) return false;
   const pickOf = (q) => { const p = parsePick(text, mainItems(q)); return p.pick.length || !force ? p : { pick: mainItems(q).map((_, i) => i + 1), how: "manual", approve: false, except: false, said: "" }; };

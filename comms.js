@@ -1164,7 +1164,7 @@ async function replyQuote(box, r, lead, sent = null) {
     if (!best || !(best.num || best.s >= 15 || (quoteMail && best.s > 0)) || !box.isConnected) return;
     ranked = sc.map((x) => x.q); q = best.q;
   }
-  if (!q || !box.isConnected) return;
+  if (!q || !box.isConnected) return null;
   const items = (q.items || []).filter((it) => !it.opt);
   const st = { sent: ["info", L("Bheji", "Sent")], won: ["good", "🏆 Won"], lost: ["bad", "Lost"] }[q.status] || ["", q.status];
   box.innerHTML = `<div class="ibq">
@@ -1179,6 +1179,7 @@ async function replyQuote(box, r, lead, sent = null) {
     <div class="ibq-b"><button class="btn sm" data-ibq-pdf title="PDF">👁 PDF</button><button class="btn sm primary" data-act="quote" data-id="${q.id}">${L("Quotation kholo", "Open quotation")}</button></div></div>`;
   $("[data-ibq-pdf]", box).onclick = (e) => busy(e.currentTarget, () => HOOK.quotePdfView(q.id));
   $("[data-ibq-all]", box)?.addEventListener("click", (e) => { e.preventDefault(); HOOK.quotesFor(lead.id, lead.company); });
+  return q;
 }
 // the CRM mail this reply answers: the last one we sent in the same Outlook / Gmail conversation, else the same lead + subject
 const OUT_COLS = "id, user_id, subject, body, created_at, counterpart, cc, quote_id, files, files_at, provider, sent_state";
@@ -1256,13 +1257,14 @@ async function readMail(id, pane, refresh) {
   // the mail we sent in this conversation (its text, files and quotation) — v223
   const sentP = r.direction !== "out" ? sentFor(r).catch(() => null) : Promise.resolve(null);
   sentP.then((s) => drawSent($("#ibSent", pane), s)).catch(() => {});
-  if (lead && r.direction !== "out") sentP.then((s) => replyQuote($("#ibQuote", pane), r, lead, s)).catch(() => {});
+  // the quotation shown in the card → the Proforma card uses the same one (v233)
+  const quoteP = lead && r.direction !== "out" ? sentP.then((s) => replyQuote($("#ibQuote", pane), r, lead, s)).catch(() => null) : Promise.resolve(null);
   // our own banner rides along in the quoted signature of every reply — it is not the customer's attachment
   const files = (await loadFiles("email_id", id)).filter((f) => !/^(geninfo-banner|gnbanner)/i.test(f.name || ""));
   const fb = $("#ibFiles", pane);
   if (fb && files.length) { fb.innerHTML = filesHtml(files, `📎 ${files.length} ${L("photo / file", files.length > 1 ? "attachments" : "attachment")}`); wireFiles(fb, files); }
   // ⚡ ready replies: what the mail asks (price / interest / no / out-of-office / bounce) + the products and quantities in it
-  const dealP = mine && lead ? import("./proforma.js").then((x) => x.drawDeal($("#ibDeal", pane), { r, lead, text: onlyReply(r.body || r.snippet || ""), openComposer, ensureWork, refresh })).catch((e) => { console.error(e); return false; }) : Promise.resolve(false);
+  const dealP = mine && lead ? Promise.all([import("./proforma.js"), quoteP]).then(([x, cq]) => x.drawDeal($("#ibDeal", pane), { r, lead, text: onlyReply(r.body || r.snippet || ""), quoteId: cq?.id ?? null, openComposer, ensureWork, refresh })).catch((e) => { console.error(e); return false; }) : Promise.resolve(false);
   if (mine) drawSmart().catch(() => {});
   async function drawSmart() {
     const box = $("#ibSmart", pane); if (!box) return;
@@ -1342,7 +1344,8 @@ async function readMail(id, pane, refresh) {
       if (lead && !canWork(lead) && !lockOf(lead).free) return toast(L("Ye lead kisi aur ke paas lock hai", "This lead is locked to someone else"), true);
       const box = $("#ibDeal", pane); if (!box) return;
       const { drawDeal } = await import("./proforma.js");
-      const shown = await drawDeal(box, { r, lead, text: onlyReply(r.body || r.snippet || ""), force: true, openComposer, ensureWork, refresh });
+      const cq = await quoteP;
+      const shown = await drawDeal(box, { r, lead, text: onlyReply(r.body || r.snippet || ""), force: true, quoteId: cq?.id ?? null, openComposer, ensureWork, refresh });
       if (shown === "none") return toast(L("Is lead ki koi quotation nahi — pehle quotation banao, phir Proforma", "This lead has no quotation — make one first, then the Proforma"), true);
       return box.scrollIntoView({ behavior: "smooth", block: "center" });
     }
