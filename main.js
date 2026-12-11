@@ -1179,7 +1179,12 @@ async function openLead(id, opt = {}) {
   // working through a queue: the next lead starts loading now, so "next" opens at once
   if (opt.queue && !hv) { const nx = queueIds.filter((x) => x !== id)[0]; if (nx && nextPre?.id !== nx) nextPre = { id: nx, p: leadBundle(nx), at: Date.now() }; }
   const lastDrop = (lhist || []).find((x) => !x.to_user && x.reason);
-  if (error?.code === "PGRST116") return toast(L("Ye lead nahi mila — shayad delete ho gaya hai ya aapke access mein nahi hai", "Lead not found — it may have been deleted or is outside your access"), true);
+  if (error?.code === "PGRST116") {
+    // privacy ON: someone else holds it → show who and offer a request (v230); details stay hidden
+    const { data: pk } = await sb.rpc("locked_peek", { p_q: null, p_id: id, p_limit: 1 });
+    if (seq === leadSeq && pk?.[0]) return requestAccess("lead", pk[0]);
+    return toast(L("Ye lead nahi mila — shayad delete ho gaya hai ya aapke access mein nahi hai", "Lead not found — it may have been deleted or is outside your access"), true);
+  }
   if (error) return fail(error);
   if (seq !== leadSeq) return;
   const SC = isEn() ? SCRIPTS_EN : SCRIPTS, sc = SC[l.category] || SC["IT Hardware"];
@@ -1647,6 +1652,7 @@ VIEWS.leads = async (el, soft) => {
       <button class="btn ghost" id="lclr" ${LF.status || LF.category || LF.city || LF.source || LF.owner ? "" : "hidden"}>✕ ${L("Filters hatao", "Clear filters")}</button>
     </div>
     <div class="card"><div class="tbl-wrap" id="ltb"></div><div class="pager" id="lpg"></div></div>
+    <div id="lpeek"></div>
     <div id="lbulk"></div>`;
     let t;
     $("#lq", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { LF.q = e.target.value; LF.page = 0; drawLeads(el); }, 300); };
@@ -1699,6 +1705,25 @@ async function drawLeads(el) {
   $$("[data-sel]", el).forEach((c) => c.onchange = () => { c.checked ? LF.sel.add(+c.dataset.sel) : LF.sel.delete(+c.dataset.sel); drawBulk(el); });
   const all = $("#lall", el); if (all) all.onchange = () => { data.forEach((l) => all.checked ? LF.sel.add(l.id) : LF.sel.delete(l.id)); drawLeads(el); };
   drawBulk(el);
+  drawPeek(el, my).catch(() => {});
+}
+// v230 · privacy ON: leads locked by someone else stay listed by name (company, city, who, till when)
+// with a Request button. Contacts, phone, notes and history stay hidden (the server sends none of them).
+async function drawPeek(el, my) {
+  const box = $("#lpeek", el); if (!box) return;
+  if (LF.owner === "me" || LF.owner === "none" || (LF.owner && LF.owner !== "others")) { box.innerHTML = ""; return; }
+  const { data } = await sb.rpc("locked_peek", { p_q: LF.q.trim() || null, p_id: null, p_limit: 30 });
+  if (my !== drawSeq || !$("#lpeek", el)) return;
+  const rows = (data || []).filter((r) => !LF.city || String(r.city || "").toLowerCase() === LF.city.toLowerCase())
+    .filter((r) => !LF.category || r.category === LF.category);
+  if (!rows.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="card lpeek"><div class="card-h"><h3>🔒 ${L("Doosron ke paas locked", "Locked by others")}</h3><span class="mu" style="font-size:12px">${num(rows.length)}${rows.length >= 30 ? "+" : ""}</span><span class="sp"></span>
+      <span class="mu" style="font-size:12px">${L("Details chhupi hain — chahiye to Request bhejo", "Details are hidden — send a request if you need it")}</span></div>
+    <div class="tbl-wrap"><table class="tbl"><tbody>${rows.map((r, i) => `<tr data-pk="${i}">
+      <td><div class="co">${h(r.company)}</div><div class="sub">${h(r.category || "")}</div></td><td>${h(r.city || "")}</td>
+      <td>${lockBadge(r)}</td><td class="sub">${r.lock_until ? L("till", "till") + " " + h(dOnly(r.lock_until)) : ""}</td>
+      <td class="num"><button class="btn sm" data-pkr="${i}">🙋 ${L("Request", "Request")}</button></td></tr>`).join("")}</tbody></table></div></div>`;
+  $$("[data-pk]", box).forEach((tr) => tr.onclick = () => requestAccess("lead", rows[+tr.dataset.pk]));
 }
 function drawBulk(el) {
   const b = $("#lbulk", el); if (!b) return;
