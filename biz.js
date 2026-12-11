@@ -118,7 +118,7 @@ export async function viewProducts(el) {
   const found = PROD.filter(hit), rows = found.filter((p) => !pc || (p.category || L("Baaki", "Other")) === pc);
   const catN = {}; found.forEach((p) => { const c = p.category || L("Baaki", "Other"); catN[c] = (catN[c] || 0) + 1; });
   const catChips = Object.keys(catN).length > 1 ? `<div class="pcats" role="tablist" aria-label="Category">${[["", L("Sab", "All"), found.length], ...Object.keys(catN).sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b)).map((c) => [c, (CAT_ICON[c] || "📦") + " " + c, catN[c]])]
-    .map(([k, l, n]) => `<button class="pcat ${pc === k ? "on" : ""}" role="tab" aria-selected="${pc === k}" data-pc="${h(k)}"><span class="pcat-l">${h(l)}</span><span class="pcat-n">${n}</span></button>`).join("")}</div>` : "";
+    .map(([k, l, n]) => `<button class="pcf ${pc === k ? "on" : ""}" role="tab" aria-selected="${pc === k}" data-pc="${h(k)}"><span class="pcf-l">${h(l)}</span><span class="pcf-n">${n}</span></button>`).join("")}</div>` : "";
   const TBL_MAX = 400;
   el.innerHTML = `<div class="pg-head"><div class="seg" role="tablist" aria-label="View"><button class="seg-b ${view === "cat" ? "on" : ""}" role="tab" aria-selected="${view === "cat"}" data-pv="cat">▦ ${L("Catalogue", "Catalogue")}</button><button class="seg-b ${view === "tbl" ? "on" : ""}" role="tab" aria-selected="${view === "tbl"}" data-pv="tbl">☰ ${L("Price list", "Price list")}</button></div>
     <div class="pg-acts">
