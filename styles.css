@@ -510,13 +510,16 @@ fieldset[disabled] .input { opacity: .7; }
 .modal-f { flex-wrap: wrap; background: var(--surface); }
 /* a footer with its own spacer (tools on the left, Cancel / Save on the right) starts from the left — no gap when it wraps */
 .modal-f:has(> span[style*="flex:1"]) { justify-content: flex-start; }
-/* quotation editor footer: tools on the left in two groups, Delete / Cancel / Save on the right */
-.modal-f:has(> .qf-acts) { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 14px; }
-.qf-acts { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.qf-grp { display: flex; flex-wrap: wrap; gap: 6px; }
-.qf-acts .btn { height: 34px; padding: 0 11px; font-size: 13.5px; }
-.qf-end { display: flex; gap: 8px; align-items: center; flex: none; }
-@media (max-width: 640px) { .modal-f:has(> .qf-acts) { flex-wrap: wrap; } .qf-end { width: 100%; justify-content: flex-end; } }
+/* quotation editor footer: two rows on one grid — share tools, then Delete | next steps … Cancel / Save */
+.modal-f:has(> .qf-row) { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+.qf-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qf-row .btn { height: 34px; padding: 0 12px; font-size: 13.5px; gap: 6px; }
+.qf-row .btn svg { width: 16px; height: 16px; flex: none; }
+.qf-sep { width: 1px; height: 22px; background: var(--line); margin: 0 6px; }
+.qf-del { padding: 0 8px; }
+.qf-end { display: flex; gap: 8px; margin-left: auto; }
+.qf-end .btn { min-width: 84px; justify-content: center; }
+@media (max-width: 640px) { .qf-sep { order: 9; flex-basis: 100%; height: 0; margin: 0; } .qf-del { order: 10; } .qf-end { order: 11; } }
 
 /* language switch */
 .langsw { display: inline-flex; border: 1px solid var(--line-2); border-radius: 99px; padding: 2px; background: var(--surface); flex: none; }
