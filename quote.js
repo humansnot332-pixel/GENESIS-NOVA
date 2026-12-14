@@ -3,6 +3,7 @@
 import { CONFIG } from "./config.js";
 import { renderRich, textToHtml } from "./rte.js";
 import { pickData, fmtIN, fmtRound, amountWords } from "./qpick.js";
+import { quoteStrip } from "./fest.js";
 
 const app = document.getElementById("app");
 const token = decodeURIComponent(location.hash.slice(1).split("&")[0] || "");
@@ -26,6 +27,19 @@ async function call(action = "view", note = null, options = null) {
   });
   if (!res.ok) throw new Error("HTTP " + res.status);
   return res.json();
+}
+
+// festival days: a thin festive strip on top (the quotation's own date decides — migration 167). Never blocks the page.
+async function festive() {
+  try {
+    const res = await fetch(CONFIG.SUPABASE_URL + "/rest/v1/rpc/quote_festive", {
+      method: "POST",
+      headers: { apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: "Bearer " + CONFIG.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_token: token }),
+    });
+    const f = res.ok ? await res.json() : null;
+    return f?.key ? quoteStrip(f.key, f.date) : "";
+  } catch { return ""; }
 }
 
 // totals of a set of items, exactly like the CRM (line → paise; GST per rate → paise)
@@ -81,7 +95,7 @@ function render(q) {
   const canPick = false;
   const head = (ck) => `<thead><tr>${ck ? '<th class="ck"></th>' : ""}<th class="c">Sr. No.</th><th>Description</th><th>Taxation</th><th class="c">HSN/SAC Code</th><th class="c">Qty.</th><th class="c">Lic. Qty.</th><th class="c">Warranty</th><th class="r">Price(Unit)</th><th class="r">Taxable Value</th><th class="r">Tax Amount</th><th class="r">Total</th></tr></thead>`;
   document.title = `Quotation ${q.quote_no} · ${co.name || ""}`;
-  app.innerHTML = `<div class="card">
+  app.innerHTML = `<div class="card">${q._fest || ""}
     <div class="hd"><div><h1>${h(co.name || "")}</h1><div class="mu">${h(co.address || "")}</div><div class="mu">${co.gstin ? "GSTIN: " + h(co.gstin) : ""}${co.pan ? " · PAN: " + h(co.pan) : ""}</div></div>
       <div class="r"><h2>QUOTATION</h2><div>No: <b>${h(q.quote_no)}</b></div><div class="mu">Date: ${h(dt(q.date))}</div></div></div>
     <div><b>To:</b> ${h(to.name || "")}${to.address ? "<br>" + h(to.address) : ""}${to.state ? ", " + h(to.state) : ""}${to.gstin ? "<br>GSTIN: " + h(to.gstin) : ""}${to.contact ? "<br>Kind Attn: " + h(to.contact) : ""}</div>
@@ -199,7 +213,7 @@ function renderProposal(q) {
   const optRows = optl.map((it, k) => `<tr>${rowHtml(it, k)}</tr>`).join("");
   const tot = (l, v, key, cls = "") => `<tr class="${cls}"><td>${l}</td><td class="r"${printMode ? "" : ` data-tot="${key}"`}>${v}</td></tr>`;
   document.title = `Quotation ${q.quote_no} · ${co.name || ""}`;
-  app.innerHTML = `<div class="card prop">
+  app.innerHTML = `<div class="card prop">${q._fest || ""}
     <div class="bar title">Quotation # ${h(q.quote_no)}</div>
     <div class="box grid3">
       <div class="from"><div><span class="lbl">From:</span>${co.logo ? `<img src="${h(co.logo)}" alt="">` : ""}</div><div><div class="co">${h(co.name || "")}</div>${h(co.address || "")}</div></div>
@@ -238,7 +252,8 @@ function renderProposal(q) {
 (async () => {
   if (!token) { app.innerHTML = `<div class="center"><h1>Link incomplete</h1><p class="mu">Please open the full link that was shared with you.</p></div>`; return; }
   try {
-    const q = await call("view");
+    const [q, fest] = await Promise.all([call("view"), festive()]);
+    if (q && !q.error) q._fest = fest;
     if (q.error) { if (pdfMode) window.__pdfError = q.error; app.innerHTML = `<div class="center"><h1>Quotation not found</h1><p class="mu">This link is invalid or has been withdrawn. Please contact your sales representative.</p></div>`; return; }
     if (pdfMode) renderProposal(q); else render(q);
     if (pdfMode) {
