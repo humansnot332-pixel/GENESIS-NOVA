@@ -11,7 +11,7 @@ import {
 import { L, isEn, getLang } from "./i18n.js";
 import { CONFIG } from "./config.js";
 import { filesHtml, wireFiles, loadFiles } from "./files.js";
-import { blobB64, saveBlob } from "./qpdf.js";
+import { blobB64, saveBlob, pdfWarm } from "./qpdf.js";
 import { loadCatalog, productMessage, templateFit, productPicker, detectItems, replyDrafts } from "./lprod.js";
 import { avatar } from "./avatars.js";
 
@@ -1187,6 +1187,8 @@ async function replyQuote(box, r, lead, sent = null) {
   const pfB = $("[data-ibq-pf]", box), qid = q.id;
   pfB.onclick = (e) => busy(e.currentTarget, () => HOOK.proformaView(qid));
   sb.from("proformas").select("id", { count: "exact", head: true }).eq("quotation_id", qid).then(({ count }) => { if (count > 0 && pfB.isConnected) pfB.hidden = false; }, () => {});
+  // a PDF button is on screen → get the PDF code and the quotation module ready while the user reads the mail
+  (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => { pdfWarm(); import("./pg-quotes.js").catch(() => {}); });
   $("[data-ibq-all]", box)?.addEventListener("click", (e) => { e.preventDefault(); HOOK.quotesFor(lead.id, lead.company); });
   return q;
 }

@@ -15,6 +15,8 @@ let libs = null, formLib = null;
 const loadLibs = () => (libs ||= Promise.all([loadScript("html2canvas.min.js"), loadScript("jspdf.umd.min.js")])
   .then(() => { if (!window.html2canvas || !window.jspdf?.jsPDF) throw new Error("PDF library not loaded"); })
   .catch((e) => { libs = null; throw e; }));
+/** load the PDF libraries ahead (idle time) so the first PDF click does not wait for them */
+export const pdfWarm = () => loadLibs().catch(() => {});
 const loadFormLib = () => (formLib ||= loadScript("pdf-lib.min.js")
   .then(() => { if (!window.PDFLib?.PDFDocument) throw new Error("PDF form library not loaded"); })
   .catch((e) => { formLib = null; throw e; }));
@@ -37,6 +39,8 @@ export async function htmlToPdf(fill, opts = {}) {
 export async function elementToPdf(root, { title = "Document", linkSel = null, url = null, marks: markSel = null, width = A4W } = {}) {
   await loadLibs();
   const W = width, Hpg = W * 297 / 210, PAD = PAD_Y * W / A4W;
+  // the same pixels on the page whatever the layout width (a 1040px design drawn at x2 is 70% more work for no sharper print)
+  const SC = Math.max(1.5, SCALE * A4W / W);
   {
     await root.ownerDocument.fonts?.ready;
     await Promise.all([...root.querySelectorAll("img")].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; })));
@@ -48,7 +52,7 @@ export async function elementToPdf(root, { title = "Document", linkSel = null, u
     const want = markSel ? [...root.querySelectorAll(markSel)].map((el) => ({ key: el.dataset.pi != null ? "it" + el.dataset.pi : el.dataset.pk != null ? "it" + el.dataset.pk : el.dataset.tot, r: rel(el) })) : [];
     const marks = [];
 
-    const canvas = await window.html2canvas(root, { scale: SCALE, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W });
+    const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
     pdf.setProperties({ title, creator: "Genesis Nova CRM" });
@@ -60,9 +64,9 @@ export async function elementToPdf(root, { title = "Document", linkSel = null, u
       if (cut == null) cut = limit >= total ? total : ([...cuts].reverse().find((c) => c > y + room * 0.45 && c <= limit) ?? limit);
       const h = Math.max(1, Math.min(cut, total) - y);
       const part = document.createElement("canvas");
-      part.width = canvas.width; part.height = Math.ceil(h * SCALE);
+      part.width = canvas.width; part.height = Math.ceil(h * SC);
       const g = part.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, part.width, part.height);
-      g.drawImage(canvas, 0, Math.floor(y * SCALE), canvas.width, part.height, 0, 0, part.width, part.height);
+      g.drawImage(canvas, 0, Math.floor(y * SC), canvas.width, part.height, 0, 0, part.width, part.height);
       if (page) pdf.addPage();
       pdf.addImage(part.toDataURL("image/jpeg", 0.9), "JPEG", 0, PAD * k, pw, h * k, undefined, "FAST");
       // the online link stays clickable in the PDF
