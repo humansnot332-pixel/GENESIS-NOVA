@@ -235,20 +235,23 @@ async function loadProformas(el, seq) {
   $("#qbody", el).innerHTML = !data.length
     ? `<div class="empty"><b>${L("Abhi koi proforma nahi", "No proformas yet")}</b>${L("Inbox mein customer ka \"approved\" wala reply kholo — wahin \"Proforma bana do\" card aata hai.", "Open a customer's \"approved\" reply in the Inbox — the \"Make the proforma\" card is there.")}</div>`
     : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th>${L("Approved items", "Approved items")}</th><th class="num">${L("Total (GST ke saath)", "Total (incl. GST)")}</th><th>Status</th><th>${L("Kisne", "By")}</th><th>Date</th><th></th></tr></thead><tbody>
-    ${data.map((p) => `<tr data-act="quote" data-id="${p.quotation_id || ""}" title="${h(L("Quotation kholo", "Open the quotation"))}">
+    ${data.map((p) => `<tr data-pfrow="${p.id}" style="cursor:pointer" title="${h(L("Proforma PDF dekho", "View the proforma PDF"))}">
       <td class="mono">${h(p.pi_no)}</td><td class="co">${h(p.to_party?.name || "")}</td>
       <td class="sub" style="max-width:320px">${h(itemsOf(p).slice(0, 160))}</td><td class="num">${h(inr(+p.grand_total))}</td>
       <td>${p.status === "sent" ? `<span class="badge good">🏆 ${L("Bheja · Won", "Sent · Won")}</span>` : p.status === "cancelled" ? `<span class="badge">Cancelled</span>` : `<span class="badge warn">${L("Draft — bheja nahi", "Draft — not sent")}</span>`}</td>
       <td class="sub">${h(userName(p.owner_id))}</td><td class="sub">${h(dOnly(p.sent_at || p.created_at))}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="PDF">👁</button> <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="${h(L("Proforma PDF", "Proforma PDF"))}">👁</button> ${p.quotation_id ? `<button class="btn sm ghost" data-act="quote" data-id="${p.quotation_id}" title="${h(L("Iski quotation kholo", "Open its quotation"))}">📄 ${L("Quotation", "Quotation")}</button> ` : ""}<button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   const total = count ?? data.length;
   $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahe hain · bhejte hi quotation apne aap Won`, `Showing ${num(data.length)} of ${num(total)} · sending one marks its quotation Won`)}</span></div>` : "";
   const pf = (id) => data.find((x) => x.id === +id);
   const quoteOf = async (p) => { const { data: qq, error: e } = await sb.from("quotations").select("*").eq("id", p.quotation_id).single(); if (e) throw e; return qq; };
-  $$("[data-pfv]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
-    const p = pf(b.dataset.pfv), a = await HOOK.proformaPdf(p, await quoteOf(p));
+  const pfView = (b, id) => busy(b, async () => {
+    const p = pf(id), a = await HOOK.proformaPdf(p, await quoteOf(p));
     const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000);
-  }); });
+  });
+  // the row and 👁 open the PROFORMA; "📄 Quotation" opens the quotation it was made from
+  $$("[data-pfv]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); pfView(b, b.dataset.pfv); });
+  $$("[data-pfrow]", el).forEach((r) => r.onclick = (e) => { if (e.target.closest("button, a, input")) return; pfView($("[data-pfv]", r), r.dataset.pfrow); });
   $$("[data-pfm]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
     const p = pf(b.dataset.pfm), qq = await quoteOf(p);
     const { data: lead } = p.lead_id ? await sb.from("leads").select("*").eq("id", p.lead_id).single() : { data: null };
