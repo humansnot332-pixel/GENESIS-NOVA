@@ -235,12 +235,12 @@ async function loadProformas(el, seq) {
   $("#qbody", el).innerHTML = !data.length
     ? `<div class="empty"><b>${L("Abhi koi proforma nahi", "No proformas yet")}</b>${L("Inbox mein customer ka \"approved\" wala reply kholo — wahin \"Proforma bana do\" card aata hai.", "Open a customer's \"approved\" reply in the Inbox — the \"Make the proforma\" card is there.")}</div>`
     : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th>${L("Approved items", "Approved items")}</th><th class="num">${L("Total (GST ke saath)", "Total (incl. GST)")}</th><th>Status</th><th>${L("Kisne", "By")}</th><th>Date</th><th></th></tr></thead><tbody>
-    ${data.map((p) => `<tr data-pfrow="${p.id}" style="cursor:pointer" title="${h(L("Proforma PDF dekho", "View the proforma PDF"))}">
+    ${data.map((p) => `<tr data-act="quote" data-id="${p.quotation_id || ""}" data-pf="${p.id}" title="${h(L("Proforma kholo", "Open the proforma"))}">
       <td class="mono">${h(p.pi_no)}</td><td class="co">${h(p.to_party?.name || "")}</td>
       <td class="sub" style="max-width:320px">${h(itemsOf(p).slice(0, 160))}</td><td class="num">${h(inr(+p.grand_total))}</td>
       <td>${p.status === "sent" ? `<span class="badge good">🏆 ${L("Bheja · Won", "Sent · Won")}</span>` : p.status === "cancelled" ? `<span class="badge">Cancelled</span>` : `<span class="badge warn">${L("Draft — bheja nahi", "Draft — not sent")}</span>`}</td>
       <td class="sub">${h(userName(p.owner_id))}</td><td class="sub">${h(dOnly(p.sent_at || p.created_at))}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="${h(L("Proforma PDF", "Proforma PDF"))}">👁</button> ${p.quotation_id ? `<button class="btn sm ghost" data-act="quote" data-id="${p.quotation_id}" title="${h(L("Iski quotation kholo", "Open its quotation"))}">📄 ${L("Quotation", "Quotation")}</button> ` : ""}<button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="${h(L("Proforma PDF", "Proforma PDF"))}">👁</button> <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   const total = count ?? data.length;
   $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahe hain · bhejte hi quotation apne aap Won`, `Showing ${num(data.length)} of ${num(total)} · sending one marks its quotation Won`)}</span></div>` : "";
   const pf = (id) => data.find((x) => x.id === +id);
@@ -249,9 +249,8 @@ async function loadProformas(el, seq) {
     const p = pf(id), a = await HOOK.proformaPdf(p, await quoteOf(p));
     const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000);
   });
-  // the row and 👁 open the PROFORMA; "📄 Quotation" opens the quotation it was made from
+  // the row opens the editor as a PROFORMA (its PDF button makes the proforma); 👁 = the proforma PDF straight away
   $$("[data-pfv]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); pfView(b, b.dataset.pfv); });
-  $$("[data-pfrow]", el).forEach((r) => r.onclick = (e) => { if (e.target.closest("button, a, input")) return; pfView($("[data-pfv]", r), r.dataset.pfrow); });
   $$("[data-pfm]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
     const p = pf(b.dataset.pfm), qq = await quoteOf(p);
     const { data: lead } = p.lead_id ? await sb.from("leads").select("*").eq("id", p.lead_id).single() : { data: null };
@@ -312,8 +311,9 @@ ACT.delQuote = async (t) => {
   if (S.route === "quotes") loadQuotes($("#page")).catch(() => {});
 };
 ACT.quote = async (t) => {
-  const [{ data, error }] = await Promise.all([sb.from("quotations").select("*").eq("id", +t.dataset.id).single(), loadProducts().catch(() => {}), loadQTpl().catch(() => {})]);
-  if (error) return fail(error); quoteEditor(data);
+  const [{ data, error }, , , pfr] = await Promise.all([sb.from("quotations").select("*").eq("id", +t.dataset.id).single(), loadProducts().catch(() => {}), loadQTpl().catch(() => {}),
+    t.dataset.pf ? sb.from("proformas").select("*").eq("id", +t.dataset.pf).maybeSingle() : null]);
+  if (error) return fail(error); quoteEditor(data, { pf: pfr?.data || null });
 };
 
 // ---- quotation Terms & Conditions / Annexure templates (migration 050)
@@ -379,12 +379,12 @@ function qtBox(kind, q) {
     <div class="rte-host" id="qe_${kind}"></div></div>`;
 }
 
-async function quoteEditor(q0) {
+async function quoteEditor(q0, { pf = null } = {}) {
   await Promise.all([loadProducts().catch(() => {}), loadQTpl().catch(() => {})]);
   const q = structuredClone(q0); q.items = q.items?.length ? q.items : [{ desc: "", hsn: "", qty: 1, price: 0, tax: 18 }]; q.to_party ||= {};
   const tp = q.to_party;
   const m = modal({
-    title: q.id ? `Quotation ${q.quote_no}` : "Nayi quotation", wide: true,
+    title: pf ? `🧾 Proforma ${pf.pi_no || q.quote_no}` : q.id ? `Quotation ${q.quote_no}` : "Nayi quotation", wide: true,
     body: `<div class="grid3 qcust">
       <div class="qcs"><label class="f" for="qcn">Customer * <span class="lbl-hint" id="qlinked">${q.lead_id ? "🔗 " + L("customer record se juda", "linked to the customer record") : L("— naam, phone ya GSTIN likho", "— type a name, phone or GSTIN")}</span></label>
         <input class="input" id="qcn" data-tp="name" value="${h(tp.name || "")}" maxlength="200" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="qcsL"><div class="qcs-list" id="qcsL" role="listbox" hidden></div></div>
@@ -424,7 +424,7 @@ async function quoteEditor(q0) {
       <div><label class="f" for="qni">Internal note <span class="lbl-hint">🔒 ${L("sirf team — kabhi print nahi hota", "team only — never printed")}</span></label><textarea class="input" id="qni" maxlength="3000" rows="3" placeholder="${h(L("Jaise: discount approve hua · vendor price · follow-up", "e.g. discount approved · vendor price · follow-up"))}">${h(q.note_internal || "")}</textarea></div></div>
     <div class="grid2 sec qtc">${qtBox("annexure", q)}${qtBox("terms", q)}</div>
     <div id="qtplEd"></div>`,
-    foot: `${q.id ? `<button class="btn" data-recchat="quote:${q.id}">💬 Chat</button><button class="btn" id="qp">${ic("print")} Print / PDF</button><button class="btn" id="qlink" title="${L("Online link copy karo", "Copy online link")}">🔗 Link</button><button class="btn" id="qmail">${ic("mail")} Email</button><button class="btn" id="qwa">${ic("wa")} WhatsApp</button><button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">📄 Copy</button>${q.status !== "lost" ? `<button class="btn" id="qpf" title="${h(L("Customer ne kuch / saare items approve kiye → Proforma + mail", "Customer approved some / all items → Proforma + mail"))}">🧾 Proforma</button><button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">📋 OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">📦 ${L("Order banao", "Create order")}</button>` : ""}` : ""}${q.id && (isMgr() || q.owner_id === S.me.id) ? `<button class="btn danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="qsave">Save</button>`,
+    foot: `${q.id ? `<button class="btn" data-recchat="quote:${q.id}">💬 Chat</button><button class="btn${pf ? " primary" : ""}" id="qp">${pf ? `🧾 ${L("Proforma PDF", "Proforma PDF")}` : `${ic("print")} Print / PDF`}</button><button class="btn" id="qlink" title="${L("Online link copy karo", "Copy online link")}">🔗 Link</button><button class="btn" id="qmail">${ic("mail")} Email</button><button class="btn" id="qwa">${ic("wa")} WhatsApp</button><button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">📄 Copy</button>${q.status !== "lost" ? `<button class="btn" id="qpf" title="${h(L("Customer ne kuch / saare items approve kiye → Proforma + mail", "Customer approved some / all items → Proforma + mail"))}">🧾 Proforma</button><button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">📋 OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">📦 ${L("Order banao", "Create order")}</button>` : ""}` : ""}${q.id && (isMgr() || q.owner_id === S.me.id) ? `<button class="btn danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="qsave">Save</button>`,
   });
   const hooks = { items: () => {} };
   const amtHtml = (it) => inr(r2((+it.qty || 0) * (+it.price || 0))) + (it.opt ? `<div class="opt-tag">Optional</div>` : "");
@@ -781,6 +781,10 @@ async function quoteEditor(q0) {
   // Print / PDF = the customer's PDF with tick boxes (totals change when items are ticked); it opens in a new tab,
   // where it can be printed or saved — if the browser blocks the tab, it is downloaded instead
   $("#qp", m)?.addEventListener("click", (e) => {
+    if (pf) return busy(e.target, async () => {     // opened from the Proforma tab → the proforma's PDF (PROFORMA INVOICE), not the quotation's
+      const a = await HOOK.proformaPdf(pf, q0), u = URL.createObjectURL(a.blob);
+      if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    });
     syncAll();
     if (!locked && savedSig != null && saveSig() !== savedSig) return toast(L("Pehle Save dabao — PDF saved quotation ka banta hai", "Press Save first — the PDF is made from the saved quotation"), true);
     const tab = window.open("", "_blank");          // opened now (while it is still a click), filled when the PDF is ready
