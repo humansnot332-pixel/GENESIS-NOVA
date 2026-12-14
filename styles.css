@@ -510,6 +510,13 @@ fieldset[disabled] .input { opacity: .7; }
 .modal-f { flex-wrap: wrap; background: var(--surface); }
 /* a footer with its own spacer (tools on the left, Cancel / Save on the right) starts from the left — no gap when it wraps */
 .modal-f:has(> span[style*="flex:1"]) { justify-content: flex-start; }
+/* quotation editor footer: tools on the left in two groups, Delete / Cancel / Save on the right */
+.modal-f:has(> .qf-acts) { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 14px; }
+.qf-acts { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.qf-grp { display: flex; flex-wrap: wrap; gap: 6px; }
+.qf-acts .btn { height: 34px; padding: 0 11px; font-size: 13.5px; }
+.qf-end { display: flex; gap: 8px; align-items: center; flex: none; }
+@media (max-width: 640px) { .modal-f:has(> .qf-acts) { flex-wrap: wrap; } .qf-end { width: 100%; justify-content: flex-end; } }
 
 /* language switch */
 .langsw { display: inline-flex; border: 1px solid var(--line-2); border-radius: 99px; padding: 2px; background: var(--surface); flex: none; }
