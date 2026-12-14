@@ -56,14 +56,14 @@ async function teamDirectory(el) {
 
 VIEWS.team = async (el) => {
   if (!isAdmin()) return teamDirectory(el);
-  const [tm, , { data: cnt0 }, { data: subs }, { data: ob }] = await Promise.all([
+  const [tm, , { data: cnt0 }, { data: subs }, { data: ob }, { data: lc0 }] = await Promise.all([
     import("./teams.js"),
     loadTeam(),
     sb.rpc("open_lead_counts"),
     sb.from("push_subs").select("user_id"),
     sb.from("settings").select("value").eq("key", "obf").maybeSingle(),
+    sb.rpc("login_counts"),          // together with the rest (it used to wait for them)
   ]);
-  const { data: lc0 } = isAdmin() ? await sb.rpc("login_counts") : { data: [] };
   const lc = new Map((lc0 || []).map((x) => [x.user_id, x]));
   if (ob?.value) S.settings.obf = ob.value;
   const cnt = cnt0 || {};

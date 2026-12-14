@@ -28,9 +28,13 @@ const mClass = (p) => (p == null ? "" : p < 5 ? "bad" : p < 10 ? "warn" : "good"
 export const obfUrl = (id) => new URL("#/obf/" + id, location.href.split("#")[0]).href;
 
 let APPROVER = null;
+// the answer is kept on this device: the next visit opens the right list at once and checks again in the background
 async function amApprover() {
-  if (APPROVER === null) { const { data } = await sb.rpc("is_obf_approver"); APPROVER = !!data; }
-  return APPROVER;
+  if (APPROVER !== null) return APPROVER;
+  const k = "gn.obfap." + (S.me?.id || ""); let c = null; try { c = localStorage.getItem(k); } catch { /* private mode */ }
+  const p = Promise.resolve(sb.rpc("is_obf_approver")).then(({ data }) => { APPROVER = !!data; try { localStorage.setItem(k, APPROVER ? "1" : "0"); } catch { /* fine */ } return APPROVER; });
+  if (c === "1" || c === "0") { p.catch(() => {}); return c === "1"; }
+  return p;
 }
 
 // same maths as the server (obf_totals): line → paise, GST per rate → paise, grand total → rupee

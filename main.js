@@ -189,6 +189,11 @@ function renderPending() {
 // ---------------------------------------------------------------------
 let timers = [], channel = null, started = false;
 let bootRest = null;   // team + settings, asked for together with my profile (one round trip instead of three)
+// ⚡ instant start: the app is drawn from this device's last copy (me, team, settings — kept for the offline start)
+//   while the fresh copy loads; when the fresh copy changes what the page shows, it is drawn again
+let earlyBoot = null, earlyUid = null;
+const bootSig = (m, st) => JSON.stringify([m?.role, m?.active, m?.pages, m?.team_id, m?.categories, m?.designation, m?.full_name,
+  Object.keys(st || {}).sort().map((k) => [k, st[k]])]);
 const teamAndSettings = () => Promise.all([loadTeam().then(() => null, (e) => e), sb.from("settings").select("key, value").neq("key", "company_seal")]);
 // page code that loads on first use → fetched + compiled in the background once the app is idle (not run)
 let warmed = false;
@@ -201,7 +206,7 @@ function warmPages() {
   (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(go, { timeout: 6000 });
 }
 function stopApp() {
-  bootRest = null;
+  bootRest = null; earlyBoot = null; earlyUid = null;
   timers.forEach(clearInterval); timers = [];
   if (channel) { sb.removeChannel(channel); channel = null; }
   started = false; closeModal(); closeDrawer();
@@ -238,8 +243,19 @@ async function start() {
   // a second start() running at the same time shares the same request
   if (!started && bootRest?.uid !== session.user.id) bootRest = { uid: session.user.id, p: teamAndSettings() };
   if (!started && (!/^#\/?[a-z]/.test(location.hash) || /^#\/?dashboard\b/.test(location.hash))) { try { dashPrefetch(session.user.id); } catch { /* the page asks itself */ } }
-  const { data: me, error } = await sb.from("profiles").select(ME_COLS)
-    .eq("id", session.user.id).single();
+  const meP = sb.from("profiles").select(ME_COLS).eq("id", session.user.id).single();
+  if (!started && earlyUid !== session.user.id) {
+    earlyUid = session.user.id;
+    const b = await Promise.race([SF.bootGet(session.user.id).catch(() => null), new Promise((r) => setTimeout(r, 250, null))]);
+    if (!started && b?.me?.active && b.me.id === session.user.id && Date.now() - (b.at || 0) < 3 * 864e5) {
+      earlyBoot = b;
+      S.me = b.me; S.team = b.team || []; S.teamById = new Map(S.team.map((u) => [u.id, u]));
+      S.teams = b.teams || []; S.teamsById = new Map(S.teams.map((t) => [t.id, t]));
+      S.settings = b.settings || {};
+      try { renderShell(); route(); } catch { earlyBoot = null; }
+    }
+  }
+  const { data: me, error } = await meP;
   if (error && SF.isNetErr(error)) {           // server / internet down → open from this device's offline copy
     bootRest = null;
     const b = await SF.bootGet(session.user.id);
@@ -261,8 +277,10 @@ async function start() {
   if (teamErr) fail(teamErr);
   S.settings = Object.fromEntries((st || []).map((r) => [r.key, r.value]));
   accessKey = JSON.stringify((st || []).filter((r) => ["erp_access", "privacy"].includes(r.key)).sort((a, b) => a.key.localeCompare(b.key)));
-  renderShell();
-  route();
+  // drawn already from this device's copy and nothing the page shows has changed → keep it (no second load)
+  const same = earlyBoot && bootSig(earlyBoot.me, earlyBoot.settings) === bootSig(me, S.settings);
+  earlyBoot = null;
+  if (!same) { renderShell(); route(); }
   SF.bootSave(me.id, { me, team: S.team, teams: S.teams, settings: S.settings });
   netWatch();
   loadAnnouncement();
