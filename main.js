@@ -2214,7 +2214,7 @@ function lazyPage(file, views, acts) {
 }
 const loadQuotes = lazyPage("./pg-quotes.js", ["quotes"], ["newQuote", "delQuote", "quote"]);
 // other files call these through HOOK — the first call loads the quotations code
-["quotesFor", "quotePdfView", "proformaPdf"].forEach((k) => { const stub = async (...a) => { await loadQuotes(); if (HOOK[k] === stub) throw new Error("pg-quotes.js: " + k + " missing"); return HOOK[k](...a); }; HOOK[k] = stub; });
+["quotesFor", "quotePdfView", "proformaPdf", "proformaView"].forEach((k) => { const stub = async (...a) => { await loadQuotes(); if (HOOK[k] === stub) throw new Error("pg-quotes.js: " + k + " missing"); return HOOK[k](...a); }; HOOK[k] = stub; });
 lazyPage("./pg-admin.js", ["team", "company", "automation", "audit"], ["addUser", "editUser", "pwUser", "toggleUser", "handover", "distribute", "runIngest"]);
 lazyPage("./pg-profile.js", [], ["profile"]);
 lazyPage("./pcard.js", [], ["person"]);   // tap a photo / name → the person's card

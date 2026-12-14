@@ -961,6 +961,17 @@ HOOK.quotePdfView = async (id) => {
   if (!openTab(u)) saveBlob(a.blob, a.name);
   setTimeout(() => URL.revokeObjectURL(u), 60000);
 };
+// Inbox: "🧾 Proforma" on a quotation that has one — its latest proforma (same number as the quotation, so it must not open the quotation)
+HOOK.proformaView = async (qid) => {
+  const [{ data: p, error: e1 }, { data: q, error: e2 }] = await Promise.all([
+    sb.from("proformas").select("*").eq("quotation_id", qid).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    sb.from("quotations").select("*").eq("id", qid).single()]);
+  if (e1 || e2) throw e1 || e2;
+  if (!p) throw new Error(L("Is quotation ka proforma nahi mila", "No proforma for this quotation"));
+  const a = await HOOK.proformaPdf(p, q), u = URL.createObjectURL(a.blob);
+  if (!openTab(u)) saveBlob(a.blob, a.name);
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+};
 // ---- the office's design (Admin: Company settings → Quotation design) drawn right here in the CRM —
 //      the proforma and the no-link / inbox PDF look exactly like the quotation the customer got
 const officeLayout = () => { const v = S.settings.quote_layout?.layout; return TPL[v] ? v : v === "erp" ? null : "d"; };

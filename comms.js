@@ -1181,8 +1181,12 @@ async function replyQuote(box, r, lead, sent = null) {
       ${items.length ? `<ol class="ibq-items">${items.slice(0, 4).map((it) => `<li>${h(String(it.desc || "").slice(0, 90))}${+it.qty > 1 ? ` <b>× ${num(+it.qty)}</b>` : ""}</li>`).join("")}${items.length > 4 ? `<li class="mu">+ ${num(items.length - 4)} ${L("aur", "more")}</li>` : ""}</ol>` : ""}
       ${ranked.length > 1 ? `<a href="#" class="ibq-more" data-ibq-all>${L(`Is customer ki ${ranked.length} quotations dekho →`, `See this customer's ${ranked.length} quotations →`)}</a>` : ""}
     </div>
-    <div class="ibq-b"><button class="btn sm" data-ibq-pdf title="PDF">👁 PDF</button><button class="btn sm primary" data-act="quote" data-id="${q.id}">${L("Quotation kholo", "Open quotation")}</button></div></div>`;
+    <div class="ibq-b"><button class="btn sm" data-ibq-pf hidden title="${h(L("Is quotation ka proforma invoice", "This quotation's proforma invoice"))}">🧾 Proforma</button><button class="btn sm" data-ibq-pdf title="${h(L("Quotation ka PDF", "The quotation PDF"))}">👁 ${L("Quotation PDF", "Quotation PDF")}</button><button class="btn sm primary" data-act="quote" data-id="${q.id}">${L("Quotation kholo", "Open quotation")}</button></div></div>`;
   $("[data-ibq-pdf]", box).onclick = (e) => busy(e.currentTarget, () => HOOK.quotePdfView(q.id));
+  // a proforma was made from this quotation → its own button (it carries the quotation's number, the quotation PDF says QUOTATION)
+  const pfB = $("[data-ibq-pf]", box), qid = q.id;
+  pfB.onclick = (e) => busy(e.currentTarget, () => HOOK.proformaView(qid));
+  sb.from("proformas").select("id", { count: "exact", head: true }).eq("quotation_id", qid).then(({ count }) => { if (count > 0 && pfB.isConnected) pfB.hidden = false; }, () => {});
   $("[data-ibq-all]", box)?.addEventListener("click", (e) => { e.preventDefault(); HOOK.quotesFor(lead.id, lead.company); });
   return q;
 }
