@@ -137,7 +137,7 @@ label.f { display: block; font-size: 12px; font-weight: 600; color: var(--tx-2);
 .menu-btn { display: none; }
 .top-me { display: none; }   /* phone: My profile from the top bar (the menu's own button is at its very bottom) */
 .top .top-me .av { pointer-events: none; }
-.page { padding: 22px 24px 60px; max-width: 1400px; width: 100%; }
+.page { padding: 22px 24px 60px; max-width: clamp(1400px, 90vw, 2200px); width: 100%; }   /* big monitors: the page grows with the screen */
 .banner {
   margin: 14px 24px 0; padding: 10px 14px; border-radius: var(--r); display: flex; gap: 10px; align-items: center;
   background: var(--info-soft); color: var(--tx); border: 1px solid color-mix(in srgb, var(--info) 25%, transparent);
@@ -253,7 +253,7 @@ table.tbl { width: 100%; border-collapse: collapse; }
 /* ---------- drawer & modal ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(10,14,20,.45); z-index: 70; animation: fade .15s; }
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); z-index: 71; background: var(--bg);
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(clamp(620px, 38vw, 820px), 100vw); z-index: 71; background: var(--bg);
   box-shadow: var(--shadow-lg); display: flex; flex-direction: column; animation: slide .18s ease-out;
 }
 .drawer-h { padding: 16px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -264,7 +264,7 @@ table.tbl { width: 100%; border-collapse: collapse; }
   width: min(560px, calc(100vw - 24px)); max-height: 84vh; overflow-y: auto;
   background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-lg); animation: pop .16s ease-out;
 }
-.modal.wide { width: min(960px, calc(100vw - 24px)); }
+.modal.wide { width: min(clamp(960px, 66vw, 1280px), calc(100vw - 24px)); }
 .modal-h { display: flex; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .modal-h h3 { margin: 0; font-size: 16px; }
 .modal-b { padding: 4px 20px 20px; }
@@ -1618,6 +1618,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
   .at-today { flex-direction: column; align-items: stretch; } .at-ring { margin: 0 auto; }
   .at-day { min-height: 54px; padding: 4px 5px; } .at-in { font-size: 10.5px; } .at-h, .at-lbl { display: none; } .at-wk, .at-grid { gap: 4px; }
   .at-top .btn { flex: 1; } .at-acts { width: 100%; }
+  .at-acts .btn { min-width: 0; white-space: normal; height: auto; min-height: 36px; padding: 6px 10px; line-height: 1.25; text-align: center; justify-content: center; }
   .at-tabs { min-width: 0; width: 100%; } .at-tabs .qtab { padding: 9px 4px; font-size: 12.5px; gap: 4px; } .at-tabs .qtab svg { width: 15px; height: 15px; }
 }
 
@@ -1844,6 +1845,8 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 
 /* v151 UI sweep */
 @media (max-width: 1300px) and (min-width: 641px) { .kpis:has(> :nth-child(8):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* 6 cards on a tablet / small laptop: 3 + 3, never 5 + 1 alone */
+@media (max-width: 1100px) and (min-width: 641px) { .kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .rp-team { align-self: start; }
 .check:has(> b) { display: block; } .check:has(> b) > input { vertical-align: -2px; margin-right: 6px; }
 .row > .badge { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; max-width: 100%; }
