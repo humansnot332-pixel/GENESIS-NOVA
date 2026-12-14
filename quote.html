@@ -99,6 +99,90 @@
   .prop .pickhint { margin:12px 0 0 } .prop pre { white-space:pre-wrap; font-family:inherit; margin:0 }
   .printmode .prop { padding:0 !important } @media print { .prop .bar, .prop .otag { -webkit-print-color-adjust:exact; print-color-adjust:exact } .printmode .annex { break-before:page } }
 </style>
+<style>
+  /* New PDF designs (quote.js renderTpl): D Signature · F Letterhead · A Corporate — drawn ~1040 px wide, then fitted to A4 */
+  .tq { font-size:15px; line-height:1.45; color:#2b2d31 !important; background:#fff !important; padding:44px 50px 34px !important }
+  .tq table { min-width:0 !important; width:100%; border-collapse:collapse }
+  .tq th, .tq td { padding:0; border:0; text-transform:none; letter-spacing:0; color:inherit; font-size:inherit; vertical-align:top; text-align:left }
+  .tq .r, .tq td.r, .tq th.r { text-align:right } .tq .nw { white-space:nowrap }
+  .tq h1, .tq h4 { margin:0 } .tq h4 { font-size:12.5px; letter-spacing:1.6px; text-transform:uppercase; margin-bottom:6px }
+  .tq .t-logo { height:78px; width:auto; display:block }
+  .tq .t-n { font-weight:700; color:#1f2023; font-size:15.5px }
+  .tq .t-kv td { padding:2px 0 } .tq .t-kv td:first-child { color:#8a8d93; width:92px; padding-right:10px }
+  .tq .t-d b { display:block; color:#1f2023; font-size:15.5px; margin-bottom:2px; white-space:pre-wrap }
+  .tq .t-d i { display:block; color:#7a7d83; font-size:13.5px; font-style:normal; white-space:pre-wrap }
+  .tq .t-d em { display:block; color:#55585e; font-size:13px; font-style:normal; margin-top:3px }
+  .tq .t-u { color:#7a7d83; font-size:13px } .tq .t-rt { display:block; color:#8a8d93; font-size:12.5px; font-style:normal }
+  .tq .t-words span, .tq .t-more span, .tq .t-meta span, .tq .t-note span { display:block; font-size:11.5px; letter-spacing:1.3px; text-transform:uppercase; color:#8a8d93 }
+  .tq .t-words b { font-size:14.5px }
+  .tq .t-tot td { padding:7px 10px } .tq .t-tot td:last-child { text-align:right; white-space:nowrap }
+  .tq .t-opth { margin:22px 0 6px; font-weight:700; color:#7a4a00; font-size:14px }
+  .tq .t-opt td { opacity:.9 } .tq .t-small { color:#7a7d83; font-size:13px; margin:6px 0 0 }
+  .tq .t-note { margin-top:18px; border:1px dashed #cfd2d6; padding:10px 14px; border-radius:6px }
+  .tq .t-tc { display:grid; grid-template-columns:1fr 250px; gap:28px; margin-top:24px; align-items:start }
+  .tq .t-tc .rich { font-size:13.5px; color:#44474d; background:none !important; padding:0 !important }
+  .tq .t-sg { text-align:center; font-size:13.5px; display:flex; flex-direction:column; align-items:center; gap:6px }
+  .tq .t-stamp { width:118px; height:118px; object-fit:contain; display:block }
+  .tq .t-anx h2 { font-size:18px; letter-spacing:1px; color:#3f4146; margin:0 0 12px }
+  .tq .t-more { display:flex; flex-wrap:wrap; gap:8px 34px; margin:0 0 18px; padding:10px 14px; background:#fafafa; border-radius:6px } .tq .t-more b { font-size:14px }
+
+  /* D · Signature (grey + red) */
+  .tD { --g:#3f4146; --r:#e31e24; padding:0 !important }
+  .tD .festh { margin:0 !important }
+  .tD .t-hd { display:flex; justify-content:space-between; align-items:center; padding:40px 52px 22px }
+  .tD .t-qt { text-align:right; color:#6b6e74 } .tD .t-qt h1 { font-size:44px; font-weight:800; letter-spacing:5px; color:var(--g) } .tD .t-qt b { color:#1f2023 }
+  .tD .t-qt .t-u { height:5px; width:92px; background:var(--r); margin:8px 0 8px auto; border-radius:3px }
+  .tD .t-strip { background:var(--g); color:#fff; display:grid; grid-template-columns:repeat(4,1fr); padding:13px 52px }
+  .tD .t-strip span { display:block; font-size:11.5px; letter-spacing:1.6px; text-transform:uppercase; color:#c7c9cd } .tD .t-strip b { font-size:16px }
+  .tD .t-body { padding:26px 52px 30px }
+  .tD .t-pp { display:grid; grid-template-columns:1fr 1fr 1fr; gap:28px; margin-bottom:22px } .tD .t-pp h4 { color:var(--r) }
+  .tD .t-it th { background:#f3f4f6; color:var(--g); font-size:12.5px; letter-spacing:1px; text-transform:uppercase; padding:11px 9px; border-top:3px solid var(--g); font-weight:700 }
+  .tD .t-it td { padding:13px 9px; border-bottom:1px solid #e5e7eb }
+  .tD .t-sum { display:grid; grid-template-columns:1fr 360px; gap:26px; margin-top:16px; align-items:start }
+  .tD .t-words { border-left:5px solid var(--r); background:#fafafa; padding:11px 15px }
+  .tD .t-tot .t-g td { background:var(--r); color:#fff; font-weight:800; font-size:18px; padding:13px 10px }
+  .tD .t-three { display:grid; grid-template-columns:1fr 1fr 1fr; gap:26px; margin-top:28px; padding-top:18px; border-top:1px solid #e5e7eb } .tD .t-three h4, .tD .t-tc h4 { color:var(--g) }
+  .tD .t-bt { display:flex; justify-content:space-between; gap:16px; padding:12px 52px; background:#f3f4f6; color:#6b6e74; font-size:12.5px; border-top:4px solid var(--r) }
+
+  /* F · Letterhead */
+  .tF { --g:#55575c; --r:#e31e24 }
+  .tF .t-lh { display:flex; justify-content:space-between; align-items:center; gap:20px; padding-bottom:14px }
+  .tF .t-ad { text-align:right; font-size:13px; color:#6b6e74; line-height:1.55; max-width:520px } .tF .t-ad b { color:#1f2023; font-size:15.5px }
+  .tF .t-rule { height:4px; background:linear-gradient(90deg,var(--r) 0 18%,var(--g) 18% 100%); margin-bottom:16px }
+  .tF .t-tt { text-align:center; margin:8px 0 16px } .tF .t-tt h1 { display:inline-block; font-size:22px; letter-spacing:8px; border:2px solid var(--g); padding:6px 28px; color:var(--g) }
+  .tF .t-box { display:grid; grid-template-columns:1fr 1fr; border:1px solid #cfd2d6 } .tF .t-box > div { padding:11px 15px } .tF .t-box > div + div { border-left:1px solid #cfd2d6 }
+  .tF .t-box h4 { color:var(--r) }
+  .tF .t-meta { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid #cfd2d6; border-top:0 } .tF .t-meta > div { padding:9px 15px } .tF .t-meta > div + div { border-left:1px solid #cfd2d6 } .tF .t-meta b { font-size:14.5px }
+  .tF .t-meta2 { grid-template-columns:repeat(auto-fit,minmax(200px,1fr)) }
+  .tF .t-it { margin-top:16px; border:1px solid #cfd2d6 }
+  .tF .t-it th { background:var(--g); color:#fff; font-size:13px; padding:9px 8px; font-weight:600; border-right:1px solid #6d6f74 }
+  .tF .t-it td { padding:11px 8px; border-right:1px solid #e1e3e6; border-bottom:1px solid #e1e3e6 }
+  .tF .t-it tfoot td { background:#f5f5f6; font-weight:700 }
+  .tF .t-sum { display:grid; grid-template-columns:1fr 340px; border:1px solid #cfd2d6; border-top:0 }
+  .tF .t-words { padding:11px 15px; border-right:1px solid #cfd2d6 }
+  .tF .t-tot td { border-bottom:1px solid #eceef0 } .tF .t-tot .t-g td { background:var(--r); color:#fff; font-weight:800; font-size:16.5px; border:0 }
+  .tF .t-low { display:grid; grid-template-columns:1fr 1fr 1fr; border:1px solid #cfd2d6; border-top:0 } .tF .t-low > div { padding:11px 15px } .tF .t-low > div + div { border-left:1px solid #cfd2d6 } .tF .t-low h4 { color:var(--g) }
+  .tF .t-gap { margin-top:6px }
+  .tF .t-tc { border:1px solid #cfd2d6; gap:0; margin-top:16px } .tF .t-tc > div { padding:11px 15px } .tF .t-tc > div + div { border-left:1px solid #cfd2d6 } .tF .t-tc h4 { color:#1f2023; letter-spacing:.5px; text-transform:none; font-size:15px }
+  .tF .t-cg { text-align:center; color:#8a8d93; font-size:12.5px; margin-top:10px }
+
+  /* A · Corporate (blue) */
+  .tA { --c:#1e3a8a; --c2:#e8eefc }
+  .tA .t-hd { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:20px; border-bottom:4px solid var(--c) }
+  .tA .t-from { font-size:13.5px; color:#475569; margin-top:8px; max-width:420px }
+  .tA .t-ttl { text-align:right; font-size:15px; color:#475569 } .tA .t-ttl h1 { font-size:40px; letter-spacing:4px; color:var(--c); font-weight:800 } .tA .t-ttl b { color:#0f172a }
+  .tA .t-cards { display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:15px; margin:22px 0 }
+  .tA .t-cd { border:1px solid #dbe2ef; border-radius:10px; padding:13px 15px } .tA .t-cd h4 { color:var(--c) }
+  .tA .t-cd .t-kv td:first-child { width:112px; white-space:nowrap }
+  .tA .t-it th { background:var(--c); color:#fff; font-weight:600; padding:10px 9px; font-size:13.5px }
+  .tA .t-it td { padding:12px 9px; border-bottom:1px solid #e5e7eb } .tA .t-it tbody tr:nth-child(even) td { background:#f8fafc }
+  .tA .t-sum { display:grid; grid-template-columns:1fr 350px; gap:24px; margin-top:18px; align-items:start }
+  .tA .t-words { background:var(--c2); border-radius:10px; padding:13px 15px }
+  .tA .t-tot .t-g td { background:var(--c); color:#fff; font-weight:800; font-size:17.5px; padding:12px 10px }
+  .tA .t-foot3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:15px; margin-top:28px }
+  .tA .t-tc { border-top:1px solid #e5e7eb; padding-top:14px } .tA .t-tc h4 { color:var(--c); text-transform:none; letter-spacing:.3px; font-size:15px }
+  .tA .t-bt { margin:26px -50px -34px; background:var(--c); color:#c7d2fe; font-size:12.5px; text-align:center; padding:10px }
+</style>
 </head>
 <body>
 <div class="wrap" id="app"><div class="center mu">Loading quotation…</div></div>

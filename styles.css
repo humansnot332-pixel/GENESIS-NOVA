@@ -691,7 +691,9 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qtickhint { font-size: 12px; margin: 8px 0 0; }
 .qso { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 12.5px; color: var(--tx-2); cursor: pointer; }
 .qso input { margin-top: 2px; accent-color: var(--accent); }
-.qfest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 10px 0 12px; font-size: 13px; }
+.qlay { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 12px 0 4px; font-size: 13.5px; font-weight: 600; }
+.qlay .input { width: auto; min-width: 210px; font-weight: 500; }
+.qfest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0 12px; font-size: 13px; }
 .qfest input { accent-color: var(--accent); }
 .opt-sum { font-size: 12.5px; margin: 6px 0 0; color: var(--warn); font-weight: 600; }
 .qdoc .qopt h4 { margin: 14px 0 2px; font-size: 13px; }
