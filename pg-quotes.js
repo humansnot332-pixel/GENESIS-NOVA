@@ -5,7 +5,6 @@ import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, busy, assignable,
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 import { L } from "./i18n.js";
 import { festOn, festMeta } from "./fest.js";
-const LAYOUTS = [["d", "D · Signature"], ["f", "F · Letterhead"], ["a", "A · Corporate (blue)"], ["erp", "Purana ERP layout"]];
 import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote } from "./biz.js";
 import { saveBlob, elementToPdf, htmlToPdf } from "./qpdf.js";
 import { ensureWork, openComposer } from "./comms.js";
@@ -398,8 +397,6 @@ async function quoteEditor(q0) {
       <div><label class="f" for="qpay">Payment terms</label><input class="input" id="qpay" list="payDL" value="${h(q.payment_terms || "")}" maxlength="200" autocomplete="off"></div>
       <div><label class="f" for="qdel">Delivery</label><input class="input" id="qdel" list="delDL" value="${h(q.delivery || "")}" maxlength="200" autocomplete="off"></div>
       <div><label class="f" for="qref">Customer ref / PO</label><input class="input" id="qref" value="${h(q.ref || "")}" maxlength="200" placeholder="${h(L("Enquiry / RFQ / PO no.", "Enquiry / RFQ / PO no."))}"></div></div>
-    <div class="qlay" id="qlay"><label for="qlayS">🎨 ${L("PDF design", "PDF design")}</label><select class="input" id="qlayS">${LAYOUTS.map(([v, n]) => `<option value="${v}"${v === (q.layout || (q.id ? "erp" : "d")) ? " selected" : ""}>${h(n)}</option>`).join("")}</select>
-      <span class="lbl-hint">${L("PDF / Print isi design mein banega", "The PDF / print uses this design")}</span></div>
     <label class="check qfest" id="qfestW" hidden><input type="checkbox" id="qfest"${q.festive_off ? "" : " checked"}> 🎉 <span id="qfestN"></span> <span class="lbl-hint">— ${L("quotation ke upar patli festive patti (tick hatao = plain)", "a thin festive strip on top of the quotation (untick = plain)")}</span></label>
     <datalist id="payDL">${PAY_TERMS.map((x) => `<option value="${h(x)}"></option>`).join("")}</datalist><datalist id="delDL">${DELIVERY.map((x) => `<option value="${h(x)}"></option>`).join("")}</datalist>
     <div class="qamc sec" id="qamc" hidden><div class="qamc-h">🛠 AMC details <span class="lbl-hint">— ${L("quotation, OBF aur renewal reminder mein apne aap jaate hain", "go to the quotation, the OBF and the renewal reminder by themselves")}</span></div>
@@ -725,7 +722,7 @@ async function quoteEditor(q0) {
 
   const syncAll = () => {
     syncNotes();
-    q.festive_off = !$("#qfest", m).checked; q.layout = $("#qlayS", m).value || "d";
+    q.festive_off = !$("#qfest", m).checked;
     q.quote_date = $("#qdate", m).value || null; q.validity_days = Math.max(1, Math.min(365, Math.round(+$("#qval", m).value) || 7));
     q.payment_terms = $("#qpay", m).value.trim() || null; q.delivery = $("#qdel", m).value.trim() || null; q.ref = $("#qref", m).value.trim() || null;
     const sa = $("#qsite", m).value.trim(); q.site = sa ? { address: sa } : null;
@@ -760,7 +757,7 @@ async function quoteEditor(q0) {
   };
 
   // what the customer gets (PDF + online link) is the SAVED quotation → unsaved edits must be saved first
-  const saveSig = () => JSON.stringify([q.items, q.to_party, q.terms_html, q.annexure_html, q.note_customer, q.quote_date, q.validity_days, q.payment_terms, q.delivery, q.ref, q.site, q.amc, q.round_off, q.show_optional, !!q.festive_off, q.layout]);
+  const saveSig = () => JSON.stringify([q.items, q.to_party, q.terms_html, q.annexure_html, q.note_customer, q.quote_date, q.validity_days, q.payment_terms, q.delivery, q.ref, q.site, q.amc, q.round_off, q.show_optional, !!q.festive_off]);
   let savedSig = null;
   if (q.id) requestAnimationFrame(() => { try { syncAll(); savedSig = saveSig(); } catch { /* editor closed */ } });
   // a quotation that has gone to the customer (sent / won / lost, or a PDF / link was made) is locked:
@@ -807,7 +804,7 @@ async function quoteEditor(q0) {
     $(".modal-b", m).insertAdjacentHTML("afterbegin", `<div class="qlockbar" role="note"><span class="qlk-i">🔒</span><div class="qlk-t"><b>${L("Ye quotation customer ko ja chuki hai — isme badlaav nahi ho sakta.", "This quotation has gone to the customer — it can't be changed.")}</b>
       <span>${L("Kuch badalna hai? <b>↻ Revise</b> dabao — nayi version banegi, ye wali record ke liye waisi hi rahegi. Status aur internal note badal sakte ho.", "Need a change? Press <b>↻ Revise</b> — a new version is made and this one stays as it was, for the record. Status and the internal note can still change.")}</span>
       <span class="qlk-rev" id="qrevs"></span></div><button type="button" class="btn sm primary" id="qrev">↻ Revise</button></div>`);
-    [".qcust", ".qbar", "#qlay", "#qfestW", "#qamc", "#qi", ".qadd-row", ".qtickhint", "#qsoW", ".qtc", "#qnc", "#qt"].forEach((sel) => $$(sel, m).forEach((x) => { x.inert = true; x.classList.add("qlk-ro"); }));
+    [".qcust", ".qbar", "#qfestW", "#qamc", "#qi", ".qadd-row", ".qtickhint", "#qsoW", ".qtc", "#qnc", "#qt"].forEach((sel) => $$(sel, m).forEach((x) => { x.inert = true; x.classList.add("qlk-ro"); }));
     const qs = $("#qs", m); if (qs.value === "draft") qs.value = "sent";   // a link / mail already went out — it is "sent" now
     [...qs.options].forEach((o) => { if (o.value === "draft") o.disabled = true; });
     $("#qrev", m).onclick = (e) => busy(e.target, async () => {
@@ -864,7 +861,7 @@ async function quoteEditor(q0) {
     if ((q.terms_html || "").length > RICH_MAX || (q.annexure_html || "").length > RICH_MAX) return toast(L("T&C / Annexure bahut lamba hai — thoda chhota karo", "Terms / annexure are too long — please shorten them"), true);
     const c = qCalc(q);
     const row = { to_party: tp, items: q.items.map((i) => ({ desc: String(i.desc || "").slice(0, 400), hsn: String(i.hsn || "").slice(0, 12), qty: +i.qty || 0, price: +i.price || 0, tax: +i.tax || 0, ...(i.opt ? { opt: true } : {}), ...(i.details ? { details: String(i.details).slice(0, 1000) } : {}), ...(i.unit ? { unit: String(i.unit).slice(0, 20) } : {}), ...(String(i.lic || "").trim() ? { lic: String(i.lic).trim().slice(0, 20) } : {}), ...(String(i.warranty || "").trim() ? { warranty: String(i.warranty).trim().slice(0, 40) } : {}) })),
-      show_optional: q.show_optional, festive_off: !!q.festive_off, layout: q.layout || "d", notes: null, quote_date: q.quote_date, validity_days: q.validity_days, payment_terms: q.payment_terms, delivery: q.delivery,
+      show_optional: q.show_optional, festive_off: !!q.festive_off, notes: null, quote_date: q.quote_date, validity_days: q.validity_days, payment_terms: q.payment_terms, delivery: q.delivery,
       ref: q.ref, site: q.site, amc: q.amc, round_off: q.round_off !== false, round_amt: c.round, note_customer: q.note_customer, note_internal: q.note_internal, terms_html: q.terms_html, annexure_html: q.annexure_html,
       terms_tpl: used.terms[0]?.id || null, annexure_tpl: used.annexure[0]?.id || null,
       terms_auto: auto.terms ? sig.terms || "" : null, annexure_auto: auto.annexure ? sig.annexure || "" : null,

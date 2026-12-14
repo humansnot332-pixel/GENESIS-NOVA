@@ -339,6 +339,29 @@ async function wireSealCard(el, ro) {
 // ---- email banners: Admin keeps up to 5 and picks the one the whole team uses ----
 const MAX_BANNERS = 5;
 const bannerList = () => { const v = S.settings.email_banner || {}; return v.list?.length ? v.list : [{ id: "b1", name: "Geninfo", url: bannerBase(), link: bannerCfg().link }]; };
+// ---- quotation PDF design: one choice for the whole office (settings key "quote_layout"; quote.js renderTpl / renderProposal)
+const QLAYOUTS = [
+  ["d", "D · Signature", "Grey + red — date / validity / reference in a grey strip, Grand Total in a red bar", "Grey + laal — date / validity / reference grey patti mein, Grand Total laal patti mein"],
+  ["f", "F · Letterhead", "Company letterhead with a fully ruled table — like Tally / a CA's format", "Company letterhead jaisa, poori table lines ke saath — Tally / CA jaisa"],
+  ["a", "A · Corporate", "Blue, info cards for Bill to / Ship to / quotation details", "Neela, Bill to / Ship to / details alag cards mein"],
+  ["erp", "Purana ERP layout", "The old ERP proposal (blue bars)", "Purana ERP wala proposal (neeli bars)"],
+];
+function layoutCard(v, ro) {
+  const cur = QLAYOUTS.some(([k]) => k === v.layout) ? v.layout : "d";
+  return `<div class="card sec" style="max-width:860px" id="qlCard"><div class="card-h"><h3>🧾 ${L("Quotation design", "Quotation design")}</h3></div>
+    <div class="card-b"><p class="mu" style="font-size:12.5px;margin-top:0">${L("Jo design yahan chunoge, <b>poore office ki har quotation</b> ki PDF / Print usi mein banegi. Sab details (HSN, GST, bank, terms, stamp) har design mein hain.", "The design picked here is used for <b>every quotation of the whole office</b> — its PDF and print. Every design carries all the details (HSN, GST, bank, terms, stamp).")}</p>
+      <div class="ql-list">${QLAYOUTS.map(([k, n, en, hi]) => `<label class="ql-item${k === cur ? " on" : ""}"><input type="radio" name="qlPick" value="${k}"${k === cur ? " checked" : ""}${ro ? " disabled" : ""}><div><b>${h(n)}</b>${k === "d" ? ` <span class="badge">${L("default", "default")}</span>` : ""}<div class="mu">${h(L(hi, en))}</div></div></label>`).join("")}</div></div></div>`;
+}
+function wireLayoutCard(el) {
+  $$("input[name=qlPick]", el).forEach((r) => r.addEventListener("change", () => busy(null, async () => {
+    const value = { layout: r.value };
+    const { error } = await sb.from("settings").upsert({ key: "quote_layout", value, updated_by: S.me.id, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    S.settings.quote_layout = value;
+    $$(".ql-item", el).forEach((x) => x.classList.toggle("on", x.querySelector("input").checked));
+    toast(L(`✔ Quotation design: ${QLAYOUTS.find(([k]) => k === r.value)[1]} — ab poore office ki quotations isi mein`, `✔ Quotation design: ${QLAYOUTS.find(([k]) => k === r.value)[1]} — the whole office's quotations use it now`));
+  })));
+}
 // ---- festival themes (settings key "festive"): 5 days before a festival → 2 days after, the Geninfo banner gets
 //      subtle corner decorations (fest/<key>.png) and the quotation a thin festive strip. Same rule on the server: fest_key().
 const fsDay = (iso) => { const d = new Date(iso + "T00:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); };
@@ -742,7 +765,7 @@ async function makePcb() {
   });
 }
 VIEWS.company = async (el) => {
-  const { data } = await sb.from("settings").select("key, value").in("key", ["company", "payment_terms_days", "outlook", "branding", "email_banner", "mail_track", "erp_access", "festive"]);
+  const { data } = await sb.from("settings").select("key, value").in("key", ["company", "payment_terms_days", "outlook", "branding", "email_banner", "mail_track", "erp_access", "festive", "quote_layout"]);
   const m = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
   if (m.email_banner) S.settings.email_banner = m.email_banner;
   if (m.mail_track) S.settings.mail_track = m.mail_track;
@@ -755,6 +778,7 @@ VIEWS.company = async (el) => {
     </div>${ro ? "" : `<div class="row" style="margin-top:14px"><button class="btn primary" id="coSave">Save</button></div>`}</fieldset></div></div>
     ${sealCard(ro)}
     ${bannerCard(ro)}
+    ${layoutCard(m.quote_layout || S.settings.quote_layout || {}, ro)}
     ${festCard(m.festive || S.settings.festive || {}, ro)}
     ${trackCard(m.mail_track || {}, ro)}
     ${isMgr() ? `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>📦 ${L("Purana ERP data", "Old ERP data")}</h3></div><div class="card-b">
@@ -771,7 +795,7 @@ VIEWS.company = async (el) => {
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Ye details quotation print, customer ke online quotation page aur invoices pe aati hain. Customer ka state aapke state se alag ho toh IGST, warna CGST+SGST apne aap lagta hai.", "These details appear on printed quotations, the customer's online quotation page and invoices. IGST applies automatically when the customer's state differs from yours, otherwise CGST+SGST."))}</p>`;
   wireOutlookCard(el, m.outlook || {});
   wireBrandCard(el, m.branding || {});
-  if (!ro) { wireBannerCard(el); wireTrackCard(el); wireFestCard(el); }
+  if (!ro) { wireBannerCard(el); wireTrackCard(el); wireFestCard(el); wireLayoutCard(el); }
   wireSealCard(el, ro).catch(() => {});
   $("#erpPub", el)?.addEventListener("change", (e) => busy(null, async () => {
     const on = e.target.checked;
