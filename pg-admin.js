@@ -365,43 +365,49 @@ function wireLayoutCard(el) {
 // ---- festival themes (settings key "festive"): 5 days before a festival → 2 days after, the Geninfo banner gets
 //      subtle corner decorations (fest/<key>.png) and the quotation a thin festive strip. Same rule on the server: fest_key().
 const fsDay = (iso) => { const d = new Date(iso + "T00:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); };
+let fsSel = "";   // the festival picked in the dropdown — kept across the card's redraw after a save
 function festCard(v, ro) {
   const now = festOn(undefined, v), off = new Set(v.off || []), today = todayIso();
   const custom = !/\/email-banner\.png(\?|$)/.test(bannerBase());
+  const info = FESTS.map((f) => ({ ...f, nx: festNext(f.k, today, v), lunar: LUNAR.includes(f.k) }));
+  const soon = [...info].filter((f) => f.nx && !off.has(f.k)).sort((x, y) => x.nx.localeCompare(y.nx))[0];
+  const sel = info.find((f) => f.k === fsSel) || info.find((f) => f.k === now?.key) || soon || info[0];
+  const old = info.filter((f) => f.lunar && !f.nx);
   return `<div class="card sec" style="max-width:860px" id="fsCard"><div class="card-h"><h3>🎉 ${L("Festival theme", "Festival theme")}</h3><span class="sp"></span>
       <label class="check"><input type="checkbox" id="fsOn" ${v.on !== false ? "checked" : ""} ${ro ? "disabled" : ""}> ${L("Chalu", "On")}</label></div>
     <div class="card-b">
-      <p class="mu" style="font-size:12.5px;margin-top:0">${L("Festival se <b>5 din pehle</b> se <b>2 din baad</b> tak — email banner ke corners mein halki sajawat aur quotation ke upar ek patli festive patti, apne aap. Table, amount, GST kuch nahi badalta. Kisi quotation pe nahi chahiye → quotation mein <b>Festival theme</b> ka tick hata do.", "From <b>5 days before</b> a festival to <b>2 days after</b> — subtle corner decorations on the email banner and a thin festive strip on top of the quotation, automatically. Items, amounts and GST never change. Not wanted on a quotation → untick <b>Festival theme</b> in it.")}</p>
-      <div class="fs-now">${v.on === false ? L("⏸ Festival theme band hai", "⏸ Festival theme is off") : now ? `✨ ${L("Abhi chal raha hai", "Running now")}: <b>${h(festMeta(now.key, now.date).n)}</b> <span class="mu">(${h(fsDay(now.date))})</span>` : L("Abhi koi festival nahi — mails aur quotations normal", "No festival right now — mails and quotations look normal")}</div>
-      ${custom ? `<p class="mu" style="font-size:12px">⚠ ${L("Festive banner sirf <b>Geninfo</b> (default) banner pe lagta hai — abhi team doosra banner use kar rahi hai, isliye mail mein normal banner jayega. Quotation ki patti phir bhi lagegi.", "The festive banner is made from the <b>Geninfo</b> (default) banner only — the team uses another banner now, so mails keep it. The quotation strip still shows.")}</p>` : ""}
-      <div class="fs-list">${FESTS.map((f) => {
-        const nx = festNext(f.k, today, v), lunar = LUNAR.includes(f.k), old = lunar && !nx;
-        return `<div class="fs-row${off.has(f.k) ? " off" : ""}"><label class="check"><input type="checkbox" data-fsk="${f.k}" ${off.has(f.k) ? "" : "checked"} ${ro ? "disabled" : ""}> <b>${h(f.n)}</b></label>
-          <div>${lunar ? `<input class="input" type="date" data-fsd="${f.k}" value="${h(v.dates?.[f.k] || "")}" ${ro ? "disabled" : ""} aria-label="${h(f.n)}">${old ? `<div class="fs-warn">⚠ ${L("Agle saal ki date daalo", "Set next year's date")}</div>` : ""}` : `<span class="mu">${h(nx ? fsDay(nx) : "")}</span>`}</div>
-          <img src="fest/${f.k}.png" alt="${h(f.n)}" loading="lazy"></div>`;
-      }).join("")}</div>
-      <p class="mu" style="font-size:12px;margin-bottom:0">${L("Diwali, Holi, Ganpati ki date har saal badalti hai — saal mein ek baar yahan nayi date daal do.", "Diwali, Holi and Ganpati move every year — set the new date here once a year.")}</p>
+      <div class="fs-now">${v.on === false ? L("⏸ Festival theme band hai", "⏸ Festival theme is off") : now ? `✨ ${L("Abhi chal raha hai", "Running now")}: <b>${h(festMeta(now.key, now.date).n)}</b> <span class="mu">(${h(fsDay(now.date))})</span>` : soon ? `${L("Agla", "Next")}: <b>${h(soon.n)}</b> <span class="mu">(${h(fsDay(soon.nx))})</span>` : L("Abhi koi festival nahi", "No festival right now")}
+        <span class="mu fs-help" title="${h(L("Festival se 5 din pehle se 2 din baad tak — email banner ke corners mein halki sajawat aur quotation / proforma ke upar patli festive patti, apne aap. Amount, GST kuch nahi badalta. Kisi quotation pe nahi chahiye → us quotation mein Festival theme ka tick hata do.", "From 5 days before a festival to 2 days after — subtle corners on the email banner and a thin festive strip on the quotation / proforma, automatically. Amounts and GST never change. Not wanted on one quotation → untick Festival theme in it."))}">ⓘ</span></div>
+      <div class="fs-pick">
+        <select class="input" id="fsSel" aria-label="${h(L("Festival", "Festival"))}">${info.map((f) => `<option value="${f.k}" ${f.k === sel.k ? "selected" : ""}>${h(f.n)}${f.nx ? " · " + h(fsDay(f.nx)) : f.lunar ? " · ⚠ " + h(L("date daalo", "set date")) : ""}${off.has(f.k) ? " — " + h(L("band", "off")) : ""}</option>`).join("")}</select>
+        <label class="check"><input type="checkbox" data-fsk="${sel.k}" ${off.has(sel.k) ? "" : "checked"} ${ro ? "disabled" : ""}> ${L("Is festival pe lagao", "Use for this festival")}</label>
+        ${sel.lunar ? `<input class="input fs-date" type="date" data-fsd="${sel.k}" value="${h(v.dates?.[sel.k] || "")}" ${ro ? "disabled" : ""} aria-label="${h(sel.n)}" title="${h(L("Date har saal badalti hai", "The date moves every year"))}">` : ""}
+        <img src="fest/${sel.k}.png" alt="${h(sel.n)}" class="${off.has(sel.k) ? "off" : ""}">
+      </div>
+      ${old.length ? `<div class="fs-warn">⚠ ${h(old.map((f) => f.n).join(", "))} — ${L("agle saal ki date daalo", "set next year's date")}</div>` : ""}
+      ${custom ? `<div class="fs-warn mu">⚠ ${L("Festive banner sirf Geninfo (default) banner pe lagta hai — mail mein abhi normal banner jayega. Quotation ki patti phir bhi lagegi.", "The festive banner works on the Geninfo (default) banner only — mails keep the current one. The quotation strip still shows.")}</div>` : ""}
     </div></div>`;
 }
 function wireFestCard(el) {
   const card = () => $("#fsCard", el);
+  const redraw = () => { card().outerHTML = festCard(S.settings.festive || {}, false); wireFestCard(el); };
   const save = (patch, msg) => busy(null, async () => {
     const cur = S.settings.festive || {}, v = { on: true, off: [], dates: {}, ...cur, ...patch };
     const { error } = await sb.from("settings").upsert({ key: "festive", value: v, updated_by: S.me.id, updated_at: new Date().toISOString() });
     if (error) throw error;
-    S.settings.festive = v; toast(msg);
-    card().outerHTML = festCard(v, false); wireFestCard(el);
+    S.settings.festive = v; toast(msg); redraw();
   });
+  $("#fsSel", card())?.addEventListener("change", (e) => { fsSel = e.target.value; redraw(); });
   $("#fsOn", card())?.addEventListener("change", (e) => save({ on: e.target.checked }, e.target.checked ? L("✔ Festival theme ON", "✔ Festival theme ON") : L("Festival theme OFF", "Festival theme OFF")));
   $$("[data-fsk]", card()).forEach((x) => x.addEventListener("change", () => {
     const off = new Set(S.settings.festive?.off || []); if (x.checked) off.delete(x.dataset.fsk); else off.add(x.dataset.fsk);
-    save({ off: [...off] }, L("✔ Save ho gaya", "✔ Saved"));
+    fsSel = x.dataset.fsk; save({ off: [...off] }, L("✔ Save ho gaya", "✔ Saved"));
   }));
   $$("[data-fsd]", card()).forEach((x) => x.addEventListener("change", () => {
     if (x.value && !/^\d{4}-\d{2}-\d{2}$/.test(x.value)) return;
     const dates = { ...(S.settings.festive?.dates || {}) };
     if (x.value) dates[x.dataset.fsd] = x.value; else delete dates[x.dataset.fsd];
-    save({ dates }, L("✔ Date save ho gayi", "✔ Date saved"));
+    fsSel = x.dataset.fsd; save({ dates }, L("✔ Date save ho gayi", "✔ Date saved"));
   }));
 }
 // ---- mail open tracking switches (settings key "mail_track")

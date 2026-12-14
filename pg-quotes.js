@@ -4,7 +4,8 @@
 import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, busy, assignable, fail, toast, openTab, confirmBox, closeModal, modal, dt, friendly } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 import { L } from "./i18n.js";
-import { festOn, festMeta } from "./fest.js";
+import { festOn, festMeta, quoteStrip } from "./fest.js";
+import { TPL, tplDoc, tplFill } from "./qtpl.js";
 import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote } from "./biz.js";
 import { saveBlob, elementToPdf, htmlToPdf } from "./qpdf.js";
 import { ensureWork, openComposer } from "./comms.js";
@@ -960,9 +961,32 @@ HOOK.quotePdfView = async (id) => {
   if (!openTab(u)) saveBlob(a.blob, a.name);
   setTimeout(() => URL.revokeObjectURL(u), 60000);
 };
+// ---- the office's design (Admin: Company settings → Quotation design) drawn right here in the CRM —
+//      the proforma and the no-link / inbox PDF look exactly like the quotation the customer got
+const officeLayout = () => { const v = S.settings.quote_layout?.layout; return TPL[v] ? v : v === "erp" ? null : "d"; };
+// a quotation row → the shape the public quotation page gets (quote_public)
+function pubDoc(q, rep) {
+  const tp = q.to_party || {};
+  return { quote_no: q.quote_no, date: q.quote_date || isoDay(new Date(q.created_at || Date.now())), validity_days: q.validity_days, payment_terms: q.payment_terms,
+    delivery: q.delivery, ref: q.ref, amc: q.amc, site: q.site, note: q.note_customer, notes: q.notes, terms_html: q.terms_html, annexure_html: q.annexure_html,
+    round_off: q.round_off, show_optional: q.show_optional, items: (q.items || []).map((it, i) => ({ ...it, i })),
+    to: { name: tp.name, contact: tp.contact, address: tp.address, state: tp.state, gstin: tp.gstin }, company: S.settings.company || {}, rep: rep || {} };
+}
+async function tplPdf(q, L, { rep, title = "QUOTATION", noLabel, ref = "", pdfTitle }) {
+  const doc = pubDoc(q, rep), f = q.festive_off ? null : festOn(doc.date, S.settings.festive || {});
+  const W = 1040, stage = document.createElement("div"), box = document.createElement("div");
+  stage.className = "pdf-stage"; stage.style.width = W + "px"; stage.setAttribute("aria-hidden", "true"); box.style.width = W + "px";
+  stage.append(box); document.body.append(stage);
+  try {
+    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref, fest: f ? quoteStrip(f.key, f.date) : "" }).html;
+    tplFill(box, doc);
+    return await elementToPdf(box, { width: W, title: pdfTitle });
+  } finally { stage.remove(); }
+}
 // fallback (no online link): the print layout, plain (no tick boxes for the customer)
 async function quotePdfPrint(q) {
-  const rep = await quoteRep(q);
+  const rep = await quoteRep(q), L = officeLayout();
+  if (L) { const r = await tplPdf(q, L, { rep, pdfTitle: "Quotation " + (q.quote_no || "") }); return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q) }; }
   const r = await htmlToPdf((root) => quoteDoc(q, root, { rep }), { title: "Quotation " + (q.quote_no || "") });
   return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q) };
 }
@@ -975,8 +999,9 @@ HOOK.proformaPdf = async (pi, q, { mailAt = null } = {}) => {
   const doc = { ...q, quote_no: pi.pi_no || q.quote_no, quote_date: piDay, items: (pi.items || []).map(({ sr, ...it }) => ({ ...it, opt: false })), show_optional: false };
   const qd = q.quote_date ? niceDay(q.quote_date) : dOnly(q.created_at);
   const ref = `Against our Quotation No. <b>${h(q.quote_no || "")}</b> dated ${h(qd)} — approved item${pi.picked.length > 1 ? "s" : ""} <b>${h(pi.picked.join(", "))}</b>${mailAt ? ", as per your mail of " + h(day(mailAt)) : ""}.`;
-  const rep = await quoteRep(q);
-  const r = await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });
+  const rep = await quoteRep(q), L = officeLayout();
+  const r = L ? await tplPdf(doc, L, { rep, ref, title: "PROFORMA INVOICE", noLabel: "Proforma No.", pdfTitle: "Proforma Invoice " + (doc.quote_no || "") })
+    : await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });
   return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q).replace(/^Quotation/i, "Proforma Invoice") };
 };
 // the quotation document (Print / PDF): fills `pr`
