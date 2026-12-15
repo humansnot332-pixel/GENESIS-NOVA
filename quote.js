@@ -3,7 +3,6 @@
 import { CONFIG } from "./config.js";
 import { renderRich, textToHtml } from "./rte.js";
 import { pickData, fmtIN, fmtRound, amountWords } from "./qpick.js";
-import { quoteStrip } from "./fest.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
 
 const app = document.getElementById("app");
@@ -40,8 +39,8 @@ async function look() {
       body: JSON.stringify({ p_token: token }),
     });
     const v = res.ok ? await res.json() : null;
-    return { layout: v?.layout || "erp", fest: v?.fest?.key ? quoteStrip(v.fest.key, v.fest.date) : "" };
-  } catch { return { layout: "erp", fest: "" }; }
+    return { layout: v?.layout || "erp" };
+  } catch { return { layout: "erp" }; }
 }
 
 // totals of a set of items, exactly like the CRM (line → paise; GST per rate → paise)
@@ -257,7 +256,7 @@ function renderProposal(q) {
 //  statutory + bank details, terms, stamp, optional items, note, annexure. Styles: quote.html (.tq).
 // =====================================================================
 function renderTpl(q, L) {
-  const t = tplDoc(q, L, { cls: "card", fest: q._fest || "" });
+  const t = tplDoc(q, L, { cls: "card" });
   document.title = `Quotation ${q.quote_no} · ${q.company?.name || ""}`;
   app.innerHTML = t.html;
   tplFill(app, q);
@@ -268,7 +267,6 @@ function renderTpl(q, L) {
   if (!token) { app.innerHTML = `<div class="center"><h1>Link incomplete</h1><p class="mu">Please open the full link that was shared with you.</p></div>`; return; }
   try {
     const [q, lk] = await Promise.all([call("view"), look()]);
-    if (q && !q.error) q._fest = lk.fest;
     if (q.error) { if (pdfMode) window.__pdfError = q.error; app.innerHTML = `<div class="center"><h1>Quotation not found</h1><p class="mu">This link is invalid or has been withdrawn. Please contact your sales representative.</p></div>`; return; }
     if (pdfMode) (TPL[lk.layout] ? renderTpl(q, lk.layout) : renderProposal(q)); else render(q);
     if (pdfMode) {

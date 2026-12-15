@@ -645,14 +645,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .ql-item input { margin-top: 3px; accent-color: var(--accent); } .ql-item .mu { font-size: 12.5px; margin-top: 2px; }
 /* festival theme (Admin) */
 .fs-now { background: var(--surface-2, var(--accent-soft)); border-radius: var(--r-sm); padding: 7px 12px; font-size: 13.5px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
-.fs-help { margin-left: auto; cursor: help; }
-.fs-pick { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-.fs-pick select { width: auto; min-width: 220px; padding: 6px 8px; }
-.fs-pick .fs-date { width: auto; padding: 6px 8px; }
-.fs-pick img { width: 200px; height: auto; display: block; border-radius: 3px; border: 1px solid var(--line); background: #fff; margin-left: auto; }
-.fs-pick img.off { opacity: .45; }
 .fs-warn { color: var(--warn); font-size: 12px; margin-top: 8px; }
-@media (max-width: 640px) { .fs-pick img { margin-left: 0; width: 100%; } .fs-pick select { flex: 1; } }
 
 /* ---------- quotation: notes, terms & annexure (rich text) ---------- */
 .lbl-hint { font-weight: 400; color: var(--mu); }
@@ -707,8 +700,6 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qtickhint { font-size: 12px; margin: 8px 0 0; }
 .qso { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 12.5px; color: var(--tx-2); cursor: pointer; }
 .qso input { margin-top: 2px; accent-color: var(--accent); }
-.qfest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0 12px; font-size: 13px; }
-.qfest input { accent-color: var(--accent); }
 .opt-sum { font-size: 12.5px; margin: 6px 0 0; color: var(--warn); font-weight: 600; }
 .qdoc .qopt h4 { margin: 14px 0 2px; font-size: 13px; }
 .qdoc .qopt h4 span { font-weight: 400; color: #555; font-size: 11.5px; }

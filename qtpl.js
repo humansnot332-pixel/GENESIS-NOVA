@@ -26,7 +26,7 @@ function termRows(q) {
 }
 
 export const TPL = { d: "Signature", f: "Letterhead", a: "Corporate" };
-export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotation No.", ref = "", fest = "" } = {}) {
+export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotation No.", ref = "" } = {}) {
   const kind = h(String(title).toLowerCase());
   const refBox = ref ? `<div class="t-ref">${ref}</div>` : "";
   const co = q.company || {}, to = q.to || {}, rep = q.rep || {};
@@ -73,7 +73,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     <p class="t-small">To add any of these, just reply to our email or call us — we will send a revised quotation.</p>` : "";
   const termsBlock = `<div class="t-tc"><div><h4>Terms &amp; Conditions</h4><div class="rich" data-terms></div></div><div class="t-sg">${sign}</div></div>`;
   let body = "";
-  if (L === "d") body = `<div class="${cls} tq tD">${fest}
+  if (L === "d") body = `<div class="${cls} tq tD">
     <div class="t-hd">${logo}<div class="t-qt"><h1>${h(title)}</h1><div class="t-u"></div><div># <b>${h(q.quote_no)}</b></div></div></div>
     <div class="t-strip"><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Reference</span><b>${h(q.ref || "—")}</b></div><div><span>Your contact</span><b>${h(contact)}</b></div></div>
     <div class="t-body">
@@ -86,7 +86,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
       <div class="t-three"><div><h4>Our tax details</h4>${ours}</div><div><h4>Customer tax</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
       ${termsBlock}</div>
     <div class="t-bt"><span>${h(co.website || "")}${reach ? " · " + h(reach) : ""}</span><span>Computer generated ${kind} — signature not required</span></div></div>`;
-  else if (L === "f") body = `<div class="${cls} tq tF">${fest}
+  else if (L === "f") body = `<div class="${cls} tq tF">
     <div class="t-lh">${logo}<div class="t-ad"><b>${h(co.name || "")}</b><br>${h(co.address || "")}<br>${co.gstin ? "GSTIN " + h(co.gstin) : ""}${co.website ? " · " + h(co.website) : ""}</div></div>
     <div class="t-rule"></div><div class="t-tt"><h1>${h(title)}</h1></div>
     <div class="t-box"><div><h4>To</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Kind Attn: <b>${h(to.contact)}</b>` : ""}</div><div><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div></div>
@@ -97,7 +97,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     <div class="t-low"><div><h4>Our details</h4>${ours}</div><div><h4>Customer</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
     ${optBlock ? `<div class="t-gap">${optBlock}</div>` : ""}${note}
     ${termsBlock}<div class="t-cg">This is a computer generated ${kind}.${reach ? " · " + h(reach) : ""}</div></div>`;
-  else body = `<div class="${cls} tq tA">${fest}
+  else body = `<div class="${cls} tq tA">
     <div class="t-hd"><div>${logo}<div class="t-from">${h(co.address || "")}</div></div><div class="t-ttl"><h1>${h(title)}</h1><div># <b>${h(q.quote_no)}</b></div><div>Date: <b>${h(day)}</b></div></div></div>
     <div class="t-cards"><div class="t-cd"><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Contact: <b>${h(to.contact)}</b>` : ""}</div>
       <div class="t-cd"><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div>

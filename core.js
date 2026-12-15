@@ -3,7 +3,6 @@
 // =====================================================================
 import { CONFIG } from "./config.js";
 import { L, isEn } from "./i18n.js";
-import { festOn } from "./fest.js";
 export { L, isEn };
 
 if (!window.supabase) throw new Error("supabase-js failed to load");
@@ -533,12 +532,7 @@ export const bannerCfg = () => {
   return { ...v, on: v.on !== false, url: a?.url || v.url || null, link: a?.link || v.link || S.settings?.company?.website_url || "https://www.genesisinfoserve.com", name: a?.name || "" };
 };
 export const bannerBase = () => bannerCfg().url || new URL("email-banner.png", location.href.split("#")[0]).href;
-// festival days (fest.js): the shipped Geninfo banner gets its festive copy (fest/<key>.png, made from it) — an uploaded banner stays as it is
-export const festNow = () => festOn(undefined, S.settings?.festive || {});
-export const bannerUrl = () => {
-  const b = bannerBase(), f = /\/email-banner\.png(\?|$)/.test(b) ? festNow() : null;
-  return f ? new URL(`fest/${f.key}.png`, b).href : b;
-};
+export const bannerUrl = () => bannerBase();
 export const bannerOn = () => bannerCfg().on !== false;
 export const bannerHtml = (src) => `<a href="${h(bannerCfg().link || "#")}" target="_blank" rel="noopener noreferrer"><img src="${h(src || bannerUrl())}" alt="Geninfo — Genesis Infoserve" width="760" style="display:block;width:760px;max-width:100%;height:auto;border:0;border-radius:4px"></a>`;
 // ---------- the whole mail as HTML: message + a styled signature + the banner on its own row ----------

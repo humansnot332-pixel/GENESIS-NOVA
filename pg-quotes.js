@@ -4,7 +4,6 @@
 import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, openTab, confirmBox, closeModal, modal, dt, friendly } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
-import { festOn, festMeta, quoteStrip } from "./fest.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
 import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote } from "./biz.js";
 import { saveBlob, elementToPdf, htmlToPdf } from "./qpdf.js";
@@ -488,7 +487,6 @@ async function quoteEditor(q0, { pf = null } = {}) {
       <div><label class="f" for="qpay">Payment terms</label><input class="input" id="qpay" list="payDL" value="${h(q.payment_terms || "")}" maxlength="200" autocomplete="off"></div>
       <div><label class="f" for="qdel">Delivery</label><input class="input" id="qdel" list="delDL" value="${h(q.delivery || "")}" maxlength="200" autocomplete="off"></div>
       <div><label class="f" for="qref">Customer ref / PO</label><input class="input" id="qref" value="${h(q.ref || "")}" maxlength="200" placeholder="${h(L("Enquiry / RFQ / PO no.", "Enquiry / RFQ / PO no."))}"></div></div>
-    <label class="check qfest" id="qfestW" hidden><input type="checkbox" id="qfest"${q.festive_off ? "" : " checked"}> 🎉 <span id="qfestN"></span> <span class="lbl-hint">— ${L("quotation ke upar patli festive patti (tick hatao = plain)", "a thin festive strip on top of the quotation (untick = plain)")}</span></label>
     <datalist id="payDL">${PAY_TERMS.map((x) => `<option value="${h(x)}"></option>`).join("")}</datalist><datalist id="delDL">${DELIVERY.map((x) => `<option value="${h(x)}"></option>`).join("")}</datalist>
     <div class="qamc sec" id="qamc" hidden><div class="qamc-h">🛠 AMC details <span class="lbl-hint">— ${L("quotation, OBF aur renewal reminder mein apne aap jaate hain", "go to the quotation, the OBF and the renewal reminder by themselves")}</span></div>
       <div class="qamc-g">
@@ -779,11 +777,6 @@ async function quoteEditor(q0, { pf = null } = {}) {
   const vtShow = () => { $("#qvt", m).textContent = "→ " + niceDay(addDaysIso($("#qdate", m).value, +$("#qval", m).value || 0)); };
   $("#qval", m).addEventListener("input", () => { touched.val = true; vtShow(); });
   $("#qdate", m).addEventListener("input", vtShow);
-  const festShow = () => {
-    const f = festOn($("#qdate", m).value || undefined, S.settings.festive || {}), w = $("#qfestW", m);
-    w.hidden = !f; if (f) $("#qfestN", m).textContent = L(`${festMeta(f.key, f.date).n} theme`, `${festMeta(f.key, f.date).n} theme`);
-  };
-  $("#qdate", m).addEventListener("input", festShow); festShow();
   $$("[data-val]", m).forEach((b) => b.onclick = () => { $("#qval", m).value = b.dataset.val; touched.val = true; vtShow(); });
   $("#qpay", m).addEventListener("input", () => { touched.pay = true; });
   $("#qdel", m).addEventListener("input", () => { touched.del = true; });
@@ -815,7 +808,6 @@ async function quoteEditor(q0, { pf = null } = {}) {
 
   const syncAll = () => {
     syncNotes();
-    q.festive_off = !$("#qfest", m).checked;
     q.quote_date = $("#qdate", m).value || null; q.validity_days = Math.max(1, Math.min(365, Math.round(+$("#qval", m).value) || 7));
     q.payment_terms = $("#qpay", m).value.trim() || null; q.delivery = $("#qdel", m).value.trim() || null; q.ref = $("#qref", m).value.trim() || null;
     const sa = $("#qsite", m).value.trim(); q.site = sa ? { address: sa } : null;
@@ -901,7 +893,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
     $(".modal-b", m).insertAdjacentHTML("afterbegin", `<div class="qlockbar" role="note"><span class="qlk-i">🔒</span><div class="qlk-t"><b>${L("Ye quotation customer ko ja chuki hai — isme badlaav nahi ho sakta.", "This quotation has gone to the customer — it can't be changed.")}</b>
       <span>${L("Kuch badalna hai? <b>↻ Revise</b> dabao — nayi version banegi, ye wali record ke liye waisi hi rahegi. Status aur internal note badal sakte ho.", "Need a change? Press <b>↻ Revise</b> — a new version is made and this one stays as it was, for the record. Status and the internal note can still change.")}</span>
       <span class="qlk-rev" id="qrevs"></span></div><button type="button" class="btn sm primary" id="qrev">↻ Revise</button></div>`);
-    [".qcust", ".qbar", "#qfestW", "#qamc", "#qi", ".qadd-row", ".qtickhint", "#qsoW", ".qtc", "#qnc", "#qt"].forEach((sel) => $$(sel, m).forEach((x) => { x.inert = true; x.classList.add("qlk-ro"); }));
+    [".qcust", ".qbar", "#qamc", "#qi", ".qadd-row", ".qtickhint", "#qsoW", ".qtc", "#qnc", "#qt"].forEach((sel) => $$(sel, m).forEach((x) => { x.inert = true; x.classList.add("qlk-ro"); }));
     const qs = $("#qs", m); if (qs.value === "draft") qs.value = "sent";   // a link / mail already went out — it is "sent" now
     [...qs.options].forEach((o) => { if (o.value === "draft") o.disabled = true; });
     $("#qrev", m).onclick = (e) => busy(e.target, async () => {
@@ -1080,12 +1072,12 @@ function pubDoc(q, rep) {
     to: { name: tp.name, contact: tp.contact, address: tp.address, state: tp.state, gstin: tp.gstin }, company: S.settings.company || {}, rep: rep || {} };
 }
 async function tplPdf(q, L, { rep, title = "QUOTATION", noLabel, ref = "", pdfTitle }) {
-  const doc = pubDoc(q, rep), f = q.festive_off ? null : festOn(doc.date, S.settings.festive || {});
+  const doc = pubDoc(q, rep);
   const W = 1040, stage = document.createElement("div"), box = document.createElement("div");
   stage.className = "pdf-stage"; stage.style.width = W + "px"; stage.setAttribute("aria-hidden", "true"); box.style.width = W + "px";
   stage.append(box); document.body.append(stage);
   try {
-    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref, fest: f ? quoteStrip(f.key, f.date) : "" }).html;
+    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref }).html;
     tplFill(box, doc);
     return await elementToPdf(box, { width: W, title: pdfTitle });
   } finally { stage.remove(); }
