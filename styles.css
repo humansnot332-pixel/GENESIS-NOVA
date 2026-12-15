@@ -2803,6 +2803,9 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .vchips .badge { white-space: nowrap; }
 /* v255 · Phone right after the vendor's name (no empty gap before it); Supplies after it can be any width */
 .tbl th.vph, .tbl td.vph { width: 1%; white-space: nowrap; padding-right: 24px; }
+/* Supplies only as wide as its chips (≤ 230px, long ones wrap) — the spare width goes to Email / Area */
+.tbl th.vsup, .tbl td.vsup { width: 1%; padding-right: 20px; } .tbl td.vsup .vchips { width: max-content; max-width: 230px; }
+.tbl td.vsup .vchips .badge { white-space: normal; height: auto; min-height: 22px; line-height: 1.35; padding-top: 3px; padding-bottom: 3px; }
 .vsl { font-size: 13px; line-height: 1.5; white-space: nowrap; }
 .vsup { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface-2); }
 .vsup-h { font-weight: 700; margin-bottom: 6px; }
