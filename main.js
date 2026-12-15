@@ -574,10 +574,11 @@ function route() {
   // a link to one lead / quotation (notification, search, bell): open it right away, the list loads behind it
   if (S.params.id && S.route === "leads") openLead(+S.params.id);
   if (S.params.id && S.route === "quotes") ACT.quote({ dataset: { id: S.params.id } });
-  const rt = S.route, run = () => { try { return Promise.resolve(VIEWS[rt](page, false, S.params)); } catch (e) { return Promise.reject(e); } };
+  const rt = S.route, t0 = performance.now(), run = () => { try { return Promise.resolve(VIEWS[rt](page, false, S.params)); } catch (e) { return Promise.reject(e); } };
   run().finally(barDone).then(() => {
     page.classList.remove("stale");
     if (!page.isConnected) return;
+    if (!cached && !S.offline && !netDown()) SF.slowPage(rt, performance.now() - t0);   // > 4 s → Watchtower
     if (!cached) enterAnim(page);
     // some pages catch their own load errors and stay half empty → while the server is unreachable show the offline copy instead
     const offCheck = () => { if (page.isConnected && (netDown() || S.offline) && !page.querySelector(".sf-copy, .sf-err")) SF.pageFallback(page, rt, S.me?.id, new Error("Failed to fetch"), () => route()); };

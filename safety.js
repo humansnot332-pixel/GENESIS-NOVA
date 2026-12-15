@@ -110,6 +110,13 @@ export function catchErrors(getRoute) {
   return send;
 }
 
+// slow pages → Watchtower (migration 173): a page that took more than 4 s to open, at most 10 a session
+let slowN = 0;
+export function slowPage(route, ms) {
+  if (ms < 4000 || ++slowN > 10 || document.hidden || !navigator.onLine) return;
+  sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms) }).then(() => {}, () => {});
+}
+
 // ---------- Admin: App health card ----------
 export const healthCardHtml = () => `<div class="card" style="max-width:860px" id="sfCard"><div class="card-h"><h3>🩺 ${L("App health", "App health")}</h3><span class="sp"></span><span id="sfState"></span></div>
   <div class="card-b" id="sfBody"><div class="empty">Loading…</div></div></div>`;
