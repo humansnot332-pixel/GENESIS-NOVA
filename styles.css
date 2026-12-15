@@ -2838,3 +2838,54 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .llwarn { margin-top: 8px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: 13px; border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
 .raline { margin-top: 14px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px dashed var(--line-2); font-size: 13px; }
 .raline .btn { margin-top: 6px; }
+
+/* ---------- v251 · Reports → Sales (rsales.js) ---------- */
+.rs-root, #rbody { --rs-1: #0f8f84; --rs-2: #e8632a; --rs-0: #c3cad4; --rs-up: #15803d; --rs-dn: #b91c1c; }
+:root[data-theme="dark"] #rbody { --rs-1: #12a594; --rs-2: #e76624; --rs-0: #3d4756; --rs-up: #4ade80; --rs-dn: #f87171; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #rbody { --rs-1: #12a594; --rs-2: #e76624; --rs-0: #3d4756; --rs-up: #4ade80; --rs-dn: #f87171; } }
+.rtabs { margin-bottom: 14px; }
+.rs-busy { opacity: .55; transition: opacity .15s; pointer-events: none; }
+.rs-kpis .v .rs-d { font-size: 24px; }
+.rs-d { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--mu); }
+.rs-d.up { color: var(--rs-up); } .rs-d.dn { color: var(--rs-dn); }
+.rs-sum { font-size: 13px; color: var(--tx-2); margin: 0 0 10px; line-height: 1.6; }
+.rs-leg { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--tx-2); white-space: nowrap; }
+.rs-leg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; background: var(--rs-1); }
+.rs-leg i.prev { background: var(--rs-0); } .rs-leg i.rn { background: var(--rs-2); }
+.rs-vs { font: inherit; font-size: 12.5px; color: var(--tx-2); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 2px 4px; }
+.chart.rs-pair .bar.rs-cur { fill: var(--rs-1); } .chart.rs-pair .bar.rs-prev { fill: var(--rs-0); }
+.chart.rs-pair .col:hover .bar, .chart.rs-pair .col.on .bar, .chart.rs-pair .col:focus-visible .bar { filter: brightness(1.1); }
+.chart.rs-pair .col:hover .bar.rs-cur, .chart.rs-pair .col.on .bar.rs-cur { fill: var(--rs-1); }
+.chart.rs-pair .col:hover .bar.rs-prev, .chart.rs-pair .col.on .bar.rs-prev { fill: var(--rs-0); }
+.rs-totr td { font-weight: 700; border-top: 2px solid var(--line-2); }
+.rs-cols { grid-template-columns: 1.7fr 1fr; }
+.rs-ppl .rs-team { cursor: pointer; background: var(--surface-2); }
+.rs-ppl .rs-team:hover { background: var(--hover); }
+.rs-ppl .rs-car { display: inline-block; color: var(--mu); transition: transform .15s; }
+.rs-ppl .rs-team.shut .rs-car { transform: rotate(-90deg); }
+.rs-ppl .rs-p td:first-child { padding-left: 26px; }
+.rs-dot { display: inline-block; width: 18px; }
+.rs-shbar { width: 22%; min-width: 70px; }
+.rs-shbar .trk { display: block; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+.rs-shbar .trk i { display: block; height: 100%; background: var(--rs-1); border-radius: 0 4px 4px 0; }
+.rs-shbar .trk i.p { opacity: .7; }
+.rs-tag { font-size: 10.5px; font-weight: 700; color: var(--mu); border: 1px solid var(--line-2); border-radius: 5px; padding: 0 4px; vertical-align: 1px; }
+.rs-note { font-size: 12.5px; color: var(--tx-2); padding: 10px 16px; border-top: 1px solid var(--line); }
+.rs-cats { margin-bottom: 10px; }
+.rs-fb { display: grid; grid-template-columns: minmax(120px, 210px) 1fr 92px; gap: 12px; align-items: center; padding: 6px 0; font-size: 13px; }
+.rs-fb .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-fb .l em, .rs-fb .n em { display: block; font-style: normal; font-size: 11px; color: var(--mu); }
+.rs-fb .trk { display: flex; gap: 2px; height: 12px; }
+.rs-fb .trk i { display: block; height: 100%; background: var(--rs-1); }
+.rs-fb .trk i:last-child { border-radius: 0 4px 4px 0; }
+.rs-fb .trk i.rn { background: var(--rs-2); }
+.rs-fb .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.rs-foot { font-size: 12px; margin: 14px 2px 0; }
+@media (max-width: 900px) { .rs-cols { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .rs-fb { grid-template-columns: 1fr 74px; } .rs-fb .trk { grid-column: 1 / -1; grid-row: 2; }
+  .rs-shbar { display: none; } .rs-kpis .v .rs-d { font-size: 20px; }
+}
+.rs-cats .chip .rs-pc { opacity: .7; margin-left: 2px; }
+.rs-cats .chip.on .rs-pc { opacity: .85; }
+.chart.rs-pair .axis text { font-size: 12px; }

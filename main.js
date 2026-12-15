@@ -2242,7 +2242,16 @@ const isoDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "As
 //  REPORTS
 // ---------------------------------------------------------------------
 const RPD = dateState("reports", "month");
+// v251 · Reports has two tabs: Sales (team / product / month, rsales.js) and Calls & email (the older report)
+let RTAB = localStorage.getItem("gn.rtab") || "sales";
 VIEWS.reports = async (el) => {
+  el.innerHTML = `<div class="seg rtabs" role="tablist" aria-label="Reports">${[["sales", "💰 " + L("Sales", "Sales")], ["act", "📞 " + L("Calls & email", "Calls & email")]].map(([k, l]) => `<button class="seg-b ${RTAB === k ? "on" : ""}" role="tab" aria-selected="${RTAB === k}" data-rt="${k}">${h(l)}</button>`).join("")}</div><div id="rbody"></div>`;
+  $$("[data-rt]", el).forEach((b) => b.onclick = () => { if (RTAB === b.dataset.rt) return; RTAB = b.dataset.rt; localStorage.setItem("gn.rtab", RTAB); VIEWS.reports(el).catch(fail); });
+  const body = $("#rbody", el);
+  if (RTAB === "sales") return import("./rsales.js").then((m) => m.viewSalesReport(body, { openLead }));
+  return reportsActivity(body);
+};
+async function reportsActivity(el) {
   const { from, to, label } = dateRange(RPD);
   const [{ data: calls, error }, { data: st }, { data: em }] = await Promise.all([sb.rpc("calls_report_range", { p_from: from, p_to: to }), sb.rpc("dashboard_stats"), sb.rpc("email_report_range", { p_from: from, p_to: to })]);
   if (error) throw error;
@@ -2270,9 +2279,9 @@ VIEWS.reports = async (el) => {
     <div class="card sec"><div class="card-h"><h3>✉️ Email performance · ${h(label)}</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th class="num">Emails bheje</th><th class="num">Replies</th><th class="num">Companies jinhone reply kiya</th><th class="num">Reply rate</th></tr></thead><tbody>
       ${(em || []).sort((a, b) => b.sent - a.sent).map((r) => `<tr style="cursor:default"><td class="co">${h(userName(r.user_id))}</td><td class="num">${num(r.sent)}</td><td class="num">${num(r.replies)}</td><td class="num">${num(r.replied_contacts)}</td><td class="num">${r.sent ? ((r.replied_contacts / r.sent) * 100).toFixed(1) : "0.0"}%</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Is period mein CRM se koi email nahi gaya</td></tr>`}
     </tbody></table></div></div>`;
-  wireDateBar(el, "reports", RPD, () => VIEWS.reports(el));
+  wireDateBar(el, "reports", RPD, () => reportsActivity(el));
   $("#rexp", el).onclick = () => download(`calls-report-${from || "start"}-to-${to || "today"}.csv`, toCSV((calls || []).map((c) => ({ ...c, name: userName(c.user_id) })), [["day", "Date"], ["name", "User"], ["calls", "Calls"], ["positive", "Positive"]]));
-};
+}
 
 const pwOk = (p) => p && p.length >= 10 && /[a-z]/i.test(p) && /\d/.test(p);
 // ---------------------------------------------------------------------
