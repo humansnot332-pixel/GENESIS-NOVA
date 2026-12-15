@@ -4,6 +4,7 @@
 import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, download, OPEN_STATUSES, toastAction, bannerBase, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
 import { L } from "./i18n.js";
 import { FESTS, LUNAR, festOn, festMeta, festNext, todayIso } from "./fest.js";
+import { FEST_UI, applyFestUi, festUiToday } from "./festui.js";
 import { CONFIG } from "./config.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
@@ -373,7 +374,7 @@ function festCard(v, ro) {
   const soon = [...info].filter((f) => f.nx && !off.has(f.k)).sort((x, y) => x.nx.localeCompare(y.nx))[0];
   const sel = info.find((f) => f.k === fsSel) || info.find((f) => f.k === now?.key) || soon || info[0];
   const old = info.filter((f) => f.lunar && !f.nx);
-  return `<div class="card sec" style="max-width:860px" id="fsCard"><div class="card-h"><h3>🎉 ${L("Festival theme", "Festival theme")}</h3><span class="sp"></span>
+  return `<div class="card sec" style="max-width:860px" id="fsCard"><div class="card-h"><h3>🎉 ${L("Festival theme — email banner & quotation", "Festival theme — email banner & quotation")}</h3><span class="sp"></span>
       <label class="check"><input type="checkbox" id="fsOn" ${v.on !== false ? "checked" : ""} ${ro ? "disabled" : ""}> ${L("Chalu", "On")}</label></div>
     <div class="card-b">
       <div class="fs-now">${v.on === false ? L("⏸ Festival theme band hai", "⏸ Festival theme is off") : now ? `✨ ${L("Abhi chal raha hai", "Running now")}: <b>${h(festMeta(now.key, now.date).n)}</b> <span class="mu">(${h(fsDay(now.date))})</span>` : soon ? `${L("Agla", "Next")}: <b>${h(soon.n)}</b> <span class="mu">(${h(fsDay(soon.nx))})</span>` : L("Abhi koi festival nahi", "No festival right now")}
@@ -408,6 +409,37 @@ function wireFestCard(el) {
     const dates = { ...(S.settings.festive?.dates || {}) };
     if (x.value) dates[x.dataset.fsd] = x.value; else delete dates[x.dataset.fsd];
     fsSel = x.dataset.fsd; save({ dates }, L("✔ Date save ho gayi", "✔ Date saved"));
+  }));
+}
+// ---- the CRM's own festive look (settings key "festive_ui" { on, off: [keys] }) — screens only, festui.js.
+//      Every festival on its own (5 days before → 2 after); Holi / Ganpati / Diwali dates come from the card below.
+function crmFestCard(v, ro) {
+  const off = new Set(v.off || []), today = todayIso(), cal = S.settings.festive || {};
+  const now = festUiToday({ festive_ui: v, festive: cal });
+  const info = FESTS.filter((f) => FEST_UI[f.k]).map((f) => ({ ...f, nx: festNext(f.k, today, cal) }));
+  const soon = info.filter((f) => f.nx && !off.has(f.k)).sort((x, y) => x.nx.localeCompare(y.nx))[0];
+  return `<div class="card sec" style="max-width:860px" id="fuCard"><div class="card-h"><h3>✨ ${L("CRM festive look", "CRM festive look")}</h3><span class="sp"></span>
+      <label class="check"><input type="checkbox" id="fuOn" ${v.on !== false ? "checked" : ""} ${ro ? "disabled" : ""}> ${L("Chalu", "On")}</label></div>
+    <div class="card-b">
+      <p class="mu" style="font-size:12.5px;margin-top:0">${L("Har festival pe CRM khud sajta hai — festival ke rang (buttons, links, menu), top bar ke neeche patti, halki chamak, menu mein art, Dashboard pe greeting card, login screen. Festival se 5 din pehle se 2 din baad tak, apne aap. Sirf CRM screen — customer ko kuch nahi jaata.", "The CRM dresses itself for every festival — festival colours (buttons, links, menu), a band under the top bar, a soft sparkle, art in the menu, a greeting card on the Dashboard, the login screen. From 5 days before a festival to 2 days after, automatically. Screens only — nothing goes to customers.")}</p>
+      <div class="fs-now">${v.on === false ? L("⏸ Band hai — kisi ko nahi dikhega", "⏸ Off — nobody sees it") : now ? `✨ ${L("Abhi", "Now")}: <b>${FEST_UI[now.key].e} ${h(festMeta(now.key, now.date).n)}</b> <span class="mu">(${h(fsDay(now.date))})</span>` : soon ? `${L("Agla", "Next")}: <b>${FEST_UI[soon.k].e} ${h(soon.n)}</b> <span class="mu">(${h(fsDay(soon.nx))})</span>` : L("Abhi koi festival nahi", "No festival right now")}</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${info.map((f) => `<button type="button" class="chip ${off.has(f.k) ? "" : "on"}" data-fuk="${f.k}" aria-pressed="${!off.has(f.k)}" ${ro || v.on === false ? "disabled" : ""} title="${h(f.nx ? fsDay(f.nx) : L("date daalo (neeche wale card mein)", "set the date (card below)"))}">${FEST_UI[f.k].e} ${h(f.n)}${f.nx ? ` <span style="font-weight:400;opacity:.75;margin-left:4px">· ${h(fsDay(f.nx).replace(/ \d{4}$/, ""))}</span>` : " ⚠"}</button>`).join("")}</div>
+      <p class="mu" style="font-size:12px;margin:10px 0 0">${L("Chip dabao = us festival pe on / off. Holi, Ganpati, Diwali ki date neeche wale Festival theme card se aati hai. Har koi apne liye top bar ke festival button se band kar sakta hai.", "Click a chip = on / off for that festival. Holi, Ganpati and Diwali dates come from the Festival theme card below. Anyone can turn it off just for themselves with the festival button in the top bar.")}</p>
+    </div></div>`;
+}
+function wireCrmFestCard(el) {
+  const card = () => $("#fuCard", el);
+  const save = (patch, msg) => busy(null, async () => {
+    const v = { on: true, off: [], ...(S.settings.festive_ui || {}), ...patch };
+    const { error } = await sb.from("settings").upsert({ key: "festive_ui", value: v, updated_by: S.me.id, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    S.settings.festive_ui = v; applyFestUi(S.settings); toast(msg);
+    card().outerHTML = crmFestCard(v, false); wireCrmFestCard(el);
+  });
+  $("#fuOn", card())?.addEventListener("change", (e) => save({ on: e.target.checked }, e.target.checked ? L("✔ CRM festive look ON — sabko dikhega", "✔ CRM festive look ON — for everyone") : L("CRM festive look OFF", "CRM festive look OFF")));
+  $$("[data-fuk]", card()).forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.fuk, cur = S.settings.festive_ui?.off || [];
+    save({ off: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] }, L("✔ Save ho gaya", "✔ Saved"));
   }));
 }
 // ---- mail open tracking switches (settings key "mail_track")
@@ -771,11 +803,12 @@ async function makePcb() {
   });
 }
 VIEWS.company = async (el) => {
-  const { data } = await sb.from("settings").select("key, value").in("key", ["company", "payment_terms_days", "outlook", "branding", "email_banner", "mail_track", "erp_access", "festive", "quote_layout"]);
+  const { data } = await sb.from("settings").select("key, value").in("key", ["company", "payment_terms_days", "outlook", "branding", "email_banner", "mail_track", "erp_access", "festive", "festive_ui", "quote_layout"]);
   const m = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
   if (m.email_banner) S.settings.email_banner = m.email_banner;
   if (m.mail_track) S.settings.mail_track = m.mail_track;
   if (m.festive) S.settings.festive = m.festive;
+  if (m.festive_ui) S.settings.festive_ui = m.festive_ui;
   const c = m.company || {}, ro = !isAdmin();
   el.innerHTML = `<div class="card" style="max-width:860px"><div class="card-h"><h3>🏢 ${L("Company details", "Company details")}</h3><span class="sp"></span>${ro ? `<span class="badge">${L("Read-only (Admin edit karega)", "Read-only (Admin edits)")}</span>` : ""}</div>
     <div class="card-b"><fieldset ${ro ? "disabled" : ""} style="border:0;padding:0;margin:0"><div class="grid2">
@@ -785,6 +818,7 @@ VIEWS.company = async (el) => {
     ${sealCard(ro)}
     ${bannerCard(ro)}
     ${layoutCard(m.quote_layout || S.settings.quote_layout || {}, ro)}
+    ${crmFestCard(m.festive_ui || S.settings.festive_ui || {}, ro)}
     ${festCard(m.festive || S.settings.festive || {}, ro)}
     ${trackCard(m.mail_track || {}, ro)}
     ${isMgr() ? `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>📦 ${L("Purana ERP data", "Old ERP data")}</h3></div><div class="card-b">
@@ -801,7 +835,7 @@ VIEWS.company = async (el) => {
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Ye details quotation print, customer ke online quotation page aur invoices pe aati hain. Customer ka state aapke state se alag ho toh IGST, warna CGST+SGST apne aap lagta hai.", "These details appear on printed quotations, the customer's online quotation page and invoices. IGST applies automatically when the customer's state differs from yours, otherwise CGST+SGST."))}</p>`;
   wireOutlookCard(el, m.outlook || {});
   wireBrandCard(el, m.branding || {});
-  if (!ro) { wireBannerCard(el); wireTrackCard(el); wireFestCard(el); wireLayoutCard(el); }
+  if (!ro) { wireBannerCard(el); wireTrackCard(el); wireFestCard(el); wireCrmFestCard(el); wireLayoutCard(el); }
   wireSealCard(el, ro).catch(() => {});
   $("#erpPub", el)?.addEventListener("change", (e) => busy(null, async () => {
     const on = e.target.checked;

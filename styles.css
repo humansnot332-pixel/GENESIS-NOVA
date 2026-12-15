@@ -2931,8 +2931,8 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 
 /* ===================================================================== v258 · festive CRM look (festui.js) — screens only */
 html[data-fest] .top { box-shadow: inset 0 2px 0 #d4a640; }
-html[data-fest="christmas"] .nlogo-s { background: linear-gradient(145deg, #14532d, #0f3d2e); box-shadow: 0 0 0 1px #d4a64055, 0 0 14px #e9c46a44; }
-html[data-fest="newyear"] .nlogo-s { background: linear-gradient(145deg, #1e3a8a, #0b1730); box-shadow: 0 0 0 1px #d4a64055, 0 0 14px #e9c46a44; }
+html[data-fest="christmas"] .nlogo-s { background: linear-gradient(145deg, #14532d, #0f3d2e); }
+html[data-fest="newyear"] .nlogo-s { background: linear-gradient(145deg, #1e3a8a, #0b1730); }
 .fhero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 20px 24px; margin-bottom: 18px;
   border-radius: 16px; color: #f4f7f5; isolation: isolate; box-shadow: 0 1px 2px #0000000f, 0 8px 24px -12px #0000004d; }
 .fh-christmas { background: radial-gradient(120% 140% at 85% 0%, #1f6b4f 0%, transparent 55%), linear-gradient(120deg, #0b2a1f 0%, #10382a 55%, #0d2f23 100%); }
@@ -2941,7 +2941,7 @@ html[data-fest="newyear"] .nlogo-s { background: linear-gradient(145deg, #1e3a8a
 .fh-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .fh-art { position: relative; flex: none; align-self: flex-end; width: 270px; height: 119px; margin: -20px 0 -20px; color: #e9c46a; z-index: 0; pointer-events: none; }
 .fh-star { transform-box: fill-box; transform-origin: center; animation: fh-tw 3.2s ease-in-out infinite; }
-.fh-burst { opacity: .75; } .fh-yr { font: 600 64px/1 Georgia, "Times New Roman", serif; fill: #e9c46a; opacity: .14; letter-spacing: -1px; }
+.fh-burst { opacity: .75; } .fh-yr { font: 600 64px/1 Georgia, "Times New Roman", serif; fill: #e9c46a; opacity: .24; letter-spacing: -1px; }
 @keyframes fh-tw { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
 .fh-txt { position: relative; z-index: 1; min-width: 0; flex: 1; }
 .fh-tag { font: 600 11px/1 Inter, system-ui, sans-serif; letter-spacing: 2.2px; text-transform: uppercase; color: #e9c46a; margin-bottom: 9px; }
@@ -2957,3 +2957,81 @@ html[data-fest="newyear"] .nlogo-s { background: linear-gradient(145deg, #1e3a8a
 @media (max-width: 900px) { .fh-art { display: none; } }
 @media (max-width: 640px) { .fhero { flex-direction: column; align-items: stretch; padding: 18px; } .fhero h2 { font-size: 23px; } .fh-acts { justify-content: stretch; } .fh-acts .btn { flex: 1; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .fh-star { animation: none; } }
+
+/* --- festival colours: buttons, links, the open menu item, chips, charts take the festival's accent (light + dark) */
+:root[data-fest="christmas"] { --accent: #166534; --accent-2: #14532d; --accent-soft: #e8f3ec; --on-accent: #ffffff; }
+:root[data-fest="newyear"] { --accent: #1e40af; --accent-2: #1e3a8a; --accent-soft: #e8eefb; --on-accent: #ffffff; }
+:root[data-fest="sankranti"] { --accent: #0369a1; --accent-2: #075985; --accent-soft: #e5f2fa; --on-accent: #ffffff; }
+:root[data-fest="republic"] { --accent: #1f3c88; --accent-2: #172e6b; --accent-soft: #e9edf8; --on-accent: #ffffff; }
+:root[data-fest="independence"] { --accent: #1f3c88; --accent-2: #172e6b; --accent-soft: #e9edf8; --on-accent: #ffffff; }
+:root[data-fest="holi"] { --accent: #be185d; --accent-2: #9d174d; --accent-soft: #fcebf3; --on-accent: #ffffff; }
+:root[data-fest="ganpati"] { --accent: #c2410c; --accent-2: #9a3412; --accent-soft: #fdf0e8; --on-accent: #ffffff; }
+:root[data-fest="diwali"] { --accent: #a16207; --accent-2: #854d0e; --accent-soft: #fbf4e0; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-fest="christmas"] { --accent: #4ade80; --accent-2: #86efac; --accent-soft: #10291a; --on-accent: #052e16; }
+  :root:not([data-theme="light"])[data-fest="newyear"] { --accent: #93b4ff; --accent-2: #bcd0ff; --accent-soft: #172343; --on-accent: #0b1730; }
+  :root:not([data-theme="light"])[data-fest="sankranti"] { --accent: #7dd3fc; --accent-2: #bae6fd; --accent-soft: #0d2a3b; --on-accent: #04202f; }
+  :root:not([data-theme="light"])[data-fest="republic"] { --accent: #93b4ff; --accent-2: #bcd0ff; --accent-soft: #172343; --on-accent: #0b1730; }
+  :root:not([data-theme="light"])[data-fest="independence"] { --accent: #93b4ff; --accent-2: #bcd0ff; --accent-soft: #172343; --on-accent: #0b1730; }
+  :root:not([data-theme="light"])[data-fest="holi"] { --accent: #f472b6; --accent-2: #f9a8d4; --accent-soft: #3a1229; --on-accent: #2a0a1c; }
+  :root:not([data-theme="light"])[data-fest="ganpati"] { --accent: #fb923c; --accent-2: #fdba74; --accent-soft: #36190b; --on-accent: #2a1205; }
+  :root:not([data-theme="light"])[data-fest="diwali"] { --accent: #fbbf24; --accent-2: #fcd34d; --accent-soft: #2d2410; --on-accent: #231a04; }
+}
+:root[data-theme="dark"][data-fest="christmas"] { --accent: #4ade80; --accent-2: #86efac; --accent-soft: #10291a; --on-accent: #052e16; }
+:root[data-theme="dark"][data-fest="newyear"] { --accent: #93b4ff; --accent-2: #bcd0ff; --accent-soft: #172343; --on-accent: #0b1730; }
+:root[data-theme="dark"][data-fest="sankranti"] { --accent: #7dd3fc; --accent-2: #bae6fd; --accent-soft: #0d2a3b; --on-accent: #04202f; }
+:root[data-theme="dark"][data-fest="republic"] { --accent: #93b4ff; --accent-2: #bcd0ff; --accent-soft: #172343; --on-accent: #0b1730; }
+:root[data-theme="dark"][data-fest="independence"] { --accent: #93b4ff; --accent-2: #bcd0ff; --accent-soft: #172343; --on-accent: #0b1730; }
+:root[data-theme="dark"][data-fest="holi"] { --accent: #f472b6; --accent-2: #f9a8d4; --accent-soft: #3a1229; --on-accent: #2a0a1c; }
+:root[data-theme="dark"][data-fest="ganpati"] { --accent: #fb923c; --accent-2: #fdba74; --accent-soft: #36190b; --on-accent: #2a1205; }
+:root[data-theme="dark"][data-fest="diwali"] { --accent: #fbbf24; --accent-2: #fcd34d; --accent-soft: #2d2410; --on-accent: #231a04; }
+/* the login screen keeps its own night colours */
+:root[data-fest] .nova-auth { --accent: #2dd4bf; --accent-2: #5eead4; --accent-soft: rgba(45,212,191,.14); --on-accent: #04201d; }
+
+/* --- logo + the gold line + the festive band under the top bar */
+html[data-fest] .nlogo-s { box-shadow: 0 0 0 1px #d4a64055, 0 0 14px #e9c46a44; }
+html[data-fest="sankranti"] .nlogo-s { background: linear-gradient(145deg, #0369a1, #0c4a6e); }
+html[data-fest="republic"] .nlogo-s, html[data-fest="independence"] .nlogo-s { background: linear-gradient(145deg, #1f3c88, #0f1f4b); }
+html[data-fest="holi"] .nlogo-s { background: linear-gradient(145deg, #be185d, #6d28d9); }
+html[data-fest="ganpati"] .nlogo-s { background: linear-gradient(145deg, #c2410c, #7c2d12); }
+html[data-fest="diwali"] .nlogo-s { background: linear-gradient(145deg, #a16207, #4a1d06); }
+html[data-fest] .app .top { isolation: isolate; }
+html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: var(--fest-band) repeat-x 0 0; pointer-events: none; opacity: .9; }
+.fs-topfx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+
+/* --- my own on / off (top bar) */
+.fs-btn { font-size: 16px; line-height: 1; }
+.fs-btn.off { filter: grayscale(1); opacity: .5; }
+.fs-btn.off:hover { opacity: .85; }
+
+/* --- sidebar art (just above my name) */
+.fs-side { margin: auto 6px 0; padding: 4px 0 2px; color: var(--accent); pointer-events: none; }
+.fs-side svg { display: block; width: 100%; height: auto; }
+.fs-side + .side-foot { margin-top: 0; }
+.fs-side .fh-yr { opacity: .22; }
+@media (max-height: 760px) { .fs-side { display: none; } }
+
+/* --- dashboard card: every festival's colours */
+.fh-sankranti { background: radial-gradient(120% 140% at 85% 0%, #38bdf8 0%, transparent 55%), linear-gradient(120deg, #0c4a6e 0%, #0369a1 60%, #075985 100%); }
+.fh-republic, .fh-independence { background: radial-gradient(120% 140% at 85% 0%, #2a4aa0 0%, transparent 55%), linear-gradient(120deg, #0b163a 0%, #0f1f4b 55%, #13265c 100%); }
+.fh-holi { background: radial-gradient(120% 140% at 85% 0%, #9d2a6a 0%, transparent 55%), linear-gradient(120deg, #3a0b2f 0%, #4a0d3a 50%, #7e1450 100%); }
+.fh-ganpati { background: radial-gradient(120% 140% at 85% 0%, #9a3412 0%, transparent 55%), linear-gradient(120deg, #3a1004 0%, #4a1405 50%, #7c2d12 100%); }
+.fh-diwali { background: radial-gradient(120% 140% at 80% 20%, #7a3d0c 0%, transparent 55%), linear-gradient(120deg, #1d0a02 0%, #2a0f04 50%, #4a1d06 100%); }
+.fh-sankranti .fh-sub { color: #d8ecf7; } .fh-holi .fh-sub { color: #f3d5e6; } .fh-ganpati .fh-sub, .fh-diwali .fh-sub { color: #f1dcc6; }
+.fh-republic .fh-sub, .fh-independence .fh-sub { color: #c8d3ea; }
+.fh-republic .fh-art, .fh-independence .fh-art { color: #c8d3ea; }
+.fh-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: fh-fl 1.6s ease-in-out infinite; }
+@keyframes fh-fl { 0%, 100% { transform: scaleY(1) rotate(0); } 40% { transform: scaleY(1.12) rotate(-3deg); } 70% { transform: scaleY(.94) rotate(2deg); } }
+.fh-bulb { animation: fh-bl 2.4s ease-in-out infinite; }
+.fh-b1 { animation-delay: -.6s; } .fh-b2 { animation-delay: -1.2s; } .fh-b3 { animation-delay: -1.8s; }
+@keyframes fh-bl { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+
+/* --- login screen + the festive line on a won deal */
+.fs-login { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px; border-radius: 99px; border: 1px solid #e9c46a55; background: #e9c46a14; color: #f5e2ae; font-size: 14px; }
+.fs-login small { color: #c6d2e3; }
+.auth-art canvas.fs-loginfx { z-index: 1; pointer-events: none; }
+.fx-fpill { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 401; padding: 10px 20px; border-radius: 99px; background: var(--surface); color: var(--tx);
+  border: 1px solid #d4a640; box-shadow: var(--shadow-lg); font-weight: 650; font-size: 16px; pointer-events: none; animation: fx-fp 2.6s ease forwards; }
+@keyframes fx-fp { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+@media (prefers-reduced-motion: reduce) { .fh-flame, .fh-bulb { animation: none; } .fx-fpill { animation: none; } }
+@media print { html[data-fest] .app .top::after, .fs-topfx, .fs-side, .fs-btn { display: none !important; } }

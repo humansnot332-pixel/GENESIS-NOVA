@@ -12,8 +12,10 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ---------------------------------------------------------------- 🎉 confetti (canvas, ~1.4 s, then gone)
 let lastBurst = 0;
 export function celebrate(from) {
-  if (calm() || Date.now() - lastBurst < 1500) return;
+  if (Date.now() - lastBurst < 1500) return;
   lastBurst = Date.now();
+  festPill();
+  if (calm()) return;
   const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
   const cv = document.createElement("canvas");
   cv.className = "fx-confetti"; cv.width = W * dpr; cv.height = H * dpr; cv.setAttribute("aria-hidden", "true");
@@ -22,7 +24,11 @@ export function celebrate(from) {
   const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
   const ox = r && r.width ? r.left + r.width / 2 : W / 2, oy = r && r.height ? r.top + r.height / 2 : H * 0.38;
   // festival days (festui.js sets <html data-fest>): the festival's own colours
-  const cols = { christmas: ["#f8fafc", "#e9c46a", "#d4a640", "#b91c1c", "#15803d"], newyear: ["#e9c46a", "#f5d98b", "#ffffff", "#93c5fd", "#1e3a8a"] }[document.documentElement.dataset.fest]
+  const tri = ["#ff9933", "#ffffff", "#138808", "#1f3c88"];
+  const cols = { christmas: ["#f8fafc", "#e9c46a", "#d4a640", "#b91c1c", "#15803d"], newyear: ["#e9c46a", "#f5d98b", "#ffffff", "#93c5fd", "#1e3a8a"],
+    sankranti: ["#f97316", "#facc15", "#ec4899", "#38bdf8", "#ffffff"], republic: tri, independence: tri,
+    holi: ["#ec4899", "#facc15", "#22c55e", "#6366f1", "#f97316", "#06b6d4"], ganpati: ["#f97316", "#facc15", "#dc2626", "#15803d", "#e9c46a"],
+    diwali: ["#fbbf24", "#fde68a", "#f97316", "#dc2626", "#e9c46a"] }[document.documentElement.dataset.fest]
     || ["#0f766e", "#14b8a6", "#f59e0b", "#f43f5e", "#6366f1", "#22c55e", "#facc15"];
   const N = W < 640 ? 70 : 110;
   const P = Array.from({ length: N }, (_, i) => {
@@ -44,6 +50,14 @@ export function celebrate(from) {
     if (k < 1) requestAnimationFrame(step); else cv.remove();
   };
   requestAnimationFrame(step);
+}
+
+// festival days: a small festive line with the win ("🎄 Merry Christmas!"), gone in 2.6 s
+function festPill() {
+  const t = document.documentElement.dataset.festWin; if (!t) return;
+  document.querySelector(".fx-fpill")?.remove();
+  const d = document.createElement("div"); d.className = "fx-fpill"; d.setAttribute("role", "status"); d.textContent = t;
+  document.body.append(d); setTimeout(() => d.remove(), 2600);
 }
 
 // ---------------------------------------------------------------- 🔒 the lock bar shines once

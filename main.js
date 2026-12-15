@@ -6,7 +6,7 @@ import {
 } from "./core.js";
 
 import * as FX from "./fx.js";
-import { applyFestUi, festHeroHtml, wireFestHero } from "./festui.js";
+import { applyFestUi, festUiNow, festHeroHtml, wireFestHero, festLoginHtml, wireFestLogin } from "./festui.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as SF from "./safety.js";
@@ -100,6 +100,7 @@ function renderLogin(mode = "login", msg = "") {
         <div class="row" style="gap:12px"><div class="nlogo">${STAR}</div><span class="eyebrow">Genesis Infoserve</span></div>
         <h1 class="nword">GENESIS <span>NOVA</span></h1>
         <p class="ntag" id="authTag">${h(tag)}</p>
+        ${festLoginHtml()}
         <p class="nsub">${L("Leads, RFQs, quotations, orders aur support — poori Genesis team ka ek workspace.", "Leads, RFQs, quotations, orders and support — one workspace for the whole Genesis team.")}</p>
       </div>
       <small class="auth-copy">© ${new Date().getFullYear()} Genesis Infoserve Pvt. Ltd.</small>
@@ -133,6 +134,7 @@ function renderLogin(mode = "login", msg = "") {
   </div>`;
   const err = (m) => { $("#err").textContent = m; };
   fx?.stop(); fx = null;
+  wireFestLogin(root);                    // festival days: a festive line + a few particles on the login art
   const cv = $("#authFx");
   if (cv) import("./login-fx.js").then(({ startLoginFx }) => { if (!cv.isConnected || fx) return; try { fx = startLoginFx(cv, bc.login_animation || "server"); } catch { /* old browser: static background */ } }).catch(() => {});
   (brandP ||= sb.rpc("public_branding").then((r) => r, () => ({}))).then(({ data }) => {
@@ -464,7 +466,6 @@ addEventListener("focus", () => reloadMe());
 
 function renderShell() {
   FX.initFx();
-  applyFestUi(S.settings);
   PAGE_CACHE.clear();
   root.innerHTML = `
   <div class="app">
@@ -499,8 +500,13 @@ function renderShell() {
     </div>
   </div>`;
   tidyNav();      // hide menu headings left with no pages under them (page access)
+  applyFestUi(S.settings);   // festival days: festive colours, top-bar band + particles, sidebar art, my on/off button (festui.js)
   refreshBadges();
 }
+
+// festival look: my own on/off (top-bar button) redraws the Dashboard; a festival starting while the CRM is open (next morning) dresses it
+document.addEventListener("festui", () => { if (S.route === "dashboard") softRefresh(0); });
+addEventListener("visibilitychange", () => { if (!document.hidden && S.me && $(".app") && (festUiNow(S.settings)?.key || "") !== (document.documentElement.dataset.fest || "")) applyFestUi(S.settings); });
 
 function updateOnline() { if (S.route === "team" || S.route === "dashboard") softRefresh(); }
 
@@ -1054,7 +1060,7 @@ VIEWS.dashboard = async (el) => {
   const drOn = dateActive(DD), bs = drOn ? r.by_status || {} : s.by_status || {};
 
   // festival days: the greeting becomes the festive card (festui.js); otherwise the plain line
-  const fest = applyFestUi(S.settings), first = S.me.full_name.split(" ")[0];
+  const fest = festUiNow(S.settings), first = S.me.full_name.split(" ")[0];
   const dashActs = `${isMgr() ? `<button class="btn" data-act="announce">📢 Announcement</button>` : ""}<a class="btn primary" href="#/today">${ic("phone")} Calling shuru karo</a>`;
   el.innerHTML = `
   ${fest ? festHeroHtml(fest, first, dashActs) : `<div class="row" style="margin-bottom:16px"><div><h2 style="margin:0;font-size:20px">${L("Namaste", "Hello")}, ${h(first)} 👋</h2><div class="mu">${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div></div>
