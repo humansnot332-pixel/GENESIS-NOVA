@@ -1,6 +1,6 @@
 // =====================================================================
 //  festui.js · the CRM's OWN festive look (screens only — nothing a customer sees)
-//   Every festival in fest.js, on its own: 5 days before → 2 days after.
+//   Every festival in fest.js, on its own: 2 days before → the festival day; normal again the next day.
 //   Christmas · New Year · Makar Sankranti · Republic Day · Holi · Independence Day · Ganpati · Diwali
 //   (Holi / Ganpati / Diwali dates: Admin → Company settings → Festival dates.)
 //   While on: <html data-fest="…"> → festival colours for buttons / links / active menu,

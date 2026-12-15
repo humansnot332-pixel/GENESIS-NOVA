@@ -1,5 +1,5 @@
 // =====================================================================
-//  Festival calendar — which festival is on (5 days before → 2 days after). Used by the CRM's
+//  Festival calendar — which festival is on (2 days before → the festival day; normal again the next day). Used by the CRM's
 //  festive look (festui.js). Holi / Ganpati / Diwali move every year: settings "festive".dates
 //  { holi, ganpati, diwali: "YYYY-MM-DD" }, set by the Admin in Company settings → CRM festive look.
 // =====================================================================
@@ -14,7 +14,7 @@ export const FESTS = [
   { k: "diwali", n: "Diwali", c: "#7a2e0b", g: "Shubh Deepawali", s: "Wishing you light, prosperity & success", spark: "#d4a640" },
 ];
 export const LUNAR = ["holi", "ganpati", "diwali"];            // the date changes every year → Admin sets it
-export const FEST_BEFORE = 5, FEST_AFTER = 2;
+export const FEST_BEFORE = 2, FEST_AFTER = 0;   // 2 days before → the festival day (office is shut that day, so the look comes early)
 const byKey = Object.fromEntries(FESTS.map((f) => [f.k, f]));
 const DAY = 864e5;
 const dayNum = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY;
