@@ -1205,13 +1205,24 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .qhead .qtabs { margin-bottom: 0; }
 .qhead > .btn { margin-left: auto; height: 40px; }
+.qhead > .qx-w { margin-left: auto; position: relative; }
+.qhead > .qx-w:not([hidden]) + .btn { margin-left: 0; }
+.qx-w > .btn { height: 40px; }
+.qx-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 330px; max-width: calc(100vw - 24px); padding: 6px; display: grid; gap: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); animation: fade .15s; }
+.qx-pop[hidden] { display: none; }
+.qx-opt { display: grid; gap: 3px; text-align: left; padding: 10px 12px; border: 1px solid transparent; border-radius: 9px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.qx-opt:hover:not(:disabled), .qx-opt:focus-visible { background: var(--surface-2); border-color: var(--line); }
+.qx-opt:disabled { opacity: .5; cursor: default; }
+.qx-opt > span { font-size: 12.5px; color: var(--mu); line-height: 1.4; overflow-wrap: anywhere; }
+.qx-note { font-size: 11.5px; color: var(--mu); padding: 4px 12px 6px; border-top: 1px solid var(--line); margin-top: 2px; }
 #qtb { gap: 8px 10px; }
 #qtb #qq { flex: 1 1 220px; min-width: 180px; }
 #qtb .qprod-w { flex: 1 1 220px; min-width: 180px; }
 #qtb #qdb { display: inline-flex; }
 #qtb #qdb[hidden] { display: none; }
 #qtb #qst { flex-wrap: nowrap; }
-@media (max-width: 640px) { .qhead > .btn { margin-left: 0; width: 100%; justify-content: center; } #qtb #qq, #qtb .qprod-w { flex-basis: 100%; } #qtb #qst { flex-wrap: wrap; } }
+@media (max-width: 640px) { .qhead > .btn { margin-left: 0; width: 100%; justify-content: center; } .qhead > .qx-w { margin-left: 0; } .qhead > .qx-w:not([hidden]) + .btn { width: auto; flex: 1; } .qx-pop { right: auto; left: 0; } #qtb #qq, #qtb .qprod-w { flex-basis: 100%; } #qtb #qst { flex-wrap: wrap; } }
 /* v94 · toolbar alignment: groups wrap together, no lone buttons */
 .qf-g { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
 .toolbar .tb-note { flex: 1 1 260px; text-align: right; font-size: 12.5px; }
