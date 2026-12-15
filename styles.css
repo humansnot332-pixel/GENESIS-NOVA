@@ -1635,6 +1635,10 @@ details.stg > summary::-webkit-details-marker { display: none; }
 
 .at-in .t-s { display: none; }
 .at-dot { position: relative; } .at-dot.late { box-shadow: none; }
+.at-dotb { border: 0; padding: 0; cursor: pointer; vertical-align: middle; transition: transform .12s; }
+.at-dotb:hover { transform: scale(1.25); } .at-dotb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.at-dotb.ld { opacity: .45; cursor: progress; }
+.at-dwho { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .at-dot.late::after { content: ""; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; border: 1.5px solid var(--surface); }
 .at-lg i.late { width: 8px; height: 8px; border: 0; border-radius: 50%; background: #f59e0b; }
 .at-chip b { overflow-wrap: anywhere; }

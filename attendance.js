@@ -9,7 +9,7 @@
 //   Leave balance (migration 120): casual leave every month + comp-off (reward) — own card for everyone,
 //         everyone's balances + policy + give comp-off for Admins
 // =====================================================================
-import { sb, S, h, ic, toast, modal, closeModal, confirmBox, busy, isAdmin, userName, num, loadScript, download } from "./core.js";
+import { sb, S, h, ic, toast, modal, closeModal, confirmBox, busy, fail, isAdmin, userName, num, loadScript, download } from "./core.js";
 import { L } from "./i18n.js";
 import { avatar } from "./avatars.js";
 import { ruleText } from "./rules.js";
@@ -500,14 +500,15 @@ function wireReqs(box, el) {
   }));
 }
 
-function dayModal(d, data, el) {
+function dayModal(d, data, el, uid) {
   if (!d) return;
-  const td = todayIso(), x = ST[d.status] || ST.upcoming, own = !A.user || A.user === S.me.id;
+  const td = todayIso(), x = ST[d.status] || ST.upcoming, who = uid || A.user || S.me.id, own = who === S.me.id;
   const canTicket = own && d.day <= td && d.day >= new Date(Date.now() - 45 * 864e5).toLocaleDateString("en-CA") && !["off", "holiday", "upcoming", "leave", "present"].includes(d.status) && d.req_status !== "pending";
   const canLeave = own && d.day > td && !["off", "holiday"].includes(d.status);
   // the full-day bar: today it runs from the first CRM open till now
   const full = data.cfg.full_min || 510, span = d.status === "today" && d.first_seen ? Math.max(0, Math.round((Date.now() - new Date(d.first_seen).getTime()) / 60e3)) : d.span_min;
   const m = modal({ title: `📅 ${dLabel(d.day, { weekday: "long", day: "numeric", month: "long" })}`, body: `
+    ${uid && !own ? `<div class="at-dwho">${avatar(S.teamById.get(uid), 28)}<b>${h(userName(uid))}</b></div>` : ""}
     <div class="at-dm">${pill(d.status)}${d.late ? ` <span class="at-pill short">⏰ Late</span>` : ""}${d.holiday ? ` <span class="at-pill hol">🎉 ${h(d.holiday)}</span>` : ""}</div>
     <div class="at-dg"><div><span>${L("Punch in", "Punch in")}</span><b>${tm(d.first_seen)}</b></div>
       <div><span>${L("Punch out", "Punch out")}</span><b id="dmOut">—</b></div>
@@ -521,8 +522,9 @@ function dayModal(d, data, el) {
     ${d.status === "outside" ? `<p class="mu" style="font-size:12.5px">📍 ${h(L("Ye din tab tak nahi gina jayega jab tak Admin ticket approve na kare. Client visit / field work tha toh ticket raise karo.", "This day doesn't count until an Admin approves a ticket. Was it a client visit / field work? Raise a ticket."))}</p>` : ""}
     ${d.req_status ? `<p>🎫 ${L("Ticket", "Ticket")}: ${reqPill(d.req_status)}</p>` : ""}
     ${d.status === "short" ? `<p class="mu" style="font-size:12.5px">⏳ ${h(L(`Short = ${hm(full)} se kam, par half day nahi. Bahar / ghar se kaam kiya tha toh ticket raise karo.`, `Short = under ${hm(full)}, but not a half day. Worked from outside / home? Raise a ticket.`))}</p>` : ""}`,
-    foot: `${canLeave ? `<button class="btn" id="dmLeave">🌴 ${L("Is din leave lo", "Leave on this day")}</button>` : ""}${canTicket ? `<button class="btn primary" id="dmTicket">🎫 ${L("Ticket raise karo", "Raise a ticket")}</button>` : ""}<button class="btn" data-close>${L("Band karo", "Close")}</button>` });
-  if (d.first_seen) sb.from("attendance").select("punched_out_at").eq("user_id", A.user || S.me.id).eq("day", d.day).maybeSingle()
+    foot: `${canLeave ? `<button class="btn" id="dmLeave">🌴 ${L("Is din leave lo", "Leave on this day")}</button>` : ""}${canTicket ? `<button class="btn primary" id="dmTicket">🎫 ${L("Ticket raise karo", "Raise a ticket")}</button>` : ""}${uid && !own ? `<button class="btn" id="dmMonth">📅 ${L("Poora mahina dekho", "See the whole month")}</button>` : ""}<button class="btn" data-close>${L("Band karo", "Close")}</button>` });
+  $("#dmMonth", m)?.addEventListener("click", () => { closeModal(); A.user = uid; A.tab = "me"; viewAttendance(el); });
+  if (d.first_seen) sb.from("attendance").select("punched_out_at").eq("user_id", who).eq("day", d.day).maybeSingle()
     .then(({ data: r }) => { const b = $("#dmOut", m); if (b && r?.punched_out_at) b.textContent = tm(r.punched_out_at); });
   $("#dmTicket", m)?.addEventListener("click", () => ticketForm(d, data, el));
   $("#dmLeave", m)?.addEventListener("click", () => leaveForm(data, el, d.day));
@@ -625,7 +627,8 @@ async function drawTeam(el) {
         <th title="Present">P</th><th title="Short">S</th><th title="Half day">H</th><th title="Absent">A</th><th title="Leave">L</th><th title="Late">⏰</th></tr></thead><tbody>
       ${people.map((p) => { const u = S.teamById.get(p.id), t = tally(p.days.filter((d) => d.d <= td));
         return `<tr><td><button type="button" class="at-person" data-person="${p.id}">${avatar(u, 26)}<span>${h(u?.full_name || "—")}</span></button></td>
-          ${p.days.map((d) => `<td><span class="at-dot ${(ST[d.s] || ST.upcoming)[2]} ${d.late ? "late" : ""}" title="${h(dLabel(d.d) + " · " + ((ST[d.s] || [])[1] || "") + (d.in ? " · " + tm(d.in) + " · " + hm(d.span) : ""))}"></span></td>`).join("")}
+          ${p.days.map((d) => { const tt = h(dLabel(d.d) + " · " + ((ST[d.s] || [])[1] || "") + (d.in ? " · " + tm(d.in) + " · " + hm(d.span) : "")), cls = `at-dot ${(ST[d.s] || ST.upcoming)[2]} ${d.late ? "late" : ""}`;
+            return `<td>${d.d <= td ? `<button type="button" class="${cls} at-dotb" data-cell="${p.id}|${d.d}" title="${tt}" aria-label="${h(u?.full_name || "")} · ${tt}"></button>` : `<span class="${cls}" title="${tt}"></span>`}</td>`; }).join("")}
           <td class="num"><b>${t.P}</b></td><td class="num">${t.S || ""}</td><td class="num">${t.H || ""}</td><td class="num at-a">${t.A || ""}</td><td class="num">${t.L || ""}</td><td class="num">${t.late || ""}</td></tr>`; }).join("")}
     </tbody></table></div><div class="at-leg">${["present", "short", "half_day", "absent", "leave", "off", "holiday", "off_worked", ...(cfg.loc?.on ? ["outside"] : [])].map((k) => `<span class="at-lg ${ST[k][2]}"><i></i>${h(ST[k][1])}</span>`).join("")}<span class="at-lg"><i class="late"></i>⏰ Late</span></div></div>
     ${pay ? payCard(pay) : ""}
@@ -633,6 +636,22 @@ async function drawTeam(el) {
     ${doneCard(done)}
 `;
   $$("[data-person]", box).forEach((b) => b.onclick = () => { A.user = b.dataset.person; A.tab = "me"; viewAttendance(el); });
+  // any square → that person's day card (same card they see on their own page), to cross-check
+  const byUser = new Map();
+  $$("[data-cell]", box).forEach((b) => b.onclick = async () => {
+    const [uid, day] = b.dataset.cell.split("|");
+    if (b.classList.contains("ld")) return;
+    b.classList.add("ld");
+    try {
+      if (!byUser.has(uid)) {
+        const { data: md, error: me } = await sb.rpc("attendance_month", { p_user: uid, p_month: A.m });
+        if (me) throw me;
+        byUser.set(uid, md);
+      }
+      const md = byUser.get(uid);
+      dayModal((md.days || []).find((x) => x.day === day), md, el, uid);
+    } catch (e) { fail(e); } finally { b.classList.remove("ld"); }
+  });
   wireFolds(box);
   if (lt) { A.lv = { ...(A.lv || {}), cfg: lt.cfg }; wireTeamBal(box, el); }
   $("#payXl", box)?.addEventListener("click", (e) => busy(e.currentTarget, async () => { await payExcel(pay); toast(L("⬇ Salary sheet download ho gayi", "⬇ Salary sheet downloaded")); }));
