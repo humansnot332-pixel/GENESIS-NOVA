@@ -84,7 +84,7 @@ VIEWS.quotes = async (el, soft) => {
       <button class="qtab ${QF.v ? "" : "on"}" data-qv="" role="tab" aria-selected="${!QF.v}">📄 ${L("Quotations", "Quotations")}</button>
       <button class="qtab qtab-pf ${QF.v === "pf" ? "on" : ""}" data-qv="pf" role="tab" aria-selected="${QF.v === "pf"}">🧾 ${L("Proforma", "Proforma")} <span class="qtab-n" id="qpn"></span></button>
       <button class="qtab ${QF.v === "ren" ? "on" : ""}" data-qv="ren" role="tab" aria-selected="${QF.v === "ren"}">⚡ ${L("Renewal drafts", "Renewal drafts")} <span class="qtab-n" id="qrn"></span></button></div>
-      <div class="qx-w" id="qxw" ${QF.v ? "hidden" : ""}><button class="btn" id="qxl" aria-haspopup="true" aria-expanded="false" title="${h(L("Excel download karo", "Download as Excel"))}">⬇ Excel</button><div class="qx-pop" id="qxp" hidden></div></div>
+      <div class="qx-w" id="qxw" ${QF.v === "ren" ? "hidden" : ""}><button class="btn" id="qxl" aria-haspopup="true" aria-expanded="false" title="${h(L("Excel download karo", "Download as Excel"))}">⬇ Excel</button><div class="qx-pop" id="qxp" hidden></div></div>
       <button class="btn primary" data-act="newQuote">${ic("plus")} Quotation</button></div>
     <div class="toolbar ${QF.v ? "qv-" + QF.v : ""}" id="qtb">
       <input class="input grow" id="qq" type="search" maxlength="80" autocomplete="off" value="${h(QF.q)}" aria-label="${h(L("Quotation dhoondo", "Search quotations"))}"
@@ -119,7 +119,7 @@ VIEWS.quotes = async (el, soft) => {
       if (QF.v === b.dataset.qv) return;
       QF.v = b.dataset.qv; QF.n = 100;
       $$("#qtabs .qtab", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
-      $("#qxw", el).hidden = !!QF.v; $("#qxp", el).hidden = true;
+      $("#qxw", el).hidden = QF.v === "ren"; QF.cnt = null; $("#qxp", el).hidden = true;
       $("#qtb", el).classList.toggle("qv-ren", QF.v === "ren"); $("#qtb", el).classList.toggle("qv-pf", QF.v === "pf"); $("#qdb", el).hidden = QF.v === "ren";
       $("#qbody", el).innerHTML = `<div class="empty">Loading…</div>`; $("#qfoot", el).innerHTML = "";
       loadQuotes(el);
@@ -143,14 +143,23 @@ function quoteFilter(q, all = false) {
   if (term) q = q.or(`quote_no.ilike."*${term}*",to_party->>name.ilike."*${term}*"`);
   return q;
 }
+// the Proforma tab's filters (date, search, customer)
+function pfFilter(q, all = false) {
+  if (all) return q;
+  if (QF.lead) q = q.eq("lead_id", QF.lead);
+  q = applyDates(q, "created_at", QD, true);
+  const term = QF.q.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
+  if (term) q = q.or(`pi_no.ilike."*${term}*",to_party->>name.ilike."*${term}*"`);
+  return q;
+}
 // what the filters say, in words (for the Excel file's subtitle and the menu)
 function filterWords() {
-  const w = [];
-  if (QF.st) w.push("Status: " + ({ draft: "Draft", sent: "Sent", won: "Won", lost: "Lost" }[QF.st] || QF.st));
+  const w = [], pf = QF.v === "pf";
+  if (QF.st && !pf) w.push("Status: " + ({ draft: "Draft", sent: "Sent", won: "Won", lost: "Lost" }[QF.st] || QF.st));
   if (dateActive(QD)) w.push(dateRange(QD).label);
-  if (QF.p) w.push(L("Product", "Product") + ": " + QF.p);
+  if (QF.p && !pf) w.push(L("Product", "Product") + ": " + QF.p);
   if (QF.q) w.push(L("Search", "Search") + ": " + QF.q);
-  if (QF.src) w.push(QF.src === "erp" ? L("Sirf ERP", "ERP only") : L("Sirf CRM", "CRM only"));
+  if (QF.src && !pf) w.push(QF.src === "erp" ? L("Sirf ERP", "ERP only") : L("Sirf CRM", "CRM only"));
   if (QF.lead) w.push(L("Customer", "Customer") + ": " + (QF.leadName || "#" + QF.lead));
   return w;
 }
@@ -161,31 +170,34 @@ function wireExcel(el) {
   const outside = (e) => { if (!e.target.closest?.("#qxw")) close(); };
   b.onclick = async () => {
     if (!pop.hidden) return close();
-    const fw = filterWords(), n = QF.cnt ?? 0;
+    const fw = filterWords(), n = QF.cnt ?? 0, pf = QF.v === "pf", what = pf ? "proformas" : "quotations";
     pop.innerHTML = `<button class="qx-opt" data-qx="f" ${fw.length && n ? "" : "disabled"}><b>🔎 ${L("Jo filter laga hai", "Current filter")}</b>
-        <span>${fw.length ? `${h(fw.join(" · "))} — <b>${num(n)}</b> ${L("quotations", "quotations")}` : L("Abhi koi filter nahi laga", "No filter on right now")}</span></button>
-      <button class="qx-opt" data-qx="a"><b>📋 ${L("Sab quotations — bina filter", "All quotations — no filter")}</b>
+        <span>${fw.length ? `${h(fw.join(" · "))} — <b>${num(n)}</b> ${what}` : L("Abhi koi filter nahi laga", "No filter on right now")}</span></button>
+      <button class="qx-opt" data-qx="a"><b>📋 ${pf ? L("Sab proformas — bina filter", "All proformas — no filter") : L("Sab quotations — bina filter", "All quotations — no filter")}</b>
         <span>${isAdmin() ? L("Saare employees ki", "Every employee's") : L("Jo aapko dikhti hain", "All you can see")} — <b id="qxn">…</b></span></button>
-      <div class="qx-note">${L("2 sheets: Quotations + har item ki line · ₹ bina GST, GST, total", "2 sheets: Quotations + every item line · ₹ before GST, GST, total")}</div>`;
+      <div class="qx-note">${pf ? L("2 sheets: Proformas + har approved item ki line · ₹ bina GST, GST, total", "2 sheets: Proformas + every approved item line · ₹ before GST, GST, total")
+        : L("2 sheets: Quotations + har item ki line · ₹ bina GST, GST, total", "2 sheets: Quotations + every item line · ₹ before GST, GST, total")}</div>`;
     pop.hidden = false; b.setAttribute("aria-expanded", "true");
     setTimeout(() => document.addEventListener("click", outside, true));
-    quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }), true)
+    (pf ? sb.from("proformas").select("id", { count: "exact", head: true }) : quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }), true))
       .then(({ count }) => { const x = $("#qxn", pop); if (x) x.textContent = count == null ? "—" : num(count); }, () => {});
-    $$("[data-qx]", pop).forEach((o) => o.onclick = () => { const all = o.dataset.qx === "a"; close(); busy(b, () => exportQuotes(b, all, fw)); });
+    $$("[data-qx]", pop).forEach((o) => o.onclick = () => { const all = o.dataset.qx === "a"; close(); busy(b, () => exportQuotes(b, all, fw, pf)); });
   };
 }
-async function exportQuotes(b, all, fw) {
-  const COLS = "id, quote_no, quote_date, created_at, sent_at, to_party, status, subtotal, tax_total, grand_total, owner_id, view_count, customer_response, import_batch, note_internal, items, items_text, items_n";
+async function exportQuotes(b, all, fw, pf = false) {
+  const COLS = pf ? "id, pi_no, created_at, sent_at, to_party, status, subtotal, tax_total, grand_total, owner_id, items"
+    : "id, quote_no, quote_date, created_at, sent_at, to_party, status, subtotal, tax_total, grand_total, owner_id, view_count, customer_response, import_batch, note_internal, items, items_text, items_n";
+  const T = pf ? "proformas" : "quotations", flt = pf ? pfFilter : quoteFilter;
   // count first, then 1,000-row pages, 3 at a time (≈18k quotations ≈ 6 rounds)
-  const { count, error: ce } = await quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }), all);
+  const { count, error: ce } = await flt(sb.from(T).select("id", { count: "exact", head: true }), all);
   if (ce) throw ce;
   const PAGE = 1000, pages = Math.ceil((count || 0) / PAGE), got = new Array(pages);
   let done = 0, next = 0;
   const one = async () => {
     while (next < pages) {
       const i = next++;
-      const { data, error } = await quoteFilter(sb.from("quotations").select(COLS)
-        .order("created_at", { ascending: false }).order("id", { ascending: false }).range(i * PAGE, i * PAGE + PAGE - 1), all);
+      const base = sb.from(T).select(COLS);
+      const { data, error } = await flt((pf ? base : base.order("created_at", { ascending: false })).order("id", { ascending: false }).range(i * PAGE, i * PAGE + PAGE - 1), all);
       if (error) throw error;
       got[i] = data; done += data.length;
       b.textContent = `⏳ ${num(done)} / ${num(count)}`;
@@ -193,16 +205,17 @@ async function exportQuotes(b, all, fw) {
   };
   await Promise.all([one(), one(), one()]);
   const seen = new Set(), rows = got.flat().filter((r) => !seen.has(r.id) && seen.add(r.id));   // a quote added mid-download can shift a row across pages
-  if (!rows.length) return toast(L("Koi quotation nahi mili", "No quotations found"), true);
-  const who = (q) => (q.owner_id ? userName(q.owner_id) : crmMade(q) ? "CRM (renewal)" : erpBy(q) || "");
+  const Name = pf ? "Proformas" : "Quotations";
+  if (!rows.length) return toast(L(`Koi ${T} nahi mili`, `No ${T} found`), true);
+  const who = (q) => (q.owner_id ? userName(q.owner_id) : pf ? "" : crmMade(q) ? "CRM (renewal)" : erpBy(q) || "");
   const stamp = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  const sub = (all ? (isAdmin() ? "All quotations · every employee" : "All quotations") : "Filter: " + fw.join(" · ")) + ` · downloaded by ${S.me?.full_name || ""} on ${stamp}`;
+  const sub = (all ? (isAdmin() ? `All ${T} · every employee` : `All ${T}`) : "Filter: " + fw.join(" · ")) + ` · downloaded by ${S.me?.full_name || ""} on ${stamp}`;
   const { quotesToExcel } = await import("./qxl.js");
-  const blob = await quotesToExcel(rows, who, { title: "Genesis Nova — Quotations", sub });
+  const blob = await quotesToExcel(rows, who, { title: "Genesis Nova — " + Name, sub, pf });
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const tag = all ? "all" : (fw.join("-").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 50) || "filtered");
-  saveBlob(blob, `Quotations-${tag}-${day}.xlsx`);
-  toast(L(`⬇ ${num(rows.length)} quotations Excel mein download ho gayi`, `⬇ ${num(rows.length)} quotations downloaded to Excel`));
+  saveBlob(blob, `${Name}-${tag}-${day}.xlsx`);
+  toast(L(`⬇ ${num(rows.length)} ${T} Excel mein download ho gayi`, `⬇ ${num(rows.length)} ${T} downloaded to Excel`));
 }
 async function loadQuotes(el) {
   const seq = ++qSeq;
@@ -292,10 +305,7 @@ async function loadRenDrafts(el, seq) {
 async function loadProformas(el, seq) {
   let q = sb.from("proformas").select("id, pi_no, picked, items, grand_total, status, sent_at, created_at, owner_id, lead_id, quotation_id, email_id, to_party", { count: "exact" })
     .order("id", { ascending: false }).range(0, QF.n - 1);
-  if (QF.lead) q = q.eq("lead_id", QF.lead);
-  q = applyDates(q, "created_at", QD, true);
-  const term = QF.q.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
-  if (term) q = q.or(`pi_no.ilike."*${term}*",to_party->>name.ilike."*${term}*"`);
+  q = pfFilter(q);
   const { data, error, count } = await q;
   if (seq !== qSeq || !$("#qbody", el)) return;
   if (error) throw error;
@@ -312,6 +322,7 @@ async function loadProformas(el, seq) {
       <td class="sub">${h(userName(p.owner_id))}</td><td class="sub">${h(dOnly(p.sent_at || p.created_at))}</td>
       <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="${h(L("Proforma PDF", "Proforma PDF"))}">👁</button> <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   const total = count ?? data.length;
+  QF.cnt = total;
   $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahe hain · bhejte hi quotation apne aap Won`, `Showing ${num(data.length)} of ${num(total)} · sending one marks its quotation Won`)}</span></div>` : "";
   const pf = (id) => data.find((x) => x.id === +id);
   const quoteOf = async (p) => { const { data: qq, error: e } = await sb.from("quotations").select("*").eq("id", p.quotation_id).single(); if (e) throw e; return qq; };

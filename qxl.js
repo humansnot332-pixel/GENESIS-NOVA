@@ -8,6 +8,7 @@ const BRAND = "0F766E", LINE = "D7DEE6", ZEBRA = "F7F9FB";
 const IST = 5.5 * 3600e3;
 const FMT = { m: '[>=10000000]"₹"##\\,##\\,##\\,##0;[>=100000]"₹"##\\,##\\,##0;"₹"##,##0', n: "#,##0", d: "dd-mmm-yyyy" };
 const STATUS = { draft: "Draft", sent: "Sent", won: "Won ✅", lost: "Lost" };
+const PF_STATUS = { draft: "Draft — not sent", sent: "Sent · Won ✅", cancelled: "Cancelled" };
 function serial(v) {                       // date / timestamp → Excel date number (India time)
   if (!v) return null;
   const dOnly = /^\d{4}-\d{2}-\d{2}$/.test(v), t = Date.parse(dOnly ? v + "T00:00:00Z" : v);
@@ -17,7 +18,7 @@ const clip = (s) => { s = s == null ? "" : String(s); return s.length > 32000 ? 
 const response = (r) => r.customer_response === "accepted" ? "Accepted ✅" : r.customer_response === "changes" ? "Wants changes"
   : r.view_count ? "Seen, no reply" : r.status === "draft" ? "" : "Not opened yet";
 
-/** rows: quotations; who(row) → salesperson name; meta: { title, sub } */
+/** rows: quotations (or proformas with meta.pf); who(row) → salesperson name; meta: { title, sub, pf } */
 export function buildQuotesWorkbook(XLSX, rows, who, meta) {
   const border = { top: { style: "thin", color: { rgb: LINE } }, bottom: { style: "thin", color: { rgb: LINE } }, left: { style: "thin", color: { rgb: LINE } }, right: { style: "thin", color: { rgb: LINE } } };
   const sTitle = { font: { bold: true, sz: 16, color: { rgb: BRAND } } };
@@ -27,7 +28,25 @@ export function buildQuotesWorkbook(XLSX, rows, who, meta) {
   const wb = XLSX.utils.book_new();
   const lines = rows.flatMap((q) => (Array.isArray(q.items) ? q.items : []).map((it, i) => ({ q, it, i })));
   const amt = (it) => (+it.qty || 0) * (+it.price || 0);
-  const SHEETS = [
+  const pf = !!meta.pf, st = (r) => (pf ? PF_STATUS : STATUS)[r.status] || r.status;
+  const SHEETS = pf ? [
+    ["Proformas", rows, [
+      ["Proforma no", (r) => r.pi_no, "t", 16], ["Date", (r) => r.created_at, "d", 12],
+      ["Customer", (r) => r.to_party?.name, "t", 34], ["Contact", (r) => r.to_party?.contact, "t", 18],
+      ["Salesperson", who, "t", 18], ["Status", st, "t", 15],
+      ["Approved items", (r) => (r.items || []).map((x) => (x.sr ? "#" + x.sr + " " : "") + (x.desc || "")).join(" | "), "t", 50],
+      ["Lines", (r) => (r.items || []).length, "n", 7],
+      ["Amount (before GST)", (r) => r.subtotal, "m", 15], ["GST", (r) => r.tax_total, "m", 12], ["Total (with GST)", (r) => r.grand_total, "m", 15],
+      ["Sent on", (r) => r.sent_at, "d", 12],
+    ], [8, 9, 10]],
+    ["Items", lines, [
+      ["Proforma no", (r) => r.q.pi_no, "t", 16], ["Date", (r) => r.q.created_at, "d", 12],
+      ["Customer", (r) => r.q.to_party?.name, "t", 30], ["Salesperson", (r) => who(r.q), "t", 18], ["Status", (r) => st(r.q), "t", 15],
+      ["Quote line #", (r) => r.it.sr ?? r.i + 1, "n", 8], ["Item / description", (r) => r.it.desc, "t", 46], ["HSN/SAC", (r) => r.it.hsn, "t", 10],
+      ["Qty", (r) => +r.it.qty || 0, "n", 7], ["Rate", (r) => +r.it.price || 0, "m", 13], ["Amount (before GST)", (r) => amt(r.it), "m", 15],
+      ["GST %", (r) => (r.it.tax === "" || r.it.tax == null ? null : +r.it.tax), "n", 7],
+    ], [10]],
+  ] : [
     ["Quotations", rows, [
       ["Quote no", (r) => r.quote_no, "t", 16], ["Date", (r) => r.quote_date || r.created_at, "d", 12],
       ["Customer", (r) => r.to_party?.name, "t", 34], ["Contact", (r) => r.to_party?.contact, "t", 18],
