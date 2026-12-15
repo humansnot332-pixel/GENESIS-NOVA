@@ -2889,3 +2889,15 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .rs-cats .chip .rs-pc { opacity: .7; margin-left: 2px; }
 .rs-cats .chip.on .rs-pc { opacity: .85; }
 .chart.rs-pair .axis text { font-size: 12px; }
+.rs-plan .rs-pl-top { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; align-items: end; }
+.rs-pl-l { font-size: 12.5px; }
+.rs-pl-v { font-size: 30px; font-weight: 750; letter-spacing: -.02em; color: var(--rs-1); font-variant-numeric: tabular-nums; }
+.rs-pl-s { font-size: 12.5px; color: var(--tx-2); margin-top: 2px; }
+.rs-pl-k { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.rs-pl-k b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.rs-pl-k span { font-size: 12px; color: var(--mu); }
+.rs-pl-how { font-size: 12.5px; color: var(--tx-2); background: var(--surface-2); border-radius: 9px; padding: 8px 12px; margin: 12px 0; line-height: 1.55; }
+.rs-pl-g { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rs-pl-g h4 { margin: 0 0 4px; font-size: 13px; }
+.rs-pl-n { font-size: 12px; margin-top: 8px; }
+@media (max-width: 760px) { .rs-plan .rs-pl-top, .rs-pl-g { grid-template-columns: 1fr; } }

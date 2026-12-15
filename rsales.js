@@ -88,6 +88,64 @@ function famBars(rows, total) {
   }).join("") || `<div class="empty">${L("Is period mein koi sale nahi", "No sales in this period")}</div>`;
 }
 
+// ---- next month's plan, from real numbers only -------------------------------------------------------
+//  base   = the bigger of (same month last year) and (average of the last 3 full months)
+//  growth = this FY's growth so far (full months only), at least 10% and at most 30%
+//  target = base × (1 + growth), rounded up to ₹10,000; renewals falling due next month are the sure part
+const mkey = (y, m) => { const d = new Date(y, m - 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const mname = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+// split a total by weights into ₹1,000 steps that add up exactly to the total (largest remainder)
+function splitExact(total, ws) {
+  const W = ws.reduce((a, b) => a + b, 0); if (!(W > 0)) return ws.map(() => 0);
+  const unit = 1e3, units = Math.round(total / unit), raw = ws.map((w) => (units * w) / W), fl = raw.map(Math.floor);
+  let left = units - fl.reduce((a, b) => a + b, 0);
+  raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } });
+  return fl.map((u) => u * unit);
+}
+function planOf(d) {
+  const p = d?.plan; if (!p?.month) return null;
+  const by = new Map((d.months || []).map((m) => [m.m, +m.amt || 0])), Y = +p.month.slice(0, 4), M = +p.month.slice(5, 7);
+  const lyK = mkey(Y - 1, M), ly = by.get(lyK) || 0;
+  const l3 = [2, 3, 4].map((k) => mkey(Y, M - k)), avg3 = l3.reduce((s, k) => s + (by.get(k) || 0), 0) / 3;
+  const cur = mkey(Y, M - 1), fy0 = d.fy_start.slice(0, 7);
+  let a = 0, b = 0, full = 0;
+  for (let k = fy0; k < cur; k = mkey(+k.slice(0, 4), +k.slice(5, 7) + 1)) { a += by.get(k) || 0; b += by.get(mkey(+k.slice(0, 4) - 1, +k.slice(5, 7))) || 0; full++; }
+  const g = full && b > 0 ? (a - b) / b : null, gp = Math.min(0.3, Math.max(0.1, g ?? 0.1));
+  const base = Math.max(ly, avg3);
+  if (!(base > 0)) return { month: p.month, empty: true };
+  const target = Math.ceil((base * (1 + gp)) / 1e4) * 1e4, ren = +p.ren_amt || 0;
+  const act = (p.ppl12 || []).filter((x) => x.uid && x.active !== false), actT = act.reduce((s, x) => s + +x.amt, 0);
+  const famT = (p.fam12 || []).reduce((s, x) => s + +x.amt, 0);
+  const pT = splitExact(target, act.map((x) => +x.amt));
+  const fTop = (p.fam12 || []).slice(0, 6), fRest = famT - fTop.reduce((a, x) => a + +x.amt, 0), fW = [...fTop.map((x) => +x.amt), ...(fRest > 0 ? [fRest] : [])], fT = splitExact(target, fW);
+  return { month: p.month, ly, lyK, avg3, l3, g, gp, full, base, target, ren, renN: +p.ren_n || 0, renNo: +p.ren_noamt || 0, newBiz: Math.max(0, target - ren),
+    people: actT > 0 ? act.map((x, i) => ({ name: S.teamById.get(x.uid)?.full_name || userName(x.uid), sh: +x.amt / actT, t: pT[i] })) : [],
+    fams: famT > 0 ? fW.map((w, i) => ({ fam: i < fTop.length ? fTop[i].fam : L("Baaki products", "Other products"), sh: w / famT, t: fT[i] })) : [] };
+}
+function planCard(pl) {
+  if (!pl) return "";
+  const head = `<div class="card-h"><h3>🎯 ${L("Agle mahine ka plan", "Next month's plan")} · ${h(mname(pl.month))}</h3></div>`;
+  if (pl.empty) return `<div class="card sec">${head}<div class="card-b mu">${L("Plan banane ke liye pichhli sales ka data nahi hai.", "Not enough past sales to make a plan.")}</div></div>`;
+  const pct = (x) => (x * 100).toFixed(1) + "%";
+  return `<div class="card sec rs-plan">${head}<div class="card-b">
+    <div class="rs-pl-top">
+      <div><div class="mu rs-pl-l">${L("Target (bina GST)", "Target (without GST)")}</div><div class="rs-pl-v">${h(inr(pl.target))}</div>
+        <div class="rs-pl-s">${pl.ly ? `${delta(pl.target, pl.ly)} ${L("pichhle saal", "vs")} ${h(mname(pl.lyK))} (${h(inr(pl.ly))})` : L("pichhle saal is mahine koi sale nahi thi", "no sales in this month last year")}</div></div>
+      <div class="rs-pl-k"><b>${h(inr(pl.ren))}</b><span>${L("Renewals due", "Renewals due")}: ${num(pl.renN)}${pl.renNo ? ` · ${num(pl.renNo)} ${L("ka amount nahi bhara", "without amount")}` : ""}</span></div>
+      <div class="rs-pl-k"><b>${h(inr(pl.newBiz))}</b><span>${L("Naya business chahiye", "New business needed")}</span></div>
+    </div>
+    <div class="rs-pl-how">ℹ️ ${L("Kaise nikala", "How")}: ${L("base", "base")} = ${L("bada wala", "the bigger of")} ${h(mname(pl.lyK))} (${h(inr(pl.ly))}) ${L("ya pichhle 3 poore mahinon ka average", "or the last 3 full months' average")} (${h(inr(Math.round(pl.avg3)))}) → ${h(inr(Math.round(pl.base)))}.
+      ${L("Growth", "Growth")} ${h(pct(pl.gp))}: ${pl.g == null ? L("is saal ka data kam hai, isliye 10%", "too little data this year, so 10%") : `${L("is saal ab tak ki growth", "this year's growth so far")} ${h(pct(pl.g))} (${num(pl.full)} ${L("poore mahine", "full months")})${pl.g < 0.1 ? L(", kam se kam 10% rakha", ", raised to the 10% minimum") : pl.g > 0.3 ? L(", 30% tak hi rakha", ", capped at 30%") : ""}`}.</div>
+    <div class="rs-pl-g">
+      ${pl.people.length ? `<div><h4>${L("Kisko kitna", "Per person")}</h4><table class="tbl"><thead><tr><th>${L("Naam", "Name")}</th><th class="num">${L("12 mahine ka hissa", "12-month share")}</th><th class="num">Target</th></tr></thead><tbody>
+        ${pl.people.map((x) => `<tr style="cursor:default"><td>${h(x.name)}</td><td class="num">${pct(x.sh)}</td><td class="num"><b>${h(inr(x.t))}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${pl.fams.length ? `<div><h4>${L("Kis product se", "Per product")}</h4><table class="tbl"><thead><tr><th>${L("Product", "Product")}</th><th class="num">${L("12 mahine ka hissa", "12-month share")}</th><th class="num">Target</th></tr></thead><tbody>
+        ${pl.fams.map((x) => `<tr style="cursor:default"><td>${h(x.fam)}</td><td class="num">${pct(x.sh)}</td><td class="num"><b>${h(inr(x.t))}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+    </div>
+    <div class="mu rs-pl-n">${L("Logon aur products ka target pichhle 12 poore mahinon ki sales ke hisaab se baanta gaya hai. Purane (ERP) log isme nahi hain.", "Per-person and per-product targets are split by the last 12 full months of sales. Former (ERP) staff are left out.")}</div>
+  </div></div>`;
+}
+
 // ---- who sold it: people → teams ------------------------------------------------------------------
 function teamsOf(people) {
   const FORMER = L("Purane log (ERP)", "Former staff (ERP)"), NOTEAM = L("Team nahi di", "No team");
@@ -113,7 +171,6 @@ export async function viewSalesReport(el, { openLead } = {}) {
   const ytdA = pairs.reduce((s, r) => s + (r.a || 0), 0), ytdB = pairs.reduce((s, r) => s + (r.a == null ? 0 : r.b), 0);
   const best = pairs.filter((r) => r.a != null).sort((a, b) => b.a - a.a)[0];
   const teams = teamsOf(d?.people), mgr = isMgr();
-  const medal = new Map(teams.flatMap((x) => x.people).filter((p) => p.amt > 0).sort((a, b) => b.amt - a.amt).slice(0, 3).map((p, i) => [p, ["🥇", "🥈", "🥉"][i]]));
   const famAll = d?.families || [], catTot = CATS.map((c) => ({ c, v: famAll.filter((f) => f.cat === c).reduce((s, f) => s + +f.amt, 0) })).filter((x) => x.v > 0);
   const fams = famAll.filter((f) => !F.cat || f.cat === F.cat), famTop = fams.slice(0, 12), famRest = fams.slice(12);
   if (famRest.length) famTop.push({ fam: L(`Baaki ${famRest.length}`, `${famRest.length} more`), cat: "", amt: famRest.reduce((s, f) => s + +f.amt, 0), renew: famRest.reduce((s, f) => s + +f.renew, 0), n: famRest.reduce((s, f) => s + +f.n, 0) });
@@ -130,8 +187,9 @@ export async function viewSalesReport(el, { openLead } = {}) {
       <div class="card kpi"><div class="l">${L("Average deal", "Average deal")}</div><div class="v">${h(inrShort(t.n ? tot / t.n : 0))}</div><div class="s">${L("ek deal ka", "per deal")}</div></div>
       <div class="card kpi"><div class="l">${L("Renewal ka hissa", "Renewal share")}</div><div class="v">${share(famAll.reduce((s, f) => s + +f.renew, 0), tot)}</div><div class="s">${L("baaki naya business", "rest is new business")}</div></div>
     </div>
+    ${planCard(planOf(d))}
 
-    <div class="card"><div class="card-h"><h3>📅 ${L("Month-wise compare", "Month-wise compare")}</h3><span class="sp"></span>
+    <div class="card sec"><div class="card-h"><h3>📅 ${L("Month-wise compare", "Month-wise compare")}</h3><span class="sp"></span>
         <span class="rs-leg"><i class="cur"></i>${h(la)}</span><span class="rs-leg"><i class="prev"></i><select id="rsVs" class="rs-vs" aria-label="${L("Kis saal se compare", "Compare with")}">${[1, 2].map((k) => `<option value="${k}" ${F.vs === k ? "selected" : ""}>${fyName(fyY - k)}</option>`).join("")}</select></span>${tblBtn("mo")}</div>
       <div class="card-b">
         <div class="rs-sum">${L("Saal abhi tak", "Year to date")}: <b>${h(inr(ytdA))}</b> vs <b>${h(inr(ytdB))}</b> ${L("pichhle saal ke isi mahinon mein", "in the same months last year")} ${delta(ytdA, ytdB)}${best && best.a > 0 ? ` · ${L("Sabse achha mahina", "Best month")}: <b>${best.l}</b> (${h(inrShort(best.a))})` : ""}</div>
@@ -144,7 +202,7 @@ export async function viewSalesReport(el, { openLead } = {}) {
       <div class="card"><div class="card-h"><h3>👥 ${mgr ? L("Team-wise sales", "Team-wise sales") : L("Meri sales", "My sales")}</h3><span class="sp"></span><span class="mu rs-tot">${h(inr(tot))}</span></div>
         <div class="tbl-wrap"><table class="tbl rs-ppl"><thead><tr><th>${L("Team / Naam", "Team / Name")}</th><th class="num">${L("Deals", "Deals")}</th><th class="num">${L("Sales", "Sales")}</th><th class="num">${L("Hissa", "Share")}</th><th class="rs-shbar"></th></tr></thead><tbody>
           ${teams.map((tm, ti) => `<tr class="rs-team" data-tg="${ti}"><td><span class="rs-car">▾</span> <b>${h(tm.team)}</b> <span class="mu">· ${tm.people.length}</span></td><td class="num">${num(tm.n)}</td><td class="num"><b>${h(inr(tm.amt))}</b></td><td class="num">${share(tm.amt, tot)}</td><td class="rs-shbar"><span class="trk"><i style="width:${tot ? (tm.amt / tot) * 100 : 0}%"></i></span></td></tr>
-            ${tm.people.sort((a, b) => b.amt - a.amt).map((p) => `<tr class="rs-p" data-tp="${ti}" style="cursor:default"><td>${medal.get(p) || "<span class=rs-dot></span>"} ${h(p.name)}${p.former ? ` <span class="rs-tag">ERP</span>` : ""}</td><td class="num">${num(p.n)}</td><td class="num">${h(inr(p.amt))}</td><td class="num">${share(p.amt, tot)}</td><td class="rs-shbar"><span class="trk"><i class="p" style="width:${tot ? (p.amt / tot) * 100 : 0}%"></i></span></td></tr>`).join("")}`).join("") || `<tr><td colspan="5" class="empty">${L("Is period mein koi sale nahi", "No sales in this period")}</td></tr>`}
+            ${tm.people.sort((a, b) => b.amt - a.amt).map((p) => `<tr class="rs-p" data-tp="${ti}" style="cursor:default"><td>${h(p.name)}${p.former ? ` <span class="rs-tag">ERP</span>` : ""}</td><td class="num">${num(p.n)}</td><td class="num">${h(inr(p.amt))}</td><td class="num">${share(p.amt, tot)}</td><td class="rs-shbar"><span class="trk"><i class="p" style="width:${tot ? (p.amt / tot) * 100 : 0}%"></i></span></td></tr>`).join("")}`).join("") || `<tr><td colspan="5" class="empty">${L("Is period mein koi sale nahi", "No sales in this period")}</td></tr>`}
         </tbody></table></div>
         ${mgr && noTeam ? `<div class="rs-note">💡 ${L(`${noTeam.people.length} logon ki team set nahi hai. Team page pe team do, tab team-wise sahi dikhega.`, `${noTeam.people.length} people have no team. Set their team on the Team page to see them under it.`)}</div>` : ""}
       </div>

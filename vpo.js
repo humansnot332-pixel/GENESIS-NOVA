@@ -91,9 +91,22 @@ async function viewVendors(el) {
   const rows = (data || []).filter((v) => (!vc || (vc === "-" ? !supOf[v.id] : (supOf[v.id] || []).some((x) => ckey(x.category) === vc)))
     && (!q.length || q.every((w) => [v.code, v.name, v.contact, v.email, v.phone, v.area, v.city, v.gstin, ...(supOf[v.id] || []).map((x) => [supTxt(x), x.contact, x.phone].join(" "))].join(" ").toLowerCase().includes(w))));
   const noCat = (data || []).filter((v) => !supOf[v.id]).length;
+  // the vendor's number, plus this category's own number when it is a different one
+  const digits = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+  const phoneCell = (v) => {
+    const main = v.phone ? String(v.phone).split(",")[0].trim() : "", seen = new Set([digits(main)]), extra = [];
+    if (vc && vc !== "-") (supOf[v.id] || []).filter((x) => ckey(x.category) === vc && x.phone).forEach((x) => { const k = digits(x.phone); if (k && !seen.has(k)) { seen.add(k); extra.push(String(x.phone).trim()); } });
+    const a = (p) => `<a href="tel:${h(telOf(p))}" data-stop>${h(p)}</a>`;
+    const list = [main, ...extra].filter(Boolean);
+    return (list.length ? list.map((p, i) => i ? `<div class="sub">${a(p)}</div>` : a(p)).join("") : "") + (v.landline ? `<div class="sub">${h(v.landline)}</div>` : "") || `<span class="mu">—</span>`;
+  };
   const supCell = (v) => {
     const all = supOf[v.id] || [];
-    if (vc && vc !== "-") return all.filter((x) => ckey(x.category) === vc).map((x) => `<div class="vsl"><b>${h(x.products || x.category)}</b>${x.contact || x.phone ? ` <span class="sub">${h(x.contact || "")}${x.phone ? ` · <a href="tel:${h(telOf(x.phone))}" data-stop>${h(x.phone)}</a>` : ""}</span>` : ""}</div>`).join("");
+    // v251 · this category's person only — the number has its own Phone column; the product text only when it says more than the category
+    if (vc && vc !== "-") return all.filter((x) => ckey(x.category) === vc).map((x) => {
+      const who = x.contact || v.contact || "", prod = x.products && ckey(x.products) !== ckey(x.category) ? x.products : "";
+      return `<div class="vsl">${who ? `<b>${h(who)}</b>` : `<span class="mu">—</span>`}${prod ? `<div class="sub">${h(prod)}</div>` : ""}</div>`;
+    }).join("") || `<span class="mu">—</span>`;
     const seen = new Set(), chips = [];
     all.forEach((x) => { const t = supTxt(x), k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); chips.push(`<span class="badge acc">${h(t)}</span>`); } });
     return chips.length ? `<div class="vchips">${chips.join("")}</div>` : `<span class="mu">—</span>`;
@@ -103,10 +116,10 @@ async function viewVendors(el) {
     <div class="toolbar"><input class="input grow" id="vq" placeholder="${h(L("Vendor / contact / area / GSTIN / kya deta hai search…", "Search vendor / contact / area / GSTIN / what they supply…"))}" value="${h(el.dataset.vq || "")}">
     <span class="mu">${(rows.length).toLocaleString("en-IN")} vendors</span></div>
     ${catList.length ? catPanel(catList, vc, noCat, (data || []).length) : ""}
-  <div class="card"><div class="tbl-wrap">${!rows.length ? `<div class="empty"><b>${L("Koi vendor nahi mila", "No vendor found")}</b></div>` : `<table class="tbl"><thead><tr><th>Vendor</th><th>${vc && vc !== "-" ? h(cats[vc]?.name || "") + " — " + L("kaun / phone", "who / phone") : L("Kya deta hai", "Supplies")}</th><th>${L("Phone", "Phone")}</th><th>Email</th><th>${L("Area", "Area")}</th><th>GSTIN</th><th class="num">POs</th>${mgr ? `<th class="num">🔒 ${L("Prices", "Prices")}</th>` : ""}</tr></thead><tbody>
+  <div class="card"><div class="tbl-wrap">${!rows.length ? `<div class="empty"><b>${L("Koi vendor nahi mila", "No vendor found")}</b></div>` : `<table class="tbl"><thead><tr><th>Vendor</th><th>${vc && vc !== "-" ? h(cats[vc]?.name || "") + " — " + L("kaun", "who") : L("Kya deta hai", "Supplies")}</th><th>${L("Phone", "Phone")}</th><th>Email</th><th>${L("Area", "Area")}</th><th>GSTIN</th><th class="num">POs</th>${mgr ? `<th class="num">🔒 ${L("Prices", "Prices")}</th>` : ""}</tr></thead><tbody>
     ${rows.slice(0, 500).map((v) => `<tr data-vd="${v.id}"><td><div class="co">${h(v.name)}${v.active === false ? ` <span class="badge bad">${L("Band", "Inactive")}</span>` : ""}</div><div class="sub">${h([v.code, v.contact].filter(Boolean).join(" · "))}</div></td>
       <td>${supCell(v)}</td>
-      <td style="white-space:nowrap">${v.phone ? `<a href="tel:${h(telOf(v.phone))}" data-stop>${h(String(v.phone).split(",")[0])}</a>` : ""}${v.landline ? `<div class="sub">${h(v.landline)}</div>` : ""}</td>
+      <td style="white-space:nowrap">${phoneCell(v)}</td>
       <td class="sub">${v.email ? `<a href="mailto:${h(v.email)}" data-stop>${h(v.email)}</a>` : "—"}</td>
       <td class="sub">${h([v.area, v.city && v.city !== v.area ? v.city : "", v.pincode].filter(Boolean).join(", ") || "—")}</td>
       <td class="mono sub">${h(v.gstin || "—")}</td><td class="num">${poN[v.id] || ""}</td>${mgr ? `<td class="num">${prN[vk(v.name)] || ""}</td>` : ""}</tr>`).join("")}</tbody></table>`}</div></div>

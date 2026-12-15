@@ -55,6 +55,9 @@ declare
   today date := (now() at time zone 'Asia/Kolkata')::date;
   fy0 date := make_date(extract(year from today)::int - case when extract(month from today) < 4 then 1 else 0 end, 4, 1);  -- this FY's 1 April
   len int; pf date; pt date;
+  cm date := date_trunc('month', today)::date;                 -- this month's 1st
+  nm date := (date_trunc('month', today) + interval '1 month')::date;   -- next month: the plan is for it
+  m12 date := (date_trunc('month', today) - interval '12 months')::date;  -- the last 12 full months
 begin
   if auth.uid() is null or not public.is_active() then raise exception 'Permission denied'; end if;
   -- the period just before, of the same length, and the same period a year earlier (for the growth arrows)
@@ -101,7 +104,18 @@ begin
     'customers', coalesce((select jsonb_agg(z) from (
         select max(lead_id) lead_id, (array_agg(cname order by d desc))[1] name, sum(amt) amt, count(distinct id) n
           from f group by ck order by sum(amt) desc limit 10) z), '[]'::jsonb),
-    'months', coalesce((select jsonb_agg(jsonb_build_object('m', m, 'amt', amt, 'n', n) order by m) from mo), '[]'::jsonb))
+    'months', coalesce((select jsonb_agg(jsonb_build_object('m', m, 'amt', amt, 'n', n) order by m) from mo), '[]'::jsonb),
+    -- next month's plan: renewals that fall due then (sure business) + who / what sold in the last 12 full months
+    'plan', jsonb_build_object(
+      'month', to_char(nm, 'YYYY-MM'),
+      'ren_n', (select count(*) from renewals r where r.status in ('active', 'unconfirmed') and r.end_date >= nm and r.end_date < (nm + interval '1 month')::date),
+      'ren_amt', (select coalesce(sum(r.amount), 0) from renewals r where r.status in ('active', 'unconfirmed') and r.end_date >= nm and r.end_date < (nm + interval '1 month')::date),
+      'ren_noamt', (select count(*) from renewals r where r.status in ('active', 'unconfirmed') and r.end_date >= nm and r.end_date < (nm + interval '1 month')::date and coalesce(r.amount, 0) = 0),
+      'fam12', coalesce((select jsonb_agg(z order by z.amt desc) from (
+          select public.prod_family(descr) fam, sum(amt) amt from wp where d >= m12 and d < cm group by 1) z), '[]'::jsonb),
+      'ppl12', coalesce((select jsonb_agg(jsonb_build_object('uid', z.uid, 'erp', z.erp_by, 'amt', z.amt, 'active', pr.active, 'team_id', pr.team_id) order by z.amt desc)
+          from (select uid, max(erp_by) erp_by, sum(amt) amt from wp where d >= m12 and d < cm group by uid, case when uid is null then erp_by end) z
+          left join profiles pr on pr.id = z.uid), '[]'::jsonb)))
   into res;
   return res;
 end $$;
