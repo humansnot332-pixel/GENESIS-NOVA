@@ -373,14 +373,20 @@ ACT.delQuote = async (t) => {
       ${has.map((x) => `<label class="qdel-r ${ok(x) ? "" : "off"}"><input type="checkbox" data-qk="${x}" ${ok(x) ? "checked" : "disabled"}>
         <span><b>${h(KIND[x][0])}</b> <span class="mu">${k[x].map((r) => h(r.no || "#" + r.id) + (r.status ? " · " + h(r.status) : "") + (r.invoices ? " · " + r.invoices + " invoice" : "")).join(", ")}</span>
         ${ok(x) ? "" : `<br><span class="mu">🔒 ${h(KIND[x][2])}</span>`}</span></label>`).join("")}
-      <div class="qdel-f"><button type="button" class="btn sm ghost" data-qall>☑ ${L("Sab chuno (pura delete)", "Select all (delete everything)")}</button><button type="button" class="btn sm ghost" data-qnone>☐ ${L("Sirf quotation", "Quotation only")}</button></div>
+      <div class="qdel-f" role="group" aria-label="${h(L("Jaldi chuno", "Quick pick"))}"><button type="button" class="qdel-o bad" data-qall aria-pressed="false">🗑 ${L("Sab saath mein delete", "Delete all of it")}</button><button type="button" class="qdel-o" data-qnone aria-pressed="false">📄 ${L("Sirf quotation", "Quotation only")}</button></div>
       <div class="mu qdel-n">${L("Jo tick nahi kiya woh rahega — bas quotation se link hat jayega.", "Anything left unticked stays — only its link to the quotation goes.")}</div></div>` : "";
   const pick = await confirmBox(L(`Quotation ${no}${co ? " (" + co + ")" : ""} permanently delete karni hai?`, `Delete quotation ${no}${co ? " (" + co + ")" : ""} permanently?`),
     L("Haan, delete karo", "Yes, delete"), { danger: true, icon: "🗑", title: L("Quotation delete", "Delete quotation"), extra, focusNo: !!has.length,
       onMount: (w) => {
-        const boxes = () => [...w.querySelectorAll("[data-qk]:not(:disabled)")];
-        w.querySelector("[data-qall]")?.addEventListener("click", () => boxes().forEach((c) => (c.checked = true)));
-        w.querySelector("[data-qnone]")?.addEventListener("click", () => boxes().forEach((c) => (c.checked = false)));
+        const boxes = () => [...w.querySelectorAll("[data-qk]:not(:disabled)")], ba = w.querySelector("[data-qall]"), bn = w.querySelector("[data-qnone]");
+        // the two quick-pick buttons light up to match the ticks (all ticked / none ticked / a mix → neither)
+        const sync = () => { const b = boxes(), on = b.filter((c) => c.checked).length;
+          ba?.classList.toggle("on", !!b.length && on === b.length); ba?.setAttribute("aria-pressed", String(!!b.length && on === b.length));
+          bn?.classList.toggle("on", on === 0); bn?.setAttribute("aria-pressed", String(on === 0)); };
+        ba?.addEventListener("click", () => { boxes().forEach((c) => (c.checked = true)); sync(); });
+        bn?.addEventListener("click", () => { boxes().forEach((c) => (c.checked = false)); sync(); });
+        boxes().forEach((c) => c.addEventListener("change", sync));
+        sync();
       },
       collect: (w) => Object.fromEntries([...w.querySelectorAll("[data-qk]")].map((c) => [c.dataset.qk, c.checked])) });
   if (!pick) return;

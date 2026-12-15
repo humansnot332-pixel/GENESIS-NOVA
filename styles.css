@@ -1420,7 +1420,14 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qdel-r { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
 .qdel-r input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--bad, #dc2626); flex: none; }
 .qdel-r.off { opacity: .7; cursor: default; }
-.qdel-f { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.qdel-f { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.qdel-o { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink, inherit); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.qdel-o:hover { border-color: var(--line-2); background: var(--surface-2); }
+.qdel-o:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qdel-o.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); }
+.qdel-o.bad.on { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+@media (max-width: 380px) { .qdel-f { grid-template-columns: 1fr; } }
 .qdel-n { font-size: 12px; margin-top: 6px; }
 .cfm-f { display: flex; gap: 10px; } .cfm-f .btn { flex: 1; height: 40px; }
 .btn.cfm-bad { background: var(--bad, #dc2626); border-color: var(--bad, #dc2626); color: #fff; } .btn.cfm-bad:hover { filter: brightness(.94); }
