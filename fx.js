@@ -21,7 +21,9 @@ export function celebrate(from) {
   const c = cv.getContext("2d"); c.scale(dpr, dpr);
   const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
   const ox = r && r.width ? r.left + r.width / 2 : W / 2, oy = r && r.height ? r.top + r.height / 2 : H * 0.38;
-  const cols = ["#0f766e", "#14b8a6", "#f59e0b", "#f43f5e", "#6366f1", "#22c55e", "#facc15"];
+  // festival days (festui.js sets <html data-fest>): the festival's own colours
+  const cols = { christmas: ["#f8fafc", "#e9c46a", "#d4a640", "#b91c1c", "#15803d"], newyear: ["#e9c46a", "#f5d98b", "#ffffff", "#93c5fd", "#1e3a8a"] }[document.documentElement.dataset.fest]
+    || ["#0f766e", "#14b8a6", "#f59e0b", "#f43f5e", "#6366f1", "#22c55e", "#facc15"];
   const N = W < 640 ? 70 : 110;
   const P = Array.from({ length: N }, (_, i) => {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1, v = 6 + Math.random() * 9;

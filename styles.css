@@ -2928,3 +2928,32 @@ button.pc-li { cursor: pointer; } button.pc-li:hover { background: var(--hover);
 .rs-pl-g h4 { margin: 0 0 4px; font-size: 13px; }
 .rs-pl-n { font-size: 12px; margin-top: 8px; }
 @media (max-width: 760px) { .rs-plan .rs-pl-top, .rs-pl-g { grid-template-columns: 1fr; } }
+
+/* ===================================================================== v258 · festive CRM look (festui.js) — screens only */
+html[data-fest] .top { box-shadow: inset 0 2px 0 #d4a640; }
+html[data-fest="christmas"] .nlogo-s { background: linear-gradient(145deg, #14532d, #0f3d2e); box-shadow: 0 0 0 1px #d4a64055, 0 0 14px #e9c46a44; }
+html[data-fest="newyear"] .nlogo-s { background: linear-gradient(145deg, #1e3a8a, #0b1730); box-shadow: 0 0 0 1px #d4a64055, 0 0 14px #e9c46a44; }
+.fhero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 20px 24px; margin-bottom: 18px;
+  border-radius: 16px; color: #f4f7f5; isolation: isolate; box-shadow: 0 1px 2px #0000000f, 0 8px 24px -12px #0000004d; }
+.fh-christmas { background: radial-gradient(120% 140% at 85% 0%, #1f6b4f 0%, transparent 55%), linear-gradient(120deg, #0b2a1f 0%, #10382a 55%, #0d2f23 100%); }
+.fh-newyear { background: radial-gradient(120% 140% at 85% 0%, #24427e 0%, transparent 55%), linear-gradient(120deg, #0a1428 0%, #111f40 55%, #0b1730 100%); }
+.fhero::after { content: ""; position: absolute; inset: 6px; border: 1px solid #e9c46a2e; border-radius: 12px; pointer-events: none; z-index: 0; }
+.fh-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.fh-art { position: relative; flex: none; align-self: flex-end; width: 270px; height: 119px; margin: -20px 0 -20px; color: #e9c46a; z-index: 0; pointer-events: none; }
+.fh-star { transform-box: fill-box; transform-origin: center; animation: fh-tw 3.2s ease-in-out infinite; }
+.fh-burst { opacity: .75; } .fh-yr { font: 600 64px/1 Georgia, "Times New Roman", serif; fill: #e9c46a; opacity: .14; letter-spacing: -1px; }
+@keyframes fh-tw { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
+.fh-txt { position: relative; z-index: 1; min-width: 0; flex: 1; }
+.fh-tag { font: 600 11px/1 Inter, system-ui, sans-serif; letter-spacing: 2.2px; text-transform: uppercase; color: #e9c46a; margin-bottom: 9px; }
+.fhero h2 { margin: 0; font: 400 28px/1.15 Georgia, "Times New Roman", serif; color: #fff; letter-spacing: .2px; }
+.fh-sub { margin-top: 7px; font-size: 13.5px; color: #c9d8d1; }
+.fh-newyear .fh-sub { color: #c8d3ea; }
+.fh-acts { position: relative; z-index: 1; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.fh-acts .btn { background: #ffffff14; border-color: #ffffff38; color: #fff; backdrop-filter: blur(2px); }
+.fh-acts .btn:hover { background: #ffffff26; }
+.fh-acts .btn.primary { background: #e9c46a; border-color: #e9c46a; color: #1c1a10; }
+.fh-acts .btn.primary:hover { background: #f1d48a; }
+@media (max-width: 1100px) { .fh-art { width: 200px; height: 88px; } }
+@media (max-width: 900px) { .fh-art { display: none; } }
+@media (max-width: 640px) { .fhero { flex-direction: column; align-items: stretch; padding: 18px; } .fhero h2 { font-size: 23px; } .fh-acts { justify-content: stretch; } .fh-acts .btn { flex: 1; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .fh-star { animation: none; } }

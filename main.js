@@ -6,6 +6,7 @@ import {
 } from "./core.js";
 
 import * as FX from "./fx.js";
+import { applyFestUi, festHeroHtml, wireFestHero } from "./festui.js";
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as SF from "./safety.js";
@@ -463,6 +464,7 @@ addEventListener("focus", () => reloadMe());
 
 function renderShell() {
   FX.initFx();
+  applyFestUi(S.settings);
   PAGE_CACHE.clear();
   root.innerHTML = `
   <div class="app">
@@ -1051,9 +1053,12 @@ VIEWS.dashboard = async (el) => {
   const lbMax = Math.max(1, ...lb.map((x) => x.c));
   const drOn = dateActive(DD), bs = drOn ? r.by_status || {} : s.by_status || {};
 
+  // festival days: the greeting becomes the festive card (festui.js); otherwise the plain line
+  const fest = applyFestUi(S.settings), first = S.me.full_name.split(" ")[0];
+  const dashActs = `${isMgr() ? `<button class="btn" data-act="announce">📢 Announcement</button>` : ""}<a class="btn primary" href="#/today">${ic("phone")} Calling shuru karo</a>`;
   el.innerHTML = `
-  <div class="row" style="margin-bottom:16px"><div><h2 style="margin:0;font-size:20px">${L("Namaste", "Hello")}, ${h(S.me.full_name.split(" ")[0])} 👋</h2><div class="mu">${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div></div>
-    <div class="right row">${isMgr() ? `<button class="btn" data-act="announce">📢 Announcement</button>` : ""}<a class="btn primary" href="#/today">${ic("phone")} Calling shuru karo</a></div></div>
+  ${fest ? festHeroHtml(fest, first, dashActs) : `<div class="row" style="margin-bottom:16px"><div><h2 style="margin:0;font-size:20px">${L("Namaste", "Hello")}, ${h(first)} 👋</h2><div class="mu">${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div></div>
+    <div class="right row">${dashActs}</div></div>`}
   ${bdayHtml()}
   <div id="dashAtt"></div>
   <div class="kpis">
@@ -1093,6 +1098,7 @@ VIEWS.dashboard = async (el) => {
     </div>
   </div>`;
   wireDateBar(el, "dash", DD, () => VIEWS.dashboard(el));
+  if (fest) wireFestHero(el);
   attP.then((m) => m?.dashCard($("#dashAtt", el), attD)).catch(() => {});     // "Aaj office": who's off / not in / late
 };
 ACT.announce = () => {
