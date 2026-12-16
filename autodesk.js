@@ -134,7 +134,8 @@ export async function wireAutodesk(el, { openLead } = {}) {
       ...act.map((r) => [r.company, r.product, r.end_date, r.start_date || "", r.qty ?? "", "Subscription", r.admin_email || "",
         `Autodesk #${r.sub_id}${r.ref_no ? " · " + r.ref_no : ""}${r.cust_csn ? " · CSN " + r.cust_csn : ""}`])];
     const { renewalUpload } = await import("./renup.js");
-    renewalUpload(again, { name: `Autodesk ${envName} · ${act.length} subscriptions`, tag: "Autodesk", sheets: [{ name: "Autodesk", rows: sheet }] });
+    renewalUpload(again, { name: `Autodesk ${envName} · ${act.length} subscriptions`, tag: "Autodesk", sheets: [{ name: "Autodesk", rows: sheet }],
+      readOnly: env === "stg" ? L("Ye Staging (test) ka data hai — sirf dekhne ke liye. Renewals mein Import tab hoga jab upar Live chuna ho.", "This is Staging (test) data — for a look only. Import into Renewals works once Live is chosen above.") : "" });
   });
   const save = $("#adskSave", card);
   if (save) save.onclick = (e) => busy(e.target, async () => {

@@ -97,7 +97,9 @@ export async function renewalUpload(done, preset) {
           if (l.gstin) byGst.set(String(l.gstin).toUpperCase().replace(/\s/g, ""), l);
           const d = String(l.email || "").split("@")[1]?.toLowerCase(); if (d && !FREE.test(d)) (byDom.get(d) || byDom.set(d, []).get(d)).push(l);
         }
-        ctx = { leads, rens: rens || [], byKey, byGst, byDom };
+        // sorted name keys, so a near-name check is a quick binary search instead of a pass over every lead
+        const keys = [...byKey.keys()].filter((k) => k.length >= 6).sort();
+        ctx = { leads, rens: rens || [], byKey, byGst, byDom, keys };
       }
       build(); draw();
       // the file is in: the big drop box gives its room to the preview
@@ -126,7 +128,13 @@ export async function renewalUpload(done, preset) {
     const ex = ctx.byKey.get(k);
     if (ex?.length) return { lead: ex.slice().sort((a, b) => (b.status === "won") - (a.status === "won") || a.id - b.id)[0], how: L("naam", "name") };
     if (k.length >= 6) {   // "Kalpataru Projects International" ↔ "Kalpataru Projects International Ltd (Mumbai)"
-      const near = ctx.leads.filter((l) => { const lk = coKey(l.company); return lk.length >= 6 && (lk.startsWith(k + " ") || k.startsWith(lk + " ")); });
+      const near = [], ks = ctx.keys, pre = k + " ";
+      // longer CRM names that start with this one
+      let lo = 0, hi = ks.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (ks[mid] < pre) lo = mid + 1; else hi = mid; }
+      for (let i = lo; i < ks.length && ks[i].startsWith(pre) && near.length < 2; i++) near.push(...ctx.byKey.get(ks[i]));
+      // shorter CRM names this one starts with
+      for (let i = k.indexOf(" "); i > 0 && near.length < 2; i = k.indexOf(" ", i + 1)) { const lk = k.slice(0, i); if (lk.length >= 6) near.push(...(ctx.byKey.get(lk) || [])); }
       if (near.length === 1) return { lead: near[0], how: L("milta-julta naam", "similar name"), fuzzy: true };
     }
     return null;
@@ -180,8 +188,9 @@ export async function renewalUpload(done, preset) {
       ${plan.length > 300 && show.length === 300 ? `<div class="mu" style="font-size:12px">${L("Pehli 300 lines dikh rahi hain", "Showing the first 300 lines")}</div>` : ""}
       <div class="banner" style="margin:12px 0 0">ℹ️ <div>${L(`<b>${cnt("new")}</b> naye renewal banenge, <b>${cnt("update")}</b> ki date / amount badlegi. Date badalte hi reminders nayi date se chalenge. Import ke baad <b>Undo</b> bhi kar sakte ho.`, `<b>${cnt("new")}</b> new renewals, <b>${cnt("update")}</b> date / amount updates. Reminders follow the new dates. You can <b>Undo</b> after importing.`)}
         ${cnt("nolead") ? `<br>${L(`${cnt("nolead")} line ki company CRM mein nahi mili — wo chhod di jayengi (naam theek karke dobara upload kar sakte ho).`, `${cnt("nolead")} line(s) have a company that is not in the CRM — they are skipped (fix the name and upload again).`)}` : ""}</div></div>`;
-    $("#ruGo", m).disabled = !todo;
-    $("#ruGo", m).textContent = todo ? L(`Import karo (${todo})`, `Import (${todo})`) : L("Import karo", "Import");
+    $("#ruGo", m).disabled = !todo || !!preset?.readOnly;
+    $("#ruGo", m).textContent = preset?.readOnly ? L("Import sirf Live se", "Import only from Live") : todo ? L(`Import karo (${todo})`, `Import (${todo})`) : L("Import karo", "Import");
+    if (preset?.readOnly) box.insertAdjacentHTML("beforeend", `<div class="banner warn" style="margin:10px 0 0">🧪 <div>${h(preset.readOnly)}</div></div>`);
     $("#ruSh", m)?.addEventListener("change", (e) => { pickSheet(+e.target.value); build(); draw(); });
     $$("[data-col]", box).forEach((s) => s.onchange = () => { const v = s.value; if (v === "") delete map[s.dataset.col]; else map[s.dataset.col] = +v; build(); draw(); });
     $$("[data-v]", box).forEach((b) => b.onclick = () => { view = b.dataset.v; draw(); });
