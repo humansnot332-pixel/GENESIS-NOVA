@@ -1356,6 +1356,8 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .adsk-ck li.ok span { background: var(--good, #16a34a); border-color: var(--good, #16a34a); color: #fff; }
 .adsk-form { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; } .adsk-form .f { margin-top: 0; }
 .adsk-tip { font-size: 12.5px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.adsk-sync { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 14px 0 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.adsk-sync-l { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--tx-2); min-width: 0; } .adsk-sync .bt { color: var(--bad, #dc2626); }
 @media (max-width: 760px) { .adsk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .adsk-steps, .adsk-conn { grid-template-columns: 1fr; } }
 
 /* automation log: 5 shown, the rest behind a dropdown */

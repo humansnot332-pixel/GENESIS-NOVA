@@ -49,11 +49,12 @@ async function allLeads() {
   return out;
 }
 
-export async function renewalUpload(done) {
+// preset = { name, tag, sheets } — rows that come from somewhere other than a file (Autodesk sync)
+export async function renewalUpload(done, preset) {
   if (!isMgr()) return toast(L("Sirf Manager / Admin upload kar sakte hain", "Only a Manager / Admin can upload"), true);
   const m = modal({
-    title: L("⬆️ Renewals — Excel se update", "⬆️ Renewals — update from Excel"), wide: true,
-    body: `<p class="mu" style="margin:0 0 10px;font-size:13px">${L("Autodesk / Microsoft / Adobe portal ki subscription report, ya apni AMC Excel daalo. Har line customer aur product se match hogi — <b>pehle preview dikhega</b>, phir hi kuch badlega.", "Drop the subscription report from the Autodesk / Microsoft / Adobe portal, or your own AMC sheet. Each line is matched to a customer and product — <b>you see a preview first</b>; nothing changes until you import.")}</p>
+    title: preset ? L("🅰️ Autodesk → Renewals — preview", "🅰️ Autodesk → Renewals — preview") : L("⬆️ Renewals — Excel se update", "⬆️ Renewals — update from Excel"), wide: true,
+    body: `<p class="mu" style="margin:0 0 10px;font-size:13px">${preset ? L("Autodesk se aayi har active subscription CRM ke customer aur renewal se mila di gayi hai. <b>Abhi kuch nahi badla</b> — Import dabane pe hi badlega, aur Undo bhi milega.", "Every active subscription from Autodesk is matched to a CRM customer and renewal. <b>Nothing has changed yet</b> — only Import writes, and you can Undo.") : L("Autodesk / Microsoft / Adobe portal ki subscription report, ya apni AMC Excel daalo. Har line customer aur product se match hogi — <b>pehle preview dikhega</b>, phir hi kuch badlega.", "Drop the subscription report from the Autodesk / Microsoft / Adobe portal, or your own AMC sheet. Each line is matched to a customer and product — <b>you see a preview first</b>; nothing changes until you import.")}</p>
       <label class="dropzone" id="ruDrop"><input type="file" id="ruF" accept=".xlsx,.xls,.csv,.txt,.htm,.html,.xml" class="sr">
         <div style="font-size:26px">📄</div><b>${L("File chuno ya yahan chhodo", "Choose a file or drop it here")}</b>
         <div class="mu" style="font-size:12.5px">Excel (.xlsx / .xls) · CSV — ${L("zaroori columns: Company, Product, Expiry date", "needed: Company, Product, Expiry date")}</div></label>
@@ -75,8 +76,12 @@ export async function renewalUpload(done) {
   async function load(f) {
     if (f.size > 15e6) return toast(L("File 15 MB se badi hai", "File is larger than 15 MB"), true);
     const box = $("#ruBody", m); box.innerHTML = `<div class="empty">${L("File padh rahe hain…", "Reading the file…")}</div>`;
+    try { await use(f.name, await readTableFile(f)); } catch (e) { fail(e); box.innerHTML = ""; }
+  }
+  async function use(name, got) {
+    const box = $("#ruBody", m);
     try {
-      fileName = f.name; sheets = await readTableFile(f);
+      fileName = name; sheets = got;
       if (!sheets.length) throw new Error(L("File mein data nahi mila", "No data found in the file"));
       // the sheet whose header names the most of our columns
       let best = 0, bs = -1;
@@ -97,8 +102,10 @@ export async function renewalUpload(done) {
       build(); draw();
       // the file is in: the big drop box gives its room to the preview
       drop.hidden = true; $("#ruTplRow", m).hidden = true; $("#ruFile", m).hidden = false; $("#ruName", m).textContent = fileName;
+      if (preset) $("#ruAgain", m).hidden = true;
     } catch (e) { fail(e); box.innerHTML = ""; }
   }
+  if (preset) use(preset.name, preset.sheets);
   function autoMap(hd) {
     const mp = {}, used = new Set();
     const bad = { company: /product|item|contact|person|email|phone/i, amount: /qty|quantity|seat|user|date/i, end: /start|vendor/i, product: /company|customer|client/i };
@@ -182,7 +189,7 @@ export async function renewalUpload(done) {
 
   $("#ruGo", m).onclick = (e) => busy(e.target, async () => {
     const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-    const tag = `Excel ${today} (${fileName.slice(0, 60)})`;
+    const tag = `${preset?.tag || "Excel"} ${today} (${fileName.slice(0, 60)})`;
     const ins = plan.filter((p) => p.st === "new"), upd = plan.filter((p) => p.st === "update");
     const added = [], before = [];
     // new renewals
