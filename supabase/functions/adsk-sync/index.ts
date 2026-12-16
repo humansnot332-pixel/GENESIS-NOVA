@@ -6,6 +6,7 @@
 //      password Autodesk gave), unzip, read the CSV, keep the rows in adsk_subs
 //    · else, once a day (or when an Admin presses Sync now) → ask Autodesk for a new
 //      ExportSubscriptions file, one per partner CSN
+//    · then adsk_match() ties each subscription to its CRM customer (Autodesk health page)
 //    · { action: "test" } → only checks that the keys give a token
 //  Environment (stg / live), partner CSNs and the callback URL: settings 'autodesk'.
 //  Keys: Supabase secrets ADSK_STG_CLIENT_ID / _SECRET and ADSK_LIVE_CLIENT_ID / _SECRET.
@@ -79,6 +80,7 @@ async function poll(call: Call, env: Env, run: Run) {
       }
       await admin.from("adsk_runs").update({ status: "done", finished_at: seen, rows: rows.length, pw: null, error: null }).eq("id", run.id);
       await log("ok", `🅰️ Autodesk ${env}: ${rows.length} subscriptions received (CSN ${run.csn})`);
+      await admin.rpc("adsk_match", { p_env: env });            // tie the subscriptions to CRM customers (177)
       return { run: run.id, rows: rows.length };
     }
     if (r.ok) {

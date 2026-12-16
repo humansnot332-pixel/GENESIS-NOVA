@@ -2421,6 +2421,8 @@ button.ad-kpi { cursor: pointer; transition: border-color .15s, transform .15s; 
 .ad-kpi.good b { color: var(--good); } .ad-kpi.warn b { color: var(--warn); } .ad-kpi.bad b { color: var(--bad); }
 .ad-kpi.money b { font-size: 21px; }
 .ad-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 14px; margin-bottom: 12px; border-radius: var(--r-sm); background: var(--info-soft); color: var(--info); font-size: 13px; }
+.ad-note.warn { background: var(--warn-soft); color: var(--warn); }
+.ad-src { font-size: 10.5px; padding: 1px 7px; border-radius: 6px; background: var(--info-soft); color: var(--info); font-weight: 600; text-transform: none; letter-spacing: 0; }
 .ad-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
 .ad-col { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ad-col.one { max-width: 860px; }
