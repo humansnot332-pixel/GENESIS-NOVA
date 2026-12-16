@@ -167,7 +167,7 @@ const p90Saved = () => { try { return +localStorage.getItem(p90Key) || 500000; }
 
 // ---------------------------------------------------------------- page
 export async function viewAdsk(el, params = {}) {
-  el.innerHTML = `<div class="ad-page"><div class="ad-top"><div><h2 class="ad-h">🅰 ${h(L("Autodesk — customer health", "Autodesk — customer health"))}</h2>
+  el.innerHTML = `<div class="ad-page"><button class="btn sm ad-back" id="adBack">← ${h(L("Wapas", "Back"))}</button><div class="ad-top"><div><h2 class="ad-h">🅰 ${h(L("Autodesk — customer health", "Autodesk — customer health"))}</h2>
       <div class="mu ad-sub">${h(L("Autodesk ki subscriptions + CRM ke won quotations, renewals aur payments se — har customer ka score", "From Autodesk subscriptions + won quotations, renewals and payments in the CRM — a score for every customer"))}</div></div>
       <div class="ad-tools"><input class="input ad-q" id="adQ" placeholder="${h(L("Customer dhundho…", "Find a customer…"))}" value="${h(F.q)}">
       ${isMgr() ? `<select class="input ad-own" id="adOwn"><option value="">${h(L("Sab salespeople", "All salespeople"))}</option>${(S.team || []).filter((u) => u.active).map((u) => `<option value="${u.id}" ${F.owner === u.id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>` : ""}
@@ -175,6 +175,8 @@ export async function viewAdsk(el, params = {}) {
     <div id="adBody"><div class="skel" style="height:110px;margin-bottom:14px"></div><div class="skel" style="height:420px"></div></div></div>`;
   let qt; $("#adQ", el).oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { F.q = e.target.value.trim(); draw(el); }, 200); };
   $("#adOwn", el)?.addEventListener("change", (e) => { F.owner = e.target.value; draw(el); });
+  // Back: a filtered list goes back to both lists first, else to the page you came from (home if opened directly)
+  $("#adBack", el).onclick = () => { if (F.band) { F.band = ""; draw(el); } else if (history.length > 1) history.back(); else location.hash = "#/"; };
   if ($("#adUse", el)) $("#adUse", el).onclick = () => usageBox(() => load(true).then(() => draw(el)).catch(fail));
   try { await load(); } catch (e) { $("#adBody", el).innerHTML = `<div class="empty">${h(e.message || String(e))}</div>`; return; }
   if (params.id) { const c = DATA.find((x) => x.id === +params.id); if (c) { F.band = ""; F.q = ""; $("#adQ", el).value = ""; F.open[c.band === "strong" ? "a" : "b"] = c.id; if (c.band === "okay" || c.band === "lapsed") F.band = c.band; } }
@@ -270,9 +272,9 @@ function cardHtml(c, col) {
     <div class="ad-parts">${Object.keys(W).map((k) => `<span class="${c.sc[k] == null ? "off" : ""}" title="${h(P[k])}">${h(P[k])} <b>${c.sc[k] == null ? "—" : Math.round(c.sc[k] * W[k])}/${W[k]}</b></span>`).join("")}</div>
     <div class="ad-acts">
       <button class="btn primary" data-adq="${c.id}">📝 ${h(c.save ? L("Right-size quotation", "Right-size quotation") : L("Quotation banao", "Make quotation"))}</button>
-      <button class="btn" data-adl="${c.id}">${h(L("Customer kholo", "Open customer"))}</button>
+      <div class="ad-acts2"><button class="btn" data-adl="${c.id}">👤 ${h(L("Customer", "Customer"))}</button>
       ${c.phone ? `<a class="btn" href="${h(telHref(c.phone))}" data-adcall="${c.id}">📞 ${h(L("Call", "Call"))}</a>` : ""}
-      <button class="btn ghost" data-adchat="${c.id}">💬 ${h(L("Chat", "Chat"))}</button></div></div>`;
+      <button class="btn" data-adchat="${c.id}">💬 ${h(L("Chat", "Chat"))}</button></div></div></div>`;
 }
 
 function wire(el, box) {
