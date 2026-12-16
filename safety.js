@@ -111,9 +111,11 @@ export function catchErrors(getRoute) {
 }
 
 // slow pages → Watchtower (migration 173): a page that took more than 4 s to open, at most 10 a session
-let slowN = 0;
+let slowN = 0, hiddenAt = document.hidden ? performance.now() : -1e9;
+// a tab sent to the background (or a laptop put to sleep) mid-load is throttled by the browser — not a slow page
+document.addEventListener("visibilitychange", () => { if (document.hidden) hiddenAt = performance.now(); });
 export function slowPage(route, ms) {
-  if (ms < 4000 || ++slowN > 10 || document.hidden || !navigator.onLine) return;
+  if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= performance.now() - ms - 500 || ++slowN > 10) return;
   sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms) }).then(() => {}, () => {});
 }
 
