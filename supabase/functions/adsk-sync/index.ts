@@ -12,7 +12,7 @@
 //  Renewals change only when an Admin / Manager imports from the preview in the CRM.
 // =====================================================================
 import { admin, cors, getCaller, json, verifySecret } from "./_shared/util.ts";
-import { hmac, openExport, subsRows } from "./lib.ts";
+import { hmac, openExport, parseCsv, subsRows } from "./lib.ts";
 
 const HOST = { stg: "https://enterprise-api-stg.autodesk.com", live: "https://enterprise-api.autodesk.com" } as const;
 type Env = keyof typeof HOST;
@@ -115,6 +115,61 @@ Deno.serve(async (req) => {
       await admin.from("settings").update({ value: { ...cfg, [env + "_token_ok"]: now().slice(0, 10) }, updated_at: now() }).eq("key", "autodesk");
       return json(req, { ok: true, env });
     }
+    if (body.action === "probe") {
+      // Staging only, read-only: which usage exports does Autodesk offer and what do they ask for?
+      // Fixed list of paths (no caller-given URL); export passwords are never returned.
+      if (env !== "stg") throw new Error("Probe runs on Staging only");
+      const call = await connect(env, cfg), out = [];
+      const csn = csns[csns.length - 1];
+      // only these Autodesk paths; the caller picks one by number and may add simple query values / a JSON body
+      const PATHS = ["/v1/export/usage", "/v1/export/bulk-usage", "/v2/export/usage", "/v2/export/bulk-usage"];
+      const clean = (v: unknown) => String(v ?? "").replace(/[^A-Za-z0-9_.:,-]/g, "").slice(0, 40);
+      const tries = (Array.isArray(body.tries) ? body.tries : []).slice(0, 6) as { p?: number; m?: string; q?: Record<string, unknown>; b?: unknown; id?: string }[];
+      for (const [i, t] of tries.entries()) {
+        const base = PATHS[Number(t.p) || 0]; if (!base) continue;
+        const qs = new URLSearchParams(Object.entries(t.q || {}).map(([k, v]) => [clean(k), clean(v)])).toString();
+        const path = base + (t.id ? "/" + clean(t.id) : "") + (qs ? "?" + qs : "");
+        const m = t.m === "GET" ? "GET" : "POST";
+        const r = await call(m, path, csn, m === "GET" ? undefined : (t.b ?? {}));
+        let txt = await r.text().catch(() => "");
+        txt = txt.replace(/"password"\s*:\s*"[^"]*"/gi, '"password":"(hidden)"');
+        out.push({ i, m, path, status: r.status, loc: r.headers.get("location") ? "(download link)" : undefined, body: txt.slice(0, 500) });
+        await sleep(1600);
+      }
+      return json(req, { ok: true, env, csn, out });
+    }
+    if (body.action === "usage_start" || body.action === "usage_peek") {
+      // Trial of ExportBulkUsage (last 30 days): what columns come and for how many customers.
+      // Only counts go back — no usage rows are stored or returned.
+      const call = await connect(env, cfg), csn = csns.includes(String(body.csn)) ? String(body.csn) : csns[csns.length - 1];
+      if (body.action === "usage_start") {
+        const d = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+        const r = await call("POST", `/v1/export/bulk-usage?partnerCsn=${csn}&fromDate=${d(31)}&toDate=${d(1)}`, csn, {});
+        const txt = await r.text(); let j: { id?: string; password?: string } = {};
+        try { j = JSON.parse(txt); } catch { /* not json */ }
+        if (!(j.id && j.password)) return json(req, { ok: false, status: r.status, body: txt.slice(0, 300) });
+        const { data } = await admin.from("adsk_runs").insert({ env, csn, kind: "usage", export_id: j.id, pw: j.password, who }).select("id").single();
+        return json(req, { ok: true, run: data?.id });
+      }
+      const { data: run } = await admin.from("adsk_runs").select("id, csn, export_id, pw").eq("env", env).eq("kind", "usage").eq("status", "processing").order("id", { ascending: false }).limit(1).maybeSingle();
+      if (!run) return json(req, { ok: false, error: "no usage export waiting" });
+      const r = await call("GET", `/v1/export/bulk-usage/${encodeURIComponent(run.export_id)}`, run.csn);
+      if (r.status !== 303 && r.status !== 302) return json(req, { ok: true, status: r.status, body: (await r.text()).slice(0, 300) });
+      const loc = r.headers.get("location") || ""; await r.body?.cancel();
+      if (!/^https:\/\/[a-z0-9.-]+\.amazonaws\.com\//.test(loc)) throw new Error("Autodesk sent an unexpected download link");
+      const f = await fetch(loc, { signal: AbortSignal.timeout(90000) });
+      const csv = await openExport(new Uint8Array(await f.arrayBuffer()), run.pw);
+      const rows = parseCsv(csv), hd = rows[0] || [], body2 = rows.slice(1);
+      const filled: Record<string, number> = {}, distinct: Record<string, number> = {}, example: Record<string, string> = {};
+      hd.forEach((h, i) => {
+        const vals = body2.map((x) => String(x[i] ?? "").trim()).filter(Boolean);
+        filled[h] = vals.length;
+        if (/csn|email|product|feature|user|seat|date|name|id$/i.test(h)) distinct[h] = new Set(vals).size;
+        if (vals.length && !/csn|mail|name|user|addr|phone|city|login|first|last/i.test(h)) example[h] = vals[0].slice(0, 30);
+      });
+      await admin.from("adsk_runs").update({ status: "done", finished_at: now(), rows: body2.length, pw: null }).eq("id", run.id);
+      return json(req, { ok: true, rows: body2.length, columns: hd, filled, distinct, example });
+    }
     const { ci, cs } = keysOf(env);
     if (!ci || !cs || !csns.length) {
       if (!manual) return json(req, { ok: true, env, skipped: !csns.length ? "no CSN" : "no keys" });
@@ -122,7 +177,7 @@ Deno.serve(async (req) => {
     }
 
     // 1 · exports already asked for: ready yet?
-    const { data: open } = await admin.from("adsk_runs").select("id, env, csn, export_id, pw, started_at").eq("env", env).eq("status", "processing").order("id");
+    const { data: open } = await admin.from("adsk_runs").select("id, env, csn, export_id, pw, started_at").eq("env", env).eq("kind", "subscriptions").eq("status", "processing").order("id");
     if (open?.length) {
       const call = await connect(env, cfg), out = [];
       for (const run of open as Run[]) { out.push(await poll(call, env, run)); await sleep(1200); }
@@ -130,7 +185,7 @@ Deno.serve(async (req) => {
     }
 
     // 2 · a new export: when an Admin asks, or once a day
-    const { data: last } = await admin.from("adsk_runs").select("started_at").eq("env", env).order("id", { ascending: false }).limit(1);
+    const { data: last } = await admin.from("adsk_runs").select("started_at").eq("env", env).eq("kind", "subscriptions").order("id", { ascending: false }).limit(1);
     if (!manual && last?.[0] && Date.now() - Date.parse(last[0].started_at) < 23 * 3600e3) return json(req, { ok: true, env, idle: true });
     const call = await connect(env, cfg), started = [];
     for (const csn of csns) {
