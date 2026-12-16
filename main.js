@@ -374,6 +374,7 @@ const NAV = [
   ["orders", "Orders & payments", "rupee"],
   ["purchase", "Vendor POs", "tag"],
   ["renewals", "Renewals / AMC", "refresh"],
+  ["autodesk", "Autodesk health", "pulse"],
   ["support", "Support tickets", "tool"],
   ["products", "Products & prices", "tag"],
   ["templates", "Email / WA templates", "copy"],
@@ -381,7 +382,6 @@ const NAV = [
   ["Insights"],
   ["reports", "Reports", "chart"],
   ["sales", "Customer sales", "rupee"],
-  ["autodesk", "Autodesk health", "pulse"],
   ["daily", "Daily report", "clock"],
   ["attendance", "Attendance", "calendar"],
   ["team", "Team", "users", () => !!S.me && !isAdmin()],            // employees: the team directory, under Insights
