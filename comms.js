@@ -147,6 +147,17 @@ export async function ensureWork(entity, row) {
 const TRACK_URL = () => String(CONFIG.SUPABASE_URL || "").replace(/\/$/, "") + "/functions/v1/mail-open";
 const trackOn = () => (S.settings?.mail_track || {}).on !== false;
 const receiptOn = () => (S.settings?.mail_track || {}).receipt !== false;
+// v273: no read receipt when a colleague gets the mail (To / Cc / Bcc) — their Outlook would mail a "Read: …" note
+// back to the sender every time they open it. The open-tracking image still works for customers.
+const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|rediffmail|icloud|me|aol|proton|protonmail|zoho)\./i;
+function toColleague(...lists) {
+  const team = new Set((S.team || []).map((u) => String(u.email || "").trim().toLowerCase()).filter(Boolean));
+  if (S.me?.email) team.add(String(S.me.email).trim().toLowerCase());
+  const doms = new Set([...team].map((e) => e.split("@")[1]).filter((d) => d && !FREE_MAIL.test(d)));
+  return lists.flatMap((l) => String(l || "").toLowerCase().split(/[,;\s]+/)).filter((a) => a.includes("@"))
+    .some((a) => team.has(a) || doms.has(a.split("@")[1]));
+}
+const wantReceipt = (tr, parts) => !!tr.token && receiptOn() && !toColleague(parts.to, parts.cc, parts.bcc);
 function trackToken() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -306,7 +317,7 @@ function openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId
     }
     const done = (d) => { go(d.webLink); log(tr, bulk ? null : d.conversationId || opts.reply?.thread_id || null); attachByHand(byHand); };
     // 1) the SERVER makes the draft (company Entra app, application permission) — no browser login, never expires
-    const srv = await outlookServerDraft({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: !!tr.token && receiptOn(), files });
+    const srv = await outlookServerDraft({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: wantReceipt(tr, parts), files });
     if (srv?.ok && srv.webLink) return done(srv);
     // 2) older way: the person's own Outlook login in this browser
     let token = null;
@@ -315,7 +326,7 @@ function openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId
       const msg = {
         subject: parts.subject, body: { contentType: "HTML", content: tr.html },
         toRecipients: graphAddrs(parts.to), ccRecipients: graphAddrs(parts.cc), bccRecipients: graphAddrs(parts.bcc),
-        isReadReceiptRequested: !!tr.token && receiptOn(),
+        isReadReceiptRequested: wantReceipt(tr, parts),
       };
       if (files.length) msg.attachments = files.map((f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", ...f }));
       try {
