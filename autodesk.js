@@ -35,6 +35,7 @@ export async function wireAutodesk(el, { openLead } = {}) {
   const val90 = in90.reduce((s, r) => s + (+r.amount || 0), 0);
   const custs = new Set(ad.map((r) => r.lead_id)).size;
   const cfg = st?.value || {};
+  const csns = cfg.csns?.length ? cfg.csns : cfg.csn ? [cfg.csn] : [];
   const next = ad.slice(0, 6);
   const dueBadge = (d) => { const n = daysTo(d); return `<span class="badge ${n < 0 ? "bad" : n <= 15 ? "bad" : n <= 45 ? "warn" : ""}">${n < 0 ? L(`${-n} din pehle`, `${-n} days ago`) : n === 0 ? L("aaj", "today") : L(`${n} din`, `${n} days`)}</span>`; };
 
@@ -66,13 +67,13 @@ export async function wireAutodesk(el, { openLead } = {}) {
       <div><div class="adsk-h">${L("Connection", "Connection")}</div>
         <ul class="adsk-ck">
           ${ck(!!cfg.mail_sent, L("Autodesk ko API access ka mail bheja", "Mail to Autodesk asking for API access"))}
-          ${ck(!!cfg.csn, L("Genesis ka Autodesk partner CSN daala", "Genesis's Autodesk partner CSN entered"))}
+          ${ck(!!cfg.csn, L(`Genesis ka Autodesk partner CSN daala${csns.length > 1 ? ` (${csns.length})` : ""}`, `Genesis's Autodesk partner CSN entered${csns.length > 1 ? ` (${csns.length})` : ""}`))}
           ${ck(false, L("Autodesk se Client ID + Secret mile (STG + Live)", "Client ID + Secret received from Autodesk (STG + Live)"))}
           ${ck(false, L("Test connection — pehla sync", "Test connection — first sync"))}
         </ul></div>
       <div class="adsk-form">
-        <label class="f" for="adskCsn">${L("Partner CSN (Autodesk customer / partner number)", "Partner CSN (Autodesk customer / partner number)")}</label>
-        <input class="input mono" id="adskCsn" inputmode="numeric" maxlength="20" placeholder="e.g. 5100XXXXXX" value="${h(cfg.csn || "")}" ${isAdmin() ? "" : "disabled"}>
+        <label class="f" for="adskCsn">${L("Partner CSN — ek se zyada ho to comma lagao", "Partner CSN — separate several with commas")}</label>
+        <input class="input mono" id="adskCsn" inputmode="numeric" maxlength="120" placeholder="e.g. 5100XXXXXX, 5070XXXXXX" value="${h(csns.join(", "))}" ${isAdmin() ? "" : "disabled"}>
         <label class="check" style="margin-top:8px"><input type="checkbox" id="adskMail" ${cfg.mail_sent ? "checked" : ""} ${isAdmin() ? "" : "disabled"}> ${L("Autodesk ko mail bhej diya", "Mail sent to Autodesk")}</label>
         <div class="row" style="gap:8px;margin-top:10px">${isAdmin() ? `<button class="btn sm primary" id="adskSave">${L("Save", "Save")}</button>` : ""}
           <button class="btn sm" disabled title="${h(L("Keys aane ke baad", "After the keys arrive"))}">🔌 ${L("Test connection", "Test connection")}</button></div>
@@ -84,9 +85,9 @@ export async function wireAutodesk(el, { openLead } = {}) {
   $$("[data-alead]", card).forEach((b) => b.onclick = () => openLead?.(+b.dataset.alead));
   const save = $("#adskSave", card);
   if (save) save.onclick = (e) => busy(e.target, async () => {
-    const csn = $("#adskCsn", card).value.replace(/\s+/g, "");
-    if (csn && !/^\d{6,20}$/.test(csn)) return toast(L("CSN sirf number hota hai (6–20 digit)", "A CSN is digits only (6–20)"), true);
-    const value = { ...cfg, csn: csn || null, mail_sent: $("#adskMail", card).checked };
+    const list = [...new Set($("#adskCsn", card).value.split(/[\s,;]+/).filter(Boolean))];
+    if (list.some((c) => !/^\d{6,20}$/.test(c))) return toast(L("CSN sirf number hota hai (6–20 digit)", "A CSN is digits only (6–20)"), true);
+    const value = { ...cfg, csn: list[0] || null, csns: list, mail_sent: $("#adskMail", card).checked };
     const { error } = await sb.from("settings").upsert({ key: "autodesk", value, updated_at: new Date().toISOString() });
     if (error) throw error;
     toast(L("✔ Autodesk settings save", "✔ Autodesk settings saved")); wireAutodesk(el, { openLead });
