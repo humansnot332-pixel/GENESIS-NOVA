@@ -97,7 +97,7 @@ const catChecks = (sel = []) => `<div class="chips">${CATEGORIES.map((c) => `<la
 const PA_GROUPS = [
   [L("Sales", "Sales"), ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks"]],
   [L("Quotation aur order", "Quotes & orders"), ["quotes", "obf", "orders", "purchase"]],
-  [L("After-sales", "After-sales"), ["renewals", "support"]],
+  [L("After-sales", "After-sales"), ["renewals", "autodesk", "support"]],
   [L("Setup", "Setup"), ["products", "templates", "requests"]],
   [L("Reports", "Reports"), ["reports", "sales", "daily", "attendance"]],
   [L("HR", "HR"), ["hr"]],
