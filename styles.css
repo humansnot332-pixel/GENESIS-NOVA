@@ -2268,8 +2268,8 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .ch-reacts { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
 .ch-reacts button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0 7px; font-size: 12.5px; cursor: pointer; color: inherit; line-height: 22px; }
 .ch-reacts button.mine { border-color: var(--accent); background: var(--accent-soft); }
-.ch-acts { position: absolute; top: -15px; right: 8px; display: none; gap: 1px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 2px; box-shadow: var(--shadow-lg); z-index: 2; }
-.ch-m.me .ch-acts { right: auto; left: 8px; }
+.ch-acts { position: absolute; top: -15px; left: 8px; width: max-content; display: none; gap: 1px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 2px; box-shadow: var(--shadow-lg); z-index: 2; }
+.ch-m.me .ch-acts { left: auto; right: 8px; }   /* grows into the free side: right for others, left for my own messages */
 .ch-m:hover .ch-acts, .ch-m.show .ch-acts, .ch-m:focus-within .ch-acts { display: flex; }
 .ch-acts button { border: 0; background: none; cursor: pointer; padding: 3px 6px; border-radius: 7px; font-size: 13px; }
 .ch-acts button:hover { background: var(--hover); }
