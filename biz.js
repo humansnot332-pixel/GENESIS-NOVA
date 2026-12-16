@@ -495,7 +495,7 @@ export async function orderForm(o, done) {
     title: o.id ? `📦 ${o.order_no}` : L("Naya order", "New order"), wide: true,
     body: `<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead)}
       <div class="grid3 sec"><div><label class="f">${L("Customer PO no.", "Customer PO no.")}</label><input class="input" name="po_number" value="${h(o.po_number || "")}" maxlength="80"></div>
-      <div><label class="f">PO date</label><input class="input" type="date" name="po_date" value="${h(o.po_date || today())}"></div>
+      <div><label class="f">PO date</label><input class="input" type="date" name="po_date" value="${h(o.po_date || today())}" min="${h(o.po_date && o.po_date < today() ? o.po_date : today())}"></div>
       <div><label class="f">${L("Amount (GST ke saath)", "Amount (incl. GST)")} ₹ *</label><input class="input" type="number" min="0" name="amount" value="${h(o.amount ?? "")}"></div>
       <div><label class="f">${L("Expected delivery", "Expected delivery")}</label><input class="input" type="date" name="expected_delivery" value="${h(o.expected_delivery || "")}"></div>
       <div><label class="f">${L("Delivered on", "Delivered on")}</label><input class="input" type="date" name="delivered_at" value="${h(o.delivered_at || "")}"></div>

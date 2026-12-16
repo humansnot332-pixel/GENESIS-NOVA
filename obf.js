@@ -11,6 +11,9 @@ import { L } from "./i18n.js";
 import { invoiceForm } from "./biz.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 const OD = dateState("obf");
+// no back-dated PO / OBF dates (the database refuses them too, 178): the picker starts today — or at the date already saved
+const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const minDay = (saved) => { const t = todayIST(); return saved && saved < t ? saved : t; };
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -52,29 +55,45 @@ function calc(o) {
 // ---------------------------------------------------------------- list page
 export async function viewObf(el) {
   const ap = await amApprover();
-  const f = el.dataset.f || (ap ? "pending" : "mine");
-  let qy = sb.from("obfs").select("id, obf_no, status, obf_date, customer, grand_total, subtotal, contribution, owner_id, submitted_at, decided_at, category, prev_outstanding")
+  const f = el.dataset.f || (ap ? "pending" : "mine"), q0 = el.dataset.q || "";
+  const tabs = [["pending", ap ? L("⏳ Meri approval chahiye", "⏳ Waiting for my approval") : L("⏳ Director ke paas", "⏳ With the Director")],
+    ["draft", L("Draft / wapas aaye", "Drafts / sent back")], ["approved", "✅ Approved"], ["mine", L("Mere", "Mine")], ["all", L("Sab", "All")]];
+  el.innerHTML = `<div class="toolbar"><div class="chips">${tabs.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-of="${k}">${h(l)}</button>`).join("")}</div>
+    <input class="input grow obf-q" id="obQ" type="search" maxlength="80" autocomplete="off" value="${h(q0)}" aria-label="${h(L("OBF dhoondo", "Search OBFs"))}"
+      placeholder="${h(L("OBF no., customer, PO no. ya vendor PO…", "OBF no., customer, PO no. or vendor PO…"))}">
+    ${dateBarHtml("obf", OD)}<span class="mu tb-note">📋 ${L("Customer quotation accept kare → OBF apne aap ban jaata hai", "A customer accepts a quotation → the OBF is made by itself")}</span></div>
+  <div class="card"><div class="tbl-wrap" id="obBody"><div class="skel" style="height:220px"></div></div></div>`;
+  $$("[data-of]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.of; viewObf(el); });
+  wireDateBar(el, "obf", OD, () => viewObf(el));
+  let t; $("#obQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { el.dataset.q = e.target.value.trim(); loadObf(el, f).catch(fail); }, 280); };
+  await loadObf(el, f);
+}
+
+async function loadObf(el, f) {
+  const box = $("#obBody", el); if (!box) return;
+  const qv = el.dataset.q || "";
+  let qy = sb.from("obfs").select("id, obf_no, status, obf_date, customer, grand_total, subtotal, contribution, owner_id, submitted_at, decided_at, category, prev_outstanding, po_no, vendor_po")
     .order("created_at", { ascending: false }).limit(300);
   if (f === "pending") qy = qy.eq("status", "pending");
   else if (f === "draft") qy = qy.in("status", ["draft", "rejected"]);
   else if (f === "approved") qy = qy.eq("status", "approved");
   else if (f === "mine") qy = qy.eq("owner_id", S.me.id);
   qy = applyDates(qy, "created_at", OD, true);
+  // words only (punctuation → "anything"): "ob 12" finds "OB/26/0012", "sharma" finds "Sharma & Sons"
+  const term = qv.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
+  if (term) qy = qy.or(`obf_no.ilike."*${term}*",customer->>name.ilike."*${term}*",po_no.ilike."*${term}*",vendor_po.ilike."*${term}*"`);
   const { data, error } = await qy; if (error) throw error;
-  const tabs = [["pending", ap ? L("⏳ Meri approval chahiye", "⏳ Waiting for my approval") : L("⏳ Director ke paas", "⏳ With the Director")],
-    ["draft", L("Draft / wapas aaye", "Drafts / sent back")], ["approved", "✅ Approved"], ["mine", L("Mere", "Mine")], ["all", L("Sab", "All")]];
-  el.innerHTML = `<div class="toolbar"><div class="chips">${tabs.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-of="${k}">${h(l)}</button>`).join("")}</div>
-    ${dateBarHtml("obf", OD)}<span class="mu tb-note">📋 ${L("Customer quotation accept kare → OBF apne aap ban jaata hai", "A customer accepts a quotation → the OBF is made by itself")}</span></div>
-  <div class="card"><div class="tbl-wrap">${!data.length ? `<div class="empty"><b>${L("Yahan koi OBF nahi", "No OBFs here")}</b>${L("Quotation kholo → “📋 OBF” dabao, ya customer online link se accept kare.", "Open a quotation → press “📋 OBF”, or let the customer accept on the online link.")}</div>`
+  if (!box.isConnected || (el.dataset.q || "") !== qv) return;          // a newer search has started
+  box.innerHTML = !data.length ? (term ? `<div class="empty"><b>${L("Kuch nahi mila", "Nothing found")}</b>${f !== "all" ? `<button class="btn sm" id="obAll">${L("Sab OBF mein dhoondo", "Search all OBFs")}</button>` : L("Doosra naam ya number try karo", "Try another name or number")}</div>`
+    : `<div class="empty"><b>${L("Yahan koi OBF nahi", "No OBFs here")}</b>${L("Quotation kholo → “📋 OBF” dabao, ya customer online link se accept kare.", "Open a quotation → press “📋 OBF”, or let the customer accept on the online link.")}</div>`)
     : `<table class="tbl"><thead><tr><th>OBF</th><th>Customer</th><th>Status</th><th class="num">Grand total</th><th class="num">Contribution</th><th>M.E.</th><th>${L("Kab", "When")}</th></tr></thead><tbody>
     ${data.map((o) => { const p = pctOf(o.subtotal, o.contribution); return `<tr data-obf="${o.id}"><td class="mono">${h(o.obf_no || "—")}</td>
-      <td class="co">${h(o.customer?.name || "")}<div class="sub">${h(o.category || "")}${+o.prev_outstanding > 0 ? ` · <span style="color:var(--bad)">${L("baaki", "due")} ${inr(o.prev_outstanding)}</span>` : ""}</div></td>
+      <td class="co">${h(o.customer?.name || "")}<div class="sub">${h(o.category || "")}${o.po_no ? `${o.category ? " · " : ""}PO ${h(o.po_no)}` : ""}${+o.prev_outstanding > 0 ? ` · <span style="color:var(--bad)">${L("baaki", "due")} ${inr(o.prev_outstanding)}</span>` : ""}</div></td>
       <td>${badge(o.status)}</td><td class="num">${inr(o.grand_total)}</td>
       <td class="num">${o.contribution != null ? `${inr(o.contribution)} <span class="badge ${mClass(p)}">${p == null ? "" : p.toFixed(1) + "%"}</span>` : "—"}</td>
-      <td>${h(userName(o.owner_id))}</td><td class="sub">${h(ago(o.decided_at || o.submitted_at || o.obf_date))}</td></tr>`; }).join("")}</tbody></table>`}</div></div>`;
-  $$("[data-of]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.of; viewObf(el); });
-  wireDateBar(el, "obf", OD, () => viewObf(el));
-  $$("[data-obf]", el).forEach((r) => r.onclick = () => openObf(+r.dataset.obf, () => viewObf(el)));
+      <td>${h(userName(o.owner_id))}</td><td class="sub">${h(ago(o.decided_at || o.submitted_at || o.obf_date))}</td></tr>`; }).join("")}</tbody></table>`;
+  $("#obAll", box)?.addEventListener("click", () => { el.dataset.f = "all"; viewObf(el); });
+  $$("[data-obf]", box).forEach((r) => r.onclick = () => openObf(+r.dataset.obf, () => viewObf(el)));
 }
 
 // ---------------------------------------------------------------- one OBF: fill / send / approve
@@ -103,10 +122,10 @@ export async function openObf(id, done) {
     title: `OBF ${o.obf_no || L("(draft)", "(draft)")} · ${c0.name || ""}`, wide: true,
     body: `${banner}${head}
     <div class="obf-grid">
-      <div><label class="f">Date</label><input class="input" type="date" data-o="obf_date" value="${h(o.obf_date || "")}"${dis}></div>
+      <div><label class="f">Date</label><input class="input" type="date" data-o="obf_date" value="${h(o.obf_date || "")}" min="${minDay(o0.obf_date)}"${dis}></div>
       <div><label class="f">Category</label><select class="input" data-o="category"${dis}><option value=""></option>${CATS.map((x) => `<option${x === o.category ? " selected" : ""}>${h(x)}</option>`).join("")}</select></div>
       <div><label class="f">P.O. Ref</label>${inp("po_no", o.po_no, 'maxlength="80" placeholder="Customer PO no."')}</div>
-      <div><label class="f">P.O. Date</label><input class="input" type="date" data-o="po_date" value="${h(o.po_date || "")}"${dis}></div>
+      <div><label class="f">P.O. Date</label><input class="input" type="date" data-o="po_date" value="${h(o.po_date || "")}" min="${minDay(o0.po_date)}"${dis}></div>
       <label class="obf-chk"><input type="checkbox" data-o="customer_po_ok"${o.customer_po_ok ? " checked" : ""}${dis}> ${L("Customer PO mil gaya", "Customer PO received")}</label></div>
     <div class="obf-cust sec">
       <div><label class="f">${L("Customer ka naam", "Customer name")}</label>${inp("customer.name", c0.name, 'maxlength="200"')}
