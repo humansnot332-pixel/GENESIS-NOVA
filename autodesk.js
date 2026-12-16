@@ -7,7 +7,7 @@
 //   Later: Opportunities → RFQs, Usage → churn / upsell flags.
 //   The keys are never typed here or in chat: they go into Supabase secrets.
 // =====================================================================
-import { sb, h, inr, num, toast, busy, isAdmin, isMgr, dOnly, userName } from "./core.js";
+import { sb, h, inr, num, toast, busy, isAdmin, isMgr, dOnly, userName, ic } from "./core.js";
 import { L } from "./i18n.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -18,7 +18,7 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kol
 const daysTo = (d) => Math.round((new Date(d + "T00:00:00") - new Date(today() + "T00:00:00")) / 864e5);
 
 export const autodeskCardHtml = () => `<div class="card sec adsk" id="adskCard"><div class="card-h"><h3><span class="adsk-logo" aria-hidden="true">A</span> ${L("Autodesk — subscriptions & renewals", "Autodesk — subscriptions & renewals")}</h3><span class="sp"></span>
-  <a class="btn sm" href="#/autodesk">🅰 ${L("Customer health", "Customer health")}</a><span class="badge warn" id="adskState">⏳ ${L("Autodesk ki keys ka wait", "Waiting for Autodesk keys")}</span></div>
+  <a class="adsk-hbtn" href="#/autodesk"><span class="i">${ic("pulse")}</span><span class="t"><b>${L("Customer health", "Customer health")}</b><small>${L("Har customer ka score", "A score for every customer")}</small></span><span class="ar" aria-hidden="true">→</span></a><span class="badge warn" id="adskState">⏳ ${L("Autodesk ki keys ka wait", "Waiting for Autodesk keys")}</span></div>
   <div class="card-b"><div class="adsk-load mu">${L("Autodesk data dekh rahe hain…", "Looking at the Autodesk data…")}</div></div></div>`;
 
 export async function wireAutodesk(el, { openLead } = {}) {

@@ -1332,6 +1332,16 @@ details.stg > summary::-webkit-details-marker { display: none; }
 
 /* ---------- Automation → Autodesk section ---------- */
 .adsk .card-h h3 { display: flex; align-items: center; gap: 8px; }
+.adsk .card-h { flex-wrap: wrap; gap: 8px 10px; }
+.adsk-hbtn { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 12px; text-decoration: none; color: #fff;
+  background: linear-gradient(135deg, #0696d7, #1858a8); box-shadow: 0 4px 12px -4px rgba(6,150,215,.55); transition: transform .15s, box-shadow .15s; }
+.adsk-hbtn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -4px rgba(6,150,215,.7); color: #fff; }
+.adsk-hbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adsk-hbtn .i { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,255,255,.18); flex: none; }
+.adsk-hbtn .i svg { width: 17px; height: 17px; }
+.adsk-hbtn .t { display: flex; flex-direction: column; line-height: 1.15; } .adsk-hbtn .t b { font-size: 13.5px; font-weight: 650; } .adsk-hbtn .t small { font-size: 11px; opacity: .85; }
+.adsk-hbtn .ar { font-size: 16px; margin-left: 2px; transition: transform .15s; } .adsk-hbtn:hover .ar { transform: translateX(3px); }
+@media (max-width: 640px) { .adsk-hbtn { flex: 1 1 100%; order: 3; } .adsk-hbtn .ar { margin-left: auto; } }
 .adsk-logo { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff;
   background: linear-gradient(135deg, #0696d7, #1858a8); box-shadow: 0 2px 6px -2px rgba(6,150,215,.6); }
 .adsk-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
