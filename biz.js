@@ -291,22 +291,25 @@ export async function viewRenewals(el) {
   const nz = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   let q = sb.from("renewals").select("*, leads(company)").order("end_date").limit(2000);   // company comes along (no second request)
   // a search looks through every renewal (not only the next 30 days), except the ERP guesses / closed tabs
-  if (rs && !["erp", "closed"].includes(f)) q = q.neq("status", "unconfirmed");
+  if (rs && !["erp", "renewed", "lost"].includes(f)) q = q.neq("status", "unconfirmed");
   else if (f === "due") q = q.eq("status", "active").lte("end_date", addDays(today(), 30));
   else if (f === "90") q = q.eq("status", "active").lte("end_date", addDays(today(), 90));
   else if (f === "mine") q = q.eq("status", "active").eq("owner_id", S.me.id);
-  else if (f === "closed") q = q.in("status", ["renewed", "lost", "cancelled"]);
+  else if (f === "renewed" || f === "closed") q = q.eq("status", "renewed");
+  else if (f === "lost") q = q.in("status", ["lost", "cancelled"]);
   else if (f === "erp") q = q.eq("status", "unconfirmed");
   else q = q.neq("status", "unconfirmed");
   // the list + every renewal's product (for the filter's list + counts and the cards) in one round trip
   const [{ data: rows, error }, { data: allP }] = await Promise.all([q, sb.from("renewals").select("product, status, end_date, amount").limit(5000)]);
   if (error) throw error;
   const nErp = (allP || []).filter((r) => r.status === "unconfirmed").length;
+  const nRen = (allP || []).filter((r) => r.status === "renewed").length, nLost = (allP || []).filter((r) => ["lost", "cancelled"].includes(r.status)).length;
   const scope = (allP || []).filter((r) => (f === "erp") === (r.status === "unconfirmed"));
   const byProd = new Map(); scope.forEach((r) => { const g = renGroup(r.product); byProd.set(g, (byProd.get(g) || 0) + 1); });
   const prodList = [...byProd.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const inProd = (r) => !rp || renGroup(r.product) === rp;
   let data = rows.filter(inProd);
+  if (["renewed", "lost", "closed"].includes(f)) data.reverse();          // closed ones: the latest first
   const leads = new Map(data.map((r) => [r.lead_id, r.leads || {}]));
   if (rs) { const w = nz(rs); data = data.filter((r) => nz(`${leads.get(r.lead_id)?.company || ""} ${r.product} ${r.vendor || ""}`).includes(w)); }
   const stats = (allP || []).filter((r) => r.status === "active" && r.end_date <= addDays(today(), 30) && inProd(r));
@@ -315,7 +318,7 @@ export async function viewRenewals(el) {
       <div class="card kpi"><div class="l">${L("Overdue", "Overdue")}</div><div class="v" style="color:var(--bad)">${ov.length}</div><div class="s">${inrShort(ov.reduce((a, r) => a + +(r.amount || 0), 0))}</div></div>
       <div class="card kpi"><div class="l">${L("Is hafte", "This week")}</div><div class="v">${wk.length}</div><div class="s">${inrShort(wk.reduce((a, r) => a + +(r.amount || 0), 0))}</div></div>
       <div class="card kpi"><div class="l">${L("30 din mein", "Next 30 days")}</div><div class="v">${(stats || []).length}</div><div class="s">${inrShort((stats || []).reduce((a, r) => a + +(r.amount || 0), 0))} ${L("renewal value", "renewal value")}</div></div></div>
-    <div class="toolbar"><div class="chips">${[["due", L("30 din / overdue", "30 days / overdue")], ["90", L("90 din", "90 days")], ["mine", L("Mere", "Mine")], ["all", L("Sab", "All")], ["closed", L("Renewed / lost", "Renewed / lost")], ...(nErp || f === "erp" ? [["erp", `❓ ${L("ERP — confirm karo", "ERP — to confirm")} (${nErp})`]] : [])].map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-rf="${k}">${h(l)}</button>`).join("")}</div>
+    <div class="toolbar"><div class="chips">${[["due", L("30 din / overdue", "30 days / overdue")], ["90", L("90 din", "90 days")], ["mine", L("Mere", "Mine")], ["all", L("Sab", "All")], ["renewed", `✔ ${L("Renewed", "Renewed")} (${nRen})`], ["lost", `✕ ${L("Lost", "Lost")} (${nLost})`], ...(nErp || f === "erp" ? [["erp", `❓ ${L("ERP — confirm karo", "ERP — to confirm")} (${nErp})`]] : [])].map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-rf="${k}">${h(l)}</button>`).join("")}</div>
       <div class="tb-acts">${isMgr() ? `<button class="btn" id="rUp" title="${h(L("Vendor portal / AMC Excel se expiry dates ek saath sahi karo", "Fix expiry dates in one go from a vendor-portal / AMC Excel"))}">${ic("upload")} ${L("Excel se update", "Update from Excel")}</button>` : ""}<button class="btn primary" id="radd">${ic("plus")} ${L("Naya renewal", "New renewal")}</button></div></div>
     <div class="toolbar ren-filters"><label class="srch">${ic("search")}<input class="input" id="rSearch" type="search" value="${h(rs)}" maxlength="60" placeholder="${h(L("Company / product dhoondo…", "Search company or product…"))}" aria-label="${h(L("Renewal dhoondo", "Search renewals"))}"></label>
       <select class="input" id="rProd" style="width:auto;max-width:280px" aria-label="${h(L("Product filter", "Product filter"))}">
@@ -325,7 +328,7 @@ export async function viewRenewals(el) {
       ${rp ? `<button class="btn sm ghost" id="rProdX" title="${h(L("Product filter hatao", "Clear the product filter"))}">✕ ${h(rp)}</button>` : ""}
     </div>
     ${f === "erp" ? `<div class="banner" style="margin:0 0 12px;background:var(--warn-soft);border-color:transparent">❓ <div><b>${L("Ye renewals purane ERP se andaze se bane hain", "These renewals were guessed from the old ERP")}</b><br><span class="mu">${L("Date = aakhri quotation + 1 saal, isliye sach nahi bhi ho sakti. Jab tak aap confirm nahi karte, inka na overdue count hota hai, na reminder jaata hai, na quotation banti hai. Customer se poochke ✔ Haan, hai (date / amount sahi karke) ya ✕ Nahi hai dabao.", "Date = last quotation + 1 year, so it may be wrong. Until you confirm one, it is not counted as overdue, sends no reminder and makes no quotation. Ask the customer, then press ✔ Yes, it's real (fix date / amount) or ✕ Not a renewal.")}</span></div></div>` : ""}
-    ${rs ? `<div class="mu" style="font-size:12.5px;margin:-4px 0 10px">🔍 “${h(rs)}”: ${data.length} ${L("mile", data.length === 1 ? "found" : "found")} ${["erp", "closed"].includes(f) ? "" : L("— saare renewals mein dhoondha (sirf 30 din wale nahi)", "— searched all renewals (not only the next 30 days)")}</div>` : ""}
+    ${rs ? `<div class="mu" style="font-size:12.5px;margin:-4px 0 10px">🔍 “${h(rs)}”: ${data.length} ${L("mile", data.length === 1 ? "found" : "found")} ${["erp", "renewed", "lost"].includes(f) ? "" : L("— saare renewals mein dhoondha (sirf 30 din wale nahi)", "— searched all renewals (not only the next 30 days)")}</div>` : ""}
     ${rp ? `<div class="mu" style="font-size:12.5px;margin:-4px 0 10px">🏷️ ${h(rp)}: ${data.length} ${L("renewal is filter mein", data.length === 1 ? "renewal in this view" : "renewals in this view")}${data.length ? ` · ${inrShort(data.reduce((a, r) => a + +(r.amount || 0), 0))}` : ""}</div>` : ""}
     <div class="card"><div class="tbl-wrap">${!data.length ? empty("Is filter mein koi renewal nahi", "No renewals in this filter") : `<table class="tbl"><thead><tr><th>${L("Company", "Company")}</th><th>Product</th><th class="ph-hide">${L("Type", "Type")}</th><th>${L("Expiry", "Expiry")}</th><th class="num">${L("Amount", "Amount")}</th><th>Owner</th><th></th></tr></thead><tbody>
     ${data.map((r) => { const l = leads.get(r.lead_id) || {}; return `<tr data-rid="${r.id}"><td class="co">${h(l.company || "#" + r.lead_id)}</td><td>${h(r.product)}${r.qty > 1 ? ` <span class="mu">× ${h(+r.qty)}</span>` : ""}${r.vendor ? `<div class="sub">${h(r.vendor)}</div>` : ""}</td><td class="ph-hide">${h(RKIND.find((k) => k[0] === r.kind)?.[1] || r.kind)}</td>
