@@ -196,7 +196,7 @@ async function exportQuotes(b, all, fw, pf = false) {
     while (next < pages) {
       const i = next++;
       const base = sb.from(T).select(COLS);
-      const { data, error } = await flt((pf ? base : base.order("created_at", { ascending: false })).order("id", { ascending: false }).range(i * PAGE, i * PAGE + PAGE - 1), all);
+      const { data, error } = await flt((pf ? base : base.order("quote_date", { ascending: false }).order("created_at", { ascending: false })).order("id", { ascending: false }).range(i * PAGE, i * PAGE + PAGE - 1), all);
       if (error) throw error;
       got[i] = data; done += data.length;
       b.textContent = `⏳ ${num(done)} / ${num(count)}`;
@@ -229,7 +229,7 @@ async function loadQuotes(el) {
   if (QF.v === "pf") return loadProformas(el, seq);
   const pw = prodWords(QF.p);
   const q = quoteFilter(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date, created_at, owner_id, lead_id, view_count, customer_response, import_batch, note_internal" + (pw.length ? ", items" : ""), { count: "exact" })
-    .order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1));
+    .order("quote_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1));   // by the date the list shows
   const { data, error, count } = await q;
   if (seq !== qSeq || !$("#qbody", el)) return;
   if (error) throw error;
