@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-quotes.js · Quotations: list, editor, PDF, print (from main.js, loaded on first use)
 // =====================================================================
-import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, openTab, confirmBox, closeModal, modal, dt, friendly } from "./core.js";
+import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, openTab, confirmBox, closeModal, modal, dt, friendly, srchOr } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
@@ -87,13 +87,14 @@ VIEWS.quotes = async (el, soft) => {
       <button class="btn primary" data-act="newQuote">${ic("plus")} Quotation</button></div>
     <div class="toolbar ${QF.v ? "qv-" + QF.v : ""}" id="qtb">
       <input class="input grow" id="qq" type="search" maxlength="80" autocomplete="off" value="${h(QF.q)}" aria-label="${h(L("Quotation dhoondo", "Search quotations"))}"
-        placeholder="${h(L("Quotation no. ya customer ka naam…", "Quotation no. or customer name…"))}">
+        placeholder="${h(L("No., customer, contact, email ya item — kisi bhi order mein", "No., customer, contact, email or item — any order"))}">
       <div class="qprod-w"><span class="qprod-ic" aria-hidden="true">🏷</span><input class="input ${QF.p ? "on" : ""}" id="qprod" type="search" maxlength="60" autocomplete="off" list="qprodL" value="${h(QF.p)}"
         aria-label="${h(L("Product se dhoondo", "Filter by product"))}" placeholder="${h(L("Product — jaise autocad, laptop, m365", "Product — e.g. autocad, laptop, m365"))}"><datalist id="qprodL"></datalist></div>
       <span id="qdb" ${QF.v === "ren" ? "hidden" : ""}>${dateBarHtml("quotes", QD)}</span>
       <div class="qf-g"><div class="chips" id="qst" role="group" aria-label="Status">${ST.map(([k, t]) => `<button class="chip ${QF.st === k ? "on" : ""}" data-st="${k}" aria-pressed="${QF.st === k}">${h(t)}</button>`).join("")}</div>
       <select class="input" id="qsrc" style="width:auto" aria-label="${h(L("Kahan se", "Source"))}">
-        <option value="">CRM + ERP</option><option value="crm" ${QF.src === "crm" ? "selected" : ""}>${L("Sirf CRM", "CRM only")}</option><option value="erp" ${QF.src === "erp" ? "selected" : ""}>${L("Sirf ERP (purani)", "ERP only (old)")}</option></select></div>
+        <option value="">CRM + ERP</option><option value="crm" ${QF.src === "crm" ? "selected" : ""}>${L("Sirf CRM", "CRM only")}</option><option value="erp" ${QF.src === "erp" ? "selected" : ""}>${L("Sirf ERP (purani)", "ERP only (old)")}</option></select>
+      <button class="btn ghost" id="qclr" hidden>✕ ${L("Filters hatao", "Clear filters")}</button></div>
 </div>
     <div id="qren"></div>
     <div id="qlead"></div>
@@ -114,6 +115,12 @@ VIEWS.quotes = async (el, soft) => {
       loadQuotes(el);
     });
     $("#qsrc", el).onchange = (e) => { QF.src = e.target.value; QF.n = 100; loadQuotes(el); };
+    // v276 · one click back to everything (the date range is remembered between visits, so this matters)
+    $("#qclr", el).onclick = () => {
+      Object.assign(QF, { q: "", p: "", st: "", src: "", lead: null, leadName: "", n: 100 });
+      Object.assign(QD, { p: "all", from: "", to: "" }); try { localStorage.setItem("crm_dr_quotes", JSON.stringify(QD)); } catch { /* ignore */ }
+      VIEWS.quotes(el);
+    };
     $$("#qtabs .qtab", el).forEach((b) => b.onclick = () => {
       if (QF.v === b.dataset.qv) return;
       QF.v = b.dataset.qv; QF.n = 100;
@@ -128,6 +135,10 @@ VIEWS.quotes = async (el, soft) => {
   }
   await loadQuotes(el);
 };
+const QCOLS = ["search_text"];   // migration 184: number + customer + contact + email + phone + GSTIN + ref + items, trigram-indexed
+// "✕ Filters hatao" shows while anything narrows the list
+const qFiltered = () => !!(QF.q || QF.p || QF.st || QF.src || QF.lead || dateActive(QD));
+const markClr = (el) => { const b = $("#qclr", el); if (b) b.hidden = !qFiltered(); };
 // the list's filters on a quotations query; all = false → no filters (everything this user may see — RLS decides)
 function quoteFilter(q, all = false) {
   q = q.eq("ren_draft", false);         // CRM's renewal drafts live in their own tab
@@ -137,19 +148,15 @@ function quoteFilter(q, all = false) {
   q = applyDates(q, "quote_date", QD);
   if (QF.src === "erp") q = q.not("import_batch", "is", null); else if (QF.src === "crm") q = q.is("import_batch", null);
   if (QF.lead) q = q.eq("lead_id", QF.lead);
-  // words only (punctuation → "anything"): "dr. mahinder" finds "DR. MAHINDER WATSA", "7737" finds "PR/26/7737"
-  const term = QF.q.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
-  if (term) q = q.or(`quote_no.ilike."*${term}*",to_party->>name.ilike."*${term}*"`);
-  return q;
+  // v276 smart search: every word, any order — number, customer, contact, email, items, ref ("smart plan m365")
+  return srchOr(q, QF.q, QCOLS);
 }
 // the Proforma tab's filters (date, search, customer)
 function pfFilter(q, all = false) {
   if (all) return q;
   if (QF.lead) q = q.eq("lead_id", QF.lead);
   q = applyDates(q, "created_at", QD, true);
-  const term = QF.q.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
-  if (term) q = q.or(`pi_no.ilike."*${term}*",to_party->>name.ilike."*${term}*"`);
-  return q;
+  return srchOr(q, QF.q, ["pi_no", "to_party->>name", "to_party->>contact", "to_party->>email"]);
 }
 // what the filters say, in words (for the Excel file's subtitle and the menu)
 function filterWords() {
@@ -218,6 +225,7 @@ async function exportQuotes(b, all, fw, pf = false) {
 }
 async function loadQuotes(el) {
   const seq = ++qSeq;
+  markClr(el);
   // tab badge: how many CRM-made renewal drafts are waiting
   sb.from("quotations").select("id", { count: "exact", head: true }).eq("ren_draft", true).then(({ count: rn }) => {
     const b = $("#qrn", el); if (b) { b.textContent = rn ? num(rn) : ""; b.classList.toggle("on", !!rn); } }, () => {});
@@ -254,8 +262,7 @@ async function loadRenDrafts(el, seq) {
   let q = sb.from("quotations").select("id, quote_no, to_party, grand_total, owner_id, lead_id, created_at, renewal_id, renewals!quotations_renewal_id_fkey(product, end_date, owner_id)", { count: "exact" })
     .eq("ren_draft", true).order("created_at", { ascending: false }).range(0, 499);
   if (QF.lead) q = q.eq("lead_id", QF.lead);
-  const term = QF.q.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
-  if (term) q = q.or(`quote_no.ilike."*${term}*",to_party->>name.ilike."*${term}*"`);
+  q = srchOr(q, QF.q, QCOLS);
   const { data, error } = await q;
   if (seq !== qSeq || !$("#qbody", el)) return;
   if (error) throw error;

@@ -6,7 +6,7 @@
 // =====================================================================
 import {
   sb, S, h, ic, inr, inrShort, num, dt, dOnly, ago, toast, fail, modal, closeModal, confirmBox, busy, formData,
-  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online,
+  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchHit, srchBox, wireSrch,
 } from "./core.js";
 import { openComposer, ensureWork } from "./comms.js";
 import { L, isEn } from "./i18n.js";
@@ -109,7 +109,7 @@ export async function viewProducts(el) {
   await loadProducts(true);
   const mgr = isMgr(), q = (el.dataset.pq || "").toLowerCase(), view = el.dataset.pv || "cat", pc = el.dataset.pc || "";
   const words = q.split(/\s+/).filter(Boolean);
-  const hit = (p) => !words.length || words.every((w) => (prodLabel(p) + " " + (p.category || "") + " " + (p.notes || "") + " " + (p.sku || "")).toLowerCase().includes(w));
+  const hit = (p) => !words.length || srchHit(q, prodLabel(p), p.model, p.category, p.notes, p.sku, p.brand, p.hsn);
   const found = PROD.filter(hit), rows = found.filter((p) => !pc || (p.category || L("Baaki", "Other")) === pc);
   const catN = {}; found.forEach((p) => { const c = p.category || L("Baaki", "Other"); catN[c] = (catN[c] || 0) + 1; });
   const catChips = Object.keys(catN).length > 1 ? `<div class="pcats" role="tablist" aria-label="Category">${[["", L("Sab", "All"), found.length], ...Object.keys(catN).sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b)).map((c) => [c, (CAT_ICON[c] || "📦") + " " + c, catN[c]])]
@@ -288,7 +288,6 @@ export const renGroup = (product) => {
 };
 export async function viewRenewals(el) {
   const f = el.dataset.rf || "due", rp = el.dataset.rp || "", rs = (el.dataset.rs || "").trim();
-  const nz = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   let q = sb.from("renewals").select("*, leads(company)").order("end_date").limit(2000);   // company comes along (no second request)
   // a search looks through every renewal (not only the next 30 days), except the ERP guesses / closed tabs
   if (rs && !["erp", "renewed", "lost"].includes(f)) q = q.neq("status", "unconfirmed");
@@ -311,7 +310,8 @@ export async function viewRenewals(el) {
   let data = rows.filter(inProd);
   if (["renewed", "lost", "closed"].includes(f)) data.reverse();          // closed ones: the latest first
   const leads = new Map(data.map((r) => [r.lead_id, r.leads || {}]));
-  if (rs) { const w = nz(rs); data = data.filter((r) => nz(`${leads.get(r.lead_id)?.company || ""} ${r.product} ${r.vendor || ""}`).includes(w)); }
+  // v276 smart search: words in any order — company, product, vendor, owner, notes, amount
+  if (rs) data = data.filter((r) => srchHit(rs, leads.get(r.lead_id)?.company, r.product, r.vendor, r.notes, userName(r.owner_id), r.amount, r.kind));
   const stats = (allP || []).filter((r) => r.status === "active" && r.end_date <= addDays(today(), 30) && inProd(r));
   const ov = (stats || []).filter((r) => r.end_date < today()), wk = (stats || []).filter((r) => r.end_date >= today() && r.end_date <= addDays(today(), 7));
   el.innerHTML = `<div class="kpis">
@@ -450,6 +450,10 @@ export async function viewOrders(el) {
   const bucket = [["0–30", (a) => a <= 30], ["31–60", (a) => a > 30 && a <= 60], ["61–90", (a) => a > 60 && a <= 90], ["90+", (a) => a > 90]];
   const od = live.filter((i) => i.pay_status === "overdue");
   const name = (x) => leads.get(x.lead_id)?.company || x.to_party?.name || "—";
+  // v276 search (the boxes on top stay for everything; the table + export follow the search)
+  const oq = el.dataset.oq || "";
+  const sOrd = ords.filter((o) => srchHit(oq, o.order_no, name(o), o.po_number, o.notes, o.status, userName(o.owner_id), o.amount));
+  const sInv = (xs) => xs.filter((i) => srchHit(oq, i.invoice_no, name(i), i.notes, i.pay_status, userName(i.owner_id), i.grand_total, i.balance));
   el.innerHTML = `${dateBarHtml("orders", ORD_D)}<div class="kpis">
       <div class="card kpi"><div class="l">${L("Total baaki", "Total outstanding")}${drOn ? ` <span class="mu">· ${h(L("is range ke invoices", "invoices in range"))}</span>` : ""}</div><div class="v">${inrShort(live.reduce((a, i) => a + +i.balance, 0))}</div><div class="s">${live.length} invoices</div></div>
       <div class="card kpi"><div class="l">Overdue</div><div class="v" style="color:var(--bad)">${inrShort(od.reduce((a, i) => a + +i.balance, 0))}</div><div class="s">${od.length} invoices</div></div>
@@ -457,24 +461,25 @@ export async function viewOrders(el) {
       <div class="card kpi"><div class="l">${L("Open orders", "Open orders")}</div><div class="v">${ords.filter((o) => ["open", "delivered"].includes(o.status)).length}</div><div class="s">${inrShort(ords.filter((o) => ["open", "delivered"].includes(o.status)).reduce((a, o) => a + +o.amount, 0))}</div></div>
       <div class="card kpi"><div class="l">${L("Payment aaya", "Received")} · ${h(dr.label)}</div><div class="v" style="color:var(--good)">${inrShort(recd)}</div><div class="s">${(pays || []).length} ${L("payments", "payments")}</div></div></div>
     <div class="toolbar"><div class="chips">${[["due", L("Payment baaki", "Payment due")], ["inv", L("Saare invoices", "All invoices")], ["ord", "Orders"]].map(([k, l]) => `<button class="chip ${tab === k ? "on" : ""}" data-tab="${k}">${h(l)}</button>`).join("")}</div>
-      <span class="sp" style="flex:1"></span><button class="btn" id="oexp">${ic("download")} Export</button><button class="btn" id="iadd">${ic("plus")} Invoice</button><button class="btn primary" id="oadd">${ic("plus")} Order</button></div>
+      ${srchBox("oq", oq, L("Order / invoice no., company, PO…", "Order / invoice no., company, PO…"))}<button class="btn" id="oexp">${ic("download")} Export</button><button class="btn" id="iadd">${ic("plus")} Invoice</button><button class="btn primary" id="oadd">${ic("plus")} Order</button></div>
     <div class="card"><div class="tbl-wrap">${tab === "ord"
-      ? (!ords.length ? empty("Abhi koi order nahi — quotation kholo aur “Order banao” dabao", "No orders yet — open a quotation and click “Create order”") : `<table class="tbl"><thead><tr><th>Order</th><th>${L("Company", "Company")}</th><th>PO</th><th class="num">${L("Amount", "Amount")}</th><th>Status</th><th>${L("Delivery", "Delivery")}</th><th>Owner</th></tr></thead><tbody>
-        ${ords.map((o) => `<tr data-oid="${o.id}"><td class="mono">${h(o.order_no)}</td><td class="co">${h(name(o))}</td><td class="sub">${h(o.po_number || "—")}${o.po_date ? " · " + h(dOnly(o.po_date)) : ""}</td><td class="num">${inr(o.amount)}</td><td><span class="badge ${o.status === "closed" || o.status === "invoiced" ? "good" : o.status === "cancelled" ? "bad" : "info"}">${h(o.status)}</span></td><td class="sub">${o.delivered_at ? "✔ " + h(dOnly(o.delivered_at)) : o.expected_delivery ? h(dOnly(o.expected_delivery)) + (o.expected_delivery < today() ? " ⚠️" : "") : "—"}</td><td>${h(userName(o.owner_id))}</td></tr>`).join("")}</tbody></table>`)
-      : (() => { const rows = tab === "due" ? live.sort((a, b) => (a.due_date || "9") < (b.due_date || "9") ? -1 : 1) : inv;
-        return !rows.length ? empty(tab === "due" ? "Koi payment baaki nahi 🎉" : "Abhi koi invoice nahi", tab === "due" ? "Nothing outstanding 🎉" : "No invoices yet") : `<table class="tbl"><thead><tr><th>Invoice</th><th>${L("Company", "Company")}</th><th>${L("Date", "Date")}</th><th>Due</th><th class="num">${L("Amount", "Amount")}</th><th class="num">${L("Mila", "Received")}</th><th class="num">${L("Baaki", "Balance")}</th><th>Status</th><th></th></tr></thead><tbody>
+      ? (!sOrd.length ? oq ? empty("Is search se koi order nahi mila", "No order matches this search") : empty("Abhi koi order nahi — quotation kholo aur “Order banao” dabao", "No orders yet — open a quotation and click “Create order”") : `<table class="tbl"><thead><tr><th>Order</th><th>${L("Company", "Company")}</th><th>PO</th><th class="num">${L("Amount", "Amount")}</th><th>Status</th><th>${L("Delivery", "Delivery")}</th><th>Owner</th></tr></thead><tbody>
+        ${sOrd.map((o) => `<tr data-oid="${o.id}"><td class="mono">${h(o.order_no)}</td><td class="co">${h(name(o))}</td><td class="sub">${h(o.po_number || "—")}${o.po_date ? " · " + h(dOnly(o.po_date)) : ""}</td><td class="num">${inr(o.amount)}</td><td><span class="badge ${o.status === "closed" || o.status === "invoiced" ? "good" : o.status === "cancelled" ? "bad" : "info"}">${h(o.status)}</span></td><td class="sub">${o.delivered_at ? "✔ " + h(dOnly(o.delivered_at)) : o.expected_delivery ? h(dOnly(o.expected_delivery)) + (o.expected_delivery < today() ? " ⚠️" : "") : "—"}</td><td>${h(userName(o.owner_id))}</td></tr>`).join("")}</tbody></table>`)
+      : (() => { const rows = tab === "due" ? sInv(live).sort((a, b) => (a.due_date || "9") < (b.due_date || "9") ? -1 : 1) : sInv(inv);
+        return !rows.length ? oq ? empty("Is search se kuch nahi mila", "Nothing matches this search") : empty(tab === "due" ? "Koi payment baaki nahi 🎉" : "Abhi koi invoice nahi", tab === "due" ? "Nothing outstanding 🎉" : "No invoices yet") : `<table class="tbl"><thead><tr><th>Invoice</th><th>${L("Company", "Company")}</th><th>${L("Date", "Date")}</th><th>Due</th><th class="num">${L("Amount", "Amount")}</th><th class="num">${L("Mila", "Received")}</th><th class="num">${L("Baaki", "Balance")}</th><th>Status</th><th></th></tr></thead><tbody>
         ${rows.map((i) => `<tr data-iid="${i.id}"><td class="mono">${h(i.invoice_no)}${i.source === "tally" ? ` <span class="badge">Tally</span>` : ""}</td><td class="co">${h(name(i))}</td><td class="sub">${h(dOnly(i.invoice_date))}</td><td class="sub">${i.due_date ? h(dOnly(i.due_date)) + (i.pay_status === "overdue" ? `<div style="color:var(--bad)">${age(i)} ${L("din late", "days late")}</div>` : "") : "—"}</td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td class="num"><b>${inr(Math.max(0, i.balance))}</b></td><td><span class="badge ${PAYB[i.pay_status]}">${h(i.pay_status)}</span></td>
           <td style="white-space:nowrap">${i.pay_status !== "paid" && !i.cancelled ? `<button class="btn sm primary" data-pay="${i.id}">₹ ${L("Payment", "Payment")}</button> <button class="btn sm" data-iwa="${i.id}" title="WhatsApp reminder">${ic("wa")}</button> <button class="btn sm" data-imail="${i.id}" title="Email reminder">${ic("mail")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`; })()}
     </div></div>
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Invoice Tally mein banate ho toh “Invoice” mein Tally ka number daal do — CRM sirf payment track karega. Warna CRM khud INV number dega. Due date nikalte hi owner ko 💰 notification jata hai.", "If you raise invoices in Tally, enter the Tally number in “Invoice” — the CRM only tracks payment. Otherwise the CRM assigns its own INV number. Owners get a 💰 notification the day after the due date."))}</p>`;
   $$("[data-tab]", el).forEach((b) => b.onclick = () => { el.dataset.otab = b.dataset.tab; viewOrders(el); });
   wireDateBar(el, "orders", ORD_D, () => viewOrders(el));
+  wireSrch(el, "oq", (v) => { el.dataset.oq = v; return viewOrders(el); });
   const reload = () => viewOrders(el);
   $("#oadd", el).onclick = () => orderForm({}, reload);
   $("#iadd", el).onclick = () => invoiceForm({}, reload);
   $("#oexp", el).onclick = () => tab === "ord"
-    ? download("orders.csv", toCSV(ords.map((o) => ({ ...o, company: name(o), owner: userName(o.owner_id) })), [["order_no", "Order"], ["company", "Company"], ["po_number", "PO"], ["po_date", "PO date"], ["amount", "Amount"], ["status", "Status"], ["expected_delivery", "Expected delivery"], ["delivered_at", "Delivered"], ["owner", "Owner"]]))
-    : download("invoices.csv", toCSV(inv.map((i) => ({ ...i, company: name(i), owner: userName(i.owner_id) })), [["invoice_no", "Invoice"], ["source", "Source"], ["company", "Company"], ["invoice_date", "Date"], ["due_date", "Due"], ["amount", "Amount"], ["paid", "Paid"], ["balance", "Balance"], ["pay_status", "Status"], ["owner", "Owner"]]));
+    ? download("orders.csv", toCSV(sOrd.map((o) => ({ ...o, company: name(o), owner: userName(o.owner_id) })), [["order_no", "Order"], ["company", "Company"], ["po_number", "PO"], ["po_date", "PO date"], ["amount", "Amount"], ["status", "Status"], ["expected_delivery", "Expected delivery"], ["delivered_at", "Delivered"], ["owner", "Owner"]]))
+    : download("invoices.csv", toCSV(sInv(inv).map((i) => ({ ...i, company: name(i), owner: userName(i.owner_id) })), [["invoice_no", "Invoice"], ["source", "Source"], ["company", "Company"], ["invoice_date", "Date"], ["due_date", "Due"], ["amount", "Amount"], ["paid", "Paid"], ["balance", "Balance"], ["pay_status", "Status"], ["owner", "Owner"]]));
   el.onclick = (e) => {
     const b = e.target.closest("[data-pay],[data-iwa],[data-imail]");
     if (b) { e.stopPropagation(); const i = inv.find((x) => x.id === +(b.dataset.pay || b.dataset.iwa || b.dataset.imail));
@@ -660,12 +665,14 @@ export async function viewSupport(el, soft, params) {
   const { data, error } = await q; if (error) throw error;
   const leads = new Map(data.map((t) => [t.lead_id, t.leads || {}]));
   const late = (t) => !["resolved", "closed"].includes(t.status) && t.due_at && new Date(t.due_at) < new Date();
+  const tq = el.dataset.tq || "", rows = data.filter((t) => srchHit(tq, t.ticket_no, t.title, t.details, t.description, leads.get(t.lead_id)?.company, t.category, t.priority, t.status, userName(t.assignee_id)));
   el.innerHTML = `<div id="pushBox"></div><div class="pg-head"><div class="seg" role="tablist" aria-label="Tickets">${[["open", L("Open", "Open")], ["mine", L("Mujhe assigned", "Assigned to me")], ["done", L("Resolved", "Resolved")], ["all", L("Sab", "All")]].map(([k, l]) => `<button class="seg-b ${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-tf="${k}">${h(l)}</button>`).join("")}</div>
-    ${data.filter(late).length ? `<span class="badge bad">⏰ ${data.filter(late).length} ${L("SLA se late", "past SLA")}</span>` : ""}<div class="pg-acts"><button class="btn primary" id="tadd">${ic("plus")} Ticket</button></div></div>
-  <div class="card"><div class="tbl-wrap">${!data.length ? empty("Koi ticket nahi 🎉", "No tickets 🎉") : `<table class="tbl"><thead><tr><th>#</th><th>${L("Problem", "Issue")}</th><th>${L("Company", "Company")}</th><th>Priority</th><th>Status</th><th>${L("Assigned", "Assigned")}</th><th>SLA</th></tr></thead><tbody>
-  ${data.map((t) => `<tr data-tid="${t.id}"><td class="mono">${h(t.ticket_no)}</td><td><div class="co">${h(t.title)}</div><div class="sub">${h(TCAT.find((c) => c[0] === t.category)?.[1] || t.category)} · ${h(ago(t.created_at))}</div></td><td>${h(leads.get(t.lead_id)?.company || "—")}</td><td>${h(TPRI.find((p) => p[0] === t.priority)?.[1] || t.priority)}</td><td>${tBadge(t.status)}</td><td>${h(t.assignee_id ? userName(t.assignee_id) : "—")}</td><td class="sub" ${late(t) ? 'style="color:var(--bad)"' : ""}>${t.resolved_at ? "✔ " + h(ago(t.resolved_at)) : late(t) ? "⏰ " + h(ago(t.due_at)) : h(dt(t.due_at))}</td></tr>`).join("")}</tbody></table>`}</div></div>
+    ${data.filter(late).length ? `<span class="badge bad">⏰ ${data.filter(late).length} ${L("SLA se late", "past SLA")}</span>` : ""}${srchBox("tq", tq, L("Ticket no., problem, company, engineer…", "Ticket no., issue, company, engineer…"))}<div class="pg-acts"><button class="btn primary" id="tadd">${ic("plus")} Ticket</button></div></div>
+  <div class="card"><div class="tbl-wrap">${!rows.length ? tq ? empty("Is search se koi ticket nahi mila", "No ticket matches this search") : empty("Koi ticket nahi 🎉", "No tickets 🎉") : `<table class="tbl"><thead><tr><th>#</th><th>${L("Problem", "Issue")}</th><th>${L("Company", "Company")}</th><th>Priority</th><th>Status</th><th>${L("Assigned", "Assigned")}</th><th>SLA</th></tr></thead><tbody>
+  ${rows.map((t) => `<tr data-tid="${t.id}"><td class="mono">${h(t.ticket_no)}</td><td><div class="co">${h(t.title)}</div><div class="sub">${h(TCAT.find((c) => c[0] === t.category)?.[1] || t.category)} · ${h(ago(t.created_at))}</div></td><td>${h(leads.get(t.lead_id)?.company || "—")}</td><td>${h(TPRI.find((p) => p[0] === t.priority)?.[1] || t.priority)}</td><td>${tBadge(t.status)}</td><td>${h(t.assignee_id ? userName(t.assignee_id) : "—")}</td><td class="sub" ${late(t) ? 'style="color:var(--bad)"' : ""}>${t.resolved_at ? "✔ " + h(ago(t.resolved_at)) : late(t) ? "⏰ " + h(ago(t.due_at)) : h(dt(t.due_at))}</td></tr>`).join("")}</tbody></table>`}</div></div>
   <p class="mu" style="font-size:12.5px">⏱ SLA: Urgent 4 ${L("ghante", "hours")} · High 1 ${L("din", "day")} · Normal 3 ${L("din", "days")} · Low 7 ${L("din", "days")}. ${h(L("Assign karte hi us engineer ko notification jata hai.", "The assignee gets a notification immediately."))}</p>`;
   $$("[data-tf]", el).forEach((b) => b.onclick = () => { el.dataset.tf = b.dataset.tf; viewSupport(el); });
+  wireSrch(el, "tq", (v) => { el.dataset.tq = v; return viewSupport(el, true); });
   pushCard($("#pushBox", el)).catch(() => {});
   $("#tadd", el).onclick = () => ticketForm({}, () => viewSupport(el));
   $$("[data-tid]", el).forEach((r) => r.onclick = () => ticketView(+r.dataset.tid, () => viewSupport(el)));

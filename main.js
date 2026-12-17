@@ -4,6 +4,7 @@
 import {
   sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
+import { srchOr } from "./core.js";
 
 import * as FX from "./fx.js";
 import { applyFestUi, festUiNow, festHeroHtml, wireFestHero, festLoginHtml, wireFestLogin } from "./festui.js";
@@ -14,7 +15,7 @@ import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, toggleNotifications, requestAccess, pitchLine, startOutlookAutoSync, outlookForget, openChip, gmailSetup,
 } from "./comms.js";
 import {
-  viewProducts, viewRenewals, viewOrders, viewSupport, viewDaily, viewDuplicates, leadPanel, leadPanelData, ticketForm, ticketView,
+  viewProducts, viewRenewals, viewOrders, viewSupport, viewDaily, viewDuplicates, leadPanel, leadPanelData, ticketForm, ticketView, renewalForm, orderForm,
 } from "./biz.js";
 import { CONFIG } from "./config.js";
 import { SCRIPTS, SCRIPTS_EN } from "./data.js";
@@ -487,7 +488,7 @@ function renderShell() {
       <header class="top">
         <button class="btn ghost icon menu-btn" data-act="menu" aria-label="Menu">${ic("menu")}</button>
         <h1 id="title"></h1><div class="sp"></div>
-        <button class="search-btn" data-act="palette">${ic("search")}<span>${L("Lead ya feature dhoondo…", "Search leads & features…")}</span><kbd>Ctrl K</kbd></button>
+        <button class="search-btn" data-act="palette">${ic("search")}<span>${L("Kuch bhi dhoondo — lead, quotation, OBF…", "Search anything — leads, quotes, OBF…")}</span><kbd>Ctrl K</kbd></button>
         <a class="lockchip" id="lockChip" href="#/requests" hidden title="${h(L("Mere active locks / limit", "My active locks / limit"))}">🔒 <b>0</b><span>/150</span><em hidden></em></a>
         <button class="btn ghost icon" data-act="history" title="${L("Undo / Recent changes (Ctrl+Z)", "Undo / Recent changes (Ctrl+Z)")}" aria-label="Undo and recent changes">${ic("history")}</button>
         <button class="btn ghost icon bell" id="bellBtn" data-act="bell" aria-label="Notifications">🔔<span class="badge bad" id="bellBadge" hidden></span></button>
@@ -2351,7 +2352,7 @@ async function goFeature(f) {
 }
 
 ACT.palette = () => {
-  const m = modal({ title: "Search", body: `<input class="input" id="pq" placeholder="${h(L("Company, phone, RFQ… ya koi feature (jaise backup, leave, outlook)", "Company, phone, RFQ… or any feature (e.g. backup, leave, outlook)"))}" autocomplete="off" aria-label="${h(L("Dhoondo", "Search"))}"><div class="pal-list" id="pl" role="listbox"></div>` });
+  const m = modal({ title: "Search", body: `<input class="input" id="pq" placeholder="${h(L("Company, phone, quotation, OBF, order, renewal… ya koi feature", "Company, phone, quotation, OBF, order, renewal… or any feature"))}" autocomplete="off" aria-label="${h(L("Dhoondo", "Search"))}"><div class="pal-list" id="pl" role="listbox"></div>` });
   m.classList.add("palette"); m.querySelector(".modal-h").hidden = true; m.querySelector(".modal-b").style.padding = "0";
   const inp = $("#pq", m), list = $("#pl", m); let items = [], sel = 0, t, seq = 0;
   const pages = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && (!n[3] || n[3]()) && canSee(n[0])).map((n) => ({ route: n[0], title: n[1] }));
@@ -2378,14 +2379,38 @@ ACT.palette = () => {
     if (feats.length) feats[0].head = L("Features aur pages", "Features & pages");
     items = feats; sel = 0; draw();
     if (s.length >= 2 && w) {
-      const d = s.replace(/\D/g, "");
-      const [{ data: ls }, { data: rs }] = await Promise.all([
-        import("./lsearch.js").then((x) => x.findLeads(raw, 8)),          // v234 · smart, best match first
-        sb.from("rfqs").select("id, rfq_no, company").or(`company.ilike.${w},rfq_no.ilike.${w}`).limit(4),
-      ]);
+      // v276 · one box finds everything you may open: leads, quotations, OBF, orders, renewals, RFQs, vendor POs, tickets
+      const has = (r) => pages.some((p) => p.route === r), none = Promise.resolve({ data: [] });
+      const desc = { ascending: false };
+      const [{ data: ls }, { data: rs }, { data: qs }, { data: os }, { data: ords }, { data: rens }, { data: pos }, { data: tks }] = await Promise.all([
+        import("./lsearch.js").then((x) => x.findLeads(raw, 6)),          // v234 · smart, best match first
+        has("rfqs") ? srchOr(sb.from("rfqs").select("id, rfq_no, company, product"), raw, ["company", "rfq_no", "product", "contact"]).order("created_at", desc).limit(4) : none,
+        has("quotes") ? srchOr(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date"), raw, ["search_text"]).order("quote_date", desc).order("id", desc).limit(5) : none,
+        has("obf") ? srchOr(sb.from("obfs").select("id, obf_no, customer, status, grand_total"), raw, ["obf_no", "customer->>name", "po_no", "vendor_po"]).order("created_at", desc).limit(4) : none,
+        has("orders") ? srchOr(sb.from("orders").select("*, leads(company)"), raw, ["order_no", "po_number", "notes"]).order("created_at", desc).limit(4) : none,
+        has("renewals") ? srchOr(sb.from("renewals").select("*, leads(company)"), raw, ["product", "vendor", "notes"]).order("end_date").limit(4) : none,
+        has("purchase") ? srchOr(sb.from("purchase_orders").select("id, po_no, vendor_name, status, grand_total"), raw, ["po_no", "vendor_name", "notes"]).order("created_at", desc).limit(3) : none,
+        has("support") ? srchOr(sb.from("tickets").select("id, ticket_no, title, status"), raw, ["ticket_no", "title"]).order("created_at", desc).limit(3) : none,
+      ].map((p) => Promise.resolve(p).catch(() => ({ data: [] }))));
       if (my !== seq) return; // a newer search already ran
-      const recs = [...(ls || []).map((l) => ({ l: l.company, s: [l.city, STATUS[l.status]?.l].filter(Boolean).join(" · "), i: "list", go: () => openLead(l.id) })), ...(rs || []).map((r) => ({ l: `${r.rfq_no} · ${r.company}`, s: "RFQ", i: "inbox", go: () => ACT.rfq({ dataset: { id: r.id } }) }))];
-      if (recs.length) recs[0].head = L("Leads aur RFQs", "Leads & RFQs");
+      // the renewals of the companies found too ("plan smart" → its M365 / Tally / AMC lines)
+      let rens2 = rens || [];
+      if (has("renewals") && (ls || []).length) {
+        const { data: rl } = await sb.from("renewals").select("*, leads(company)").in("lead_id", ls.slice(0, 3).map((l) => l.id)).in("status", ["active", "unconfirmed"]).order("end_date").limit(6);
+        if (my !== seq) return;
+        rens2 = [...rens2, ...(rl || []).filter((x) => !rens2.some((y) => y.id === x.id))].slice(0, 6);
+      }
+      const grp = (head, xs) => { if (xs.length) xs[0].head = head; return xs; };
+      const recs = [
+        ...grp(L("Leads", "Leads"), (ls || []).map((l) => ({ l: l.company, s: [l.city, STATUS[l.status]?.l].filter(Boolean).join(" · "), i: "list", go: () => openLead(l.id) }))),
+        ...grp(L("Quotations", "Quotations"), (qs || []).map((q) => ({ l: `${q.quote_no} · ${q.to_party?.name || ""}`, s: `${q.status} · ${inr(q.grand_total)}`, i: "file", go: () => { location.hash = "#/quotes/" + q.id; } }))),
+        ...grp("OBF", (os || []).map((o) => ({ l: `OBF ${o.obf_no || ""} · ${o.customer?.name || ""}`, s: `${o.status} · ${inr(o.grand_total)}`, i: "check", go: () => { location.hash = "#/obf/" + o.id; } }))),
+        ...grp(L("Orders", "Orders"), (ords || []).map((o) => ({ l: `${o.order_no} · ${o.leads?.company || ""}`, s: `${o.status} · ${inr(o.amount)}${o.po_number ? " · PO " + o.po_number : ""}`, i: "rupee", go: () => { location.hash = "#/orders"; orderForm(o, () => softRefresh()); } }))),
+        ...grp(L("Renewals", "Renewals"), rens2.map((r) => ({ l: `${r.product} · ${r.leads?.company || ""}`, s: `${r.status} · ${L("khatam", "ends")} ${dOnly(r.end_date)}`, i: "refresh", go: () => { location.hash = "#/renewals"; renewalForm(r, () => softRefresh()); } }))),
+        ...grp("RFQs", (rs || []).map((r) => ({ l: `${r.rfq_no} · ${r.company}`, s: r.product || "RFQ", i: "inbox", go: () => ACT.rfq({ dataset: { id: r.id } }) }))),
+        ...grp(L("Vendor POs", "Vendor POs"), (pos || []).map((p) => ({ l: `${p.po_no} · ${p.vendor_name || ""}`, s: `${p.status} · ${inr(p.grand_total)}`, i: "tag", go: () => { location.hash = "#/purchase/" + p.id; } }))),
+        ...grp(L("Tickets", "Tickets"), (tks || []).map((t) => ({ l: `${t.ticket_no} · ${t.title}`, s: t.status, i: "tool", go: () => { location.hash = "#/support/" + t.id; } }))),
+      ];
       const cur = items[sel];
       items = [...feats, ...recs]; sel = Math.max(0, items.indexOf(cur)); draw();
     }

@@ -6,7 +6,7 @@
 //  it on the phone and approves → the order is created and billing can start.
 // =====================================================================
 import { celebrate } from "./fx.js";
-import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox } from "./core.js";
+import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr } from "./core.js";
 import { L } from "./i18n.js";
 import { invoiceForm } from "./biz.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
@@ -80,8 +80,8 @@ async function loadObf(el, f) {
   else if (f === "mine") qy = qy.eq("owner_id", S.me.id);
   qy = applyDates(qy, "created_at", OD, true);
   // words only (punctuation → "anything"): "ob 12" finds "OB/26/0012", "sharma" finds "Sharma & Sons"
-  const term = qv.split(/[^\p{L}\p{N}&/-]+/u).filter(Boolean).join("*");
-  if (term) qy = qy.or(`obf_no.ilike."*${term}*",customer->>name.ilike."*${term}*",po_no.ilike."*${term}*",vendor_po.ilike."*${term}*"`);
+  const term = qv.trim();
+  qy = srchOr(qy, qv, ["obf_no", "customer->>name", "customer->>contact", "customer->>end_user", "customer->>gstin", "po_no", "vendor_po", "category"]);
   const { data, error } = await qy; if (error) throw error;
   if (!box.isConnected || (el.dataset.q || "") !== qv) return;          // a newer search has started
   box.innerHTML = !data.length ? (term ? `<div class="empty"><b>${L("Kuch nahi mila", "Nothing found")}</b>${f !== "all" ? `<button class="btn sm" id="obAll">${L("Sab OBF mein dhoondo", "Search all OBFs")}</button>` : L("Doosra naam ya number try karo", "Try another name or number")}</div>`

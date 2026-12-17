@@ -1833,6 +1833,9 @@ details.fd > summary.fd-sum:hover .fd-tog { border-color: var(--accent); color: 
 .srch { position: relative; display: inline-flex; align-items: center; flex: 0 1 320px; min-width: 220px; }
 .srch svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--mu, #6b7280); pointer-events: none; }
 .srch .input { width: 100%; padding-left: 34px; }
+/* v276 · the shared search box on list pages (Orders, Tickets, Vendor POs) */
+.srch.grow { flex: 1 1 260px; min-width: 200px; max-width: 420px; }
+@media (max-width: 600px) { .srch.grow { flex-basis: 100%; max-width: none; } }
 .toolbar:has(+ .ren-filters) { margin-bottom: 8px; }
 @media (max-width: 600px) { .ren-filters .srch, .ren-filters select.input { flex: 1 1 100%; max-width: none !important; } }
 

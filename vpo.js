@@ -3,7 +3,7 @@
 //  (one PO per vendor, at the OBF cost), mailed to the vendor from the
 //  salesperson's Gmail; "Maal aa gaya" on every PO → the order is delivered.
 // =====================================================================
-import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox } from "./core.js";
+import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, srchHit, srchBox, wireSrch } from "./core.js";
 import { L } from "./i18n.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 const PD = dateState("vpo");
@@ -34,11 +34,13 @@ export async function viewPurchase(el) {
   let q = sb.from("purchase_orders").select("id, po_no, vendor_name, status, grand_total, po_date, expected_at, sent_at, received_at, notes, owner_id").order("created_at", { ascending: false }).limit(300);
   if (f === "open") q = q.in("status", ["draft", "sent"]); else if (f === "received") q = q.eq("status", "received");
   q = applyDates(q, "created_at", PD, true);
+  const pq = el.dataset.pq || "";
+  q = srchOr(q, pq, ["po_no", "vendor_name", "notes"]);       // v276: PO no., vendor, customer / OBF it is for
   const { data, error } = await q; if (error) throw error;
   const ist = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), today = ist(new Date());
   const late = (p) => p.status === "sent" && (p.expected_at || (p.sent_at && ist(new Date(new Date(p.sent_at).getTime() + 7 * 864e5)))) < today;
   el.innerHTML = `<div class="pg-head">${poTabs(f)}<span class="mu pg-note">📦 ${L("OBF approve hote hi har vendor ka PO apne aap banta hai", "Every vendor gets a PO by itself when an OBF is approved")}</span>
-    ${dateBarHtml("vpo", PD)}</div>
+    ${srchBox("pq", pq, L("PO no., vendor ya customer…", "PO no., vendor or customer…"))}${dateBarHtml("vpo", PD)}</div>
   <div class="card"><div class="tbl-wrap">${!data.length ? `<div class="empty"><b>${L("Koi vendor PO nahi", "No vendor POs")}</b>${L("OBF mein vendor + cost bharo — approve hote hi PO yahan aa jayega.", "Fill vendor + cost in the OBF — the PO shows up here once it is approved.")}</div>`
     : `<table class="tbl"><thead><tr><th>PO</th><th>Vendor</th><th>Status</th><th class="num">Total</th><th>${L("Kiske liye", "For")}</th><th>${L("Kab tak", "Due")}</th></tr></thead><tbody>
     ${data.map((p) => `<tr data-po="${p.id}"><td class="mono">${h(p.po_no)}</td><td class="co">${h(p.vendor_name)}</td><td>${badge(p.status)}${late(p) ? ` <span class="badge bad">⏰ ${L("late", "late")}</span>` : ""}</td>
@@ -46,6 +48,7 @@ export async function viewPurchase(el) {
       <td class="sub">${p.status === "received" ? "✅ " + h(ago(p.received_at)) : p.expected_at ? h(dOnly(p.expected_at)) : p.sent_at ? h(ago(p.sent_at)) : "—"}</td></tr>`).join("")}</tbody></table>`}</div></div>`;
   $$("[data-pf]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.pf; viewPurchase(el); });
   wireDateBar(el, "vpo", PD, () => viewPurchase(el));
+  wireSrch(el, "pq", (v) => { el.dataset.pq = v; return viewPurchase(el); });
   $$("[data-po]", el).forEach((r) => r.onclick = () => openPo(+r.dataset.po, () => viewPurchase(el)));
 }
 
@@ -74,7 +77,7 @@ function catPanel(catList, vc, noCat, total) {
   </div>`;
 }
 async function viewVendors(el) {
-  const mgr = isMgr(), q = (el.dataset.vq || "").toLowerCase().split(/\s+/).filter(Boolean), vc = el.dataset.vc || "";
+  const mgr = isMgr(), vqs = el.dataset.vq || "", vc = el.dataset.vc || "";
   const [{ data, error }, { data: pos }, vp, { data: sup }] = await Promise.all([
     sb.from("vendors").select("id, code, name, contact, email, phone, landline, gstin, pan, address, area, city, state, pincode, kind, active").order("name").limit(3000),
     sb.from("purchase_orders").select("vendor_id").limit(5000),
@@ -89,7 +92,7 @@ async function viewVendors(el) {
   (sup || []).forEach((x) => { (supOf[x.vendor_id] ||= []).push(x); const k = ckey(x.category); cats[k] ||= { name: x.category, v: new Set() }; cats[k].v.add(x.vendor_id); });
   const catList = Object.entries(cats).sort((a, b) => b[1].v.size - a[1].v.size || a[1].name.localeCompare(b[1].name));
   const rows = (data || []).filter((v) => (!vc || (vc === "-" ? !supOf[v.id] : (supOf[v.id] || []).some((x) => ckey(x.category) === vc)))
-    && (!q.length || q.every((w) => [v.code, v.name, v.contact, v.email, v.phone, v.area, v.city, v.gstin, ...(supOf[v.id] || []).map((x) => [supTxt(x), x.contact, x.phone].join(" "))].join(" ").toLowerCase().includes(w))));
+    && srchHit(vqs, v.code, v.name, v.contact, v.email, v.phone, v.landline, v.area, v.city, v.gstin, v.pan, ...(supOf[v.id] || []).map((x) => [supTxt(x), x.contact, x.phone].join(" "))));
   const noCat = (data || []).filter((v) => !supOf[v.id]).length;
   // the vendor's number, plus this category's own number when it is a different one
   const digits = (p) => String(p || "").replace(/\D/g, "").slice(-10);

@@ -666,3 +666,44 @@ export function loadScript(src) {
     document.head.append(s);
   });
 }
+
+// =====================================================================
+//  v276 · One smart search for every list
+//  Every typed word must be somewhere, in any order: "smart plan" finds "Plan Smart Events",
+//  "19083" finds "PR/26/19083", "dr. shah" finds "Dr Shah". Dots, "&", commas and "Pvt Ltd"
+//  don't matter. A phone works with or without +91 / spaces / dashes.
+// =====================================================================
+const SRCH_STOP = new Set(["m", "s", "ms", "messrs", "the", "and", "of", "pvt", "private", "ltd", "limited", "llp", "inc", "co", "company", "corp", "corporation"]);
+export const srchWords = (q) => {
+  const all = String(q || "").toLowerCase().split(/[^\p{L}\p{N}@]+/u).filter(Boolean);
+  const k = all.filter((x) => !SRCH_STOP.has(x));
+  return (k.length ? k : all).slice(0, 8);
+};
+// a phone typed as a number ("98201 23456", "+91-98201…") → its last 10 digits, else ""
+export const srchPhone = (q) => { const s = String(q || "").trim(), d = s.replace(/\D/g, ""); return /^[\d\s+()-]+$/.test(s) && d.length >= 6 ? d.slice(-10) : ""; };
+// server side: each word is its own .or() over the columns → PostgREST ANDs them
+export const srchOr = (q, text, cols) => {
+  const ph = srchPhone(text), ws = ph ? [ph] : srchWords(text);
+  for (const w of ws) q = q.or(cols.map((c) => `${c}.ilike."*${w.replace(/["\\]/g, "")}*"`).join(","));
+  return q;
+};
+// client side: does this row (its text parts) match what was typed?
+export const srchHit = (text, ...parts) => {
+  const ws = srchWords(text); if (!ws.length) return true;
+  const hay = parts.flat().filter((x) => x != null && x !== "").join(" ").toLowerCase(), digits = hay.replace(/\D/g, "");
+  const ph = srchPhone(text); if (ph) return digits.includes(ph);
+  const flat = hay.replace(/[^\p{L}\p{N}@]+/gu, "");
+  return ws.every((w) => hay.includes(w) || flat.includes(w) || (/^\d+$/.test(w) && digits.includes(w)));
+};
+// a search box for a list page that redraws itself: types → waits a moment → redraw(value) → the
+// new box gets the focus + caret back. html: srchBox("oq", value, "Order no., company…")
+export const srchBox = (id, value, ph) => `<label class="srch grow">${ic("search")}<input class="input" id="${id}" type="search" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${h(value || "")}" placeholder="${h(ph)}" aria-label="${h(ph)}"></label>`;
+export function wireSrch(el, id, redraw, wait = 250) {
+  const inp = el.querySelector("#" + id); if (!inp) return;
+  let t;
+  inp.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+    await redraw(inp.value.trim());
+    const n = el.querySelector("#" + id); if (n && n !== document.activeElement) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  }, wait); };
+  inp.onkeydown = (e) => { if (e.key === "Escape" && inp.value) { e.stopPropagation(); inp.value = ""; inp.oninput(); } };
+}
