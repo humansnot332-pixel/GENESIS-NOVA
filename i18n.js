@@ -420,6 +420,7 @@ const RX = [
   [/WON — customer ne item ([\d, ]+?) approve kiye, proforma bheja/gu, (m, it) => `WON — the customer approved item${it.includes(",") ? "s" : ""} ${it}, proforma sent`],
   [/(₹[\d,.]+) GST ke saath/gu, "$1 incl. GST"], [/\(GST ke saath\)/gu, "(incl. GST)"],
   [/Customer ne quotation (\S+) online (dekhi|accept ki)/gu, (m, q, v) => `The customer ${v === "dekhi" ? "viewed" : "accepted"} quotation ${q} online`],
+  [/📥 (.+?) ne rate bheje/gu, (m, v) => `📥 ${v} sent rates`],
   [/(\d+) din mein due:/gu, (m, n) => `due in ${n} ${n === "1" ? "day" : "days"}:`],
   [/(₹[\d,.]+) baaki(?= —)/gu, "$1 due"],
   [/Customer ko follow-up mail chala gaya \((\d+) din baad\)/gu, (m, n) => `Follow-up mail sent to the customer (after ${n} ${n === "1" ? "day" : "days"})`],

@@ -924,7 +924,7 @@ VIEWS.purchase = (el) => VPO().then((m) => m.viewPurchase(el));
 VIEWS.support = (el, soft, params) => viewSupport(el, soft, params);
 VIEWS.daily = (el) => viewDaily(el);
 VIEWS.attendance = (el) => import("./attendance.js").then((m) => m.viewAttendance(el));
-VIEWS.pcbuild = (el) => import("./pcb.js").then((m) => m.viewPCB(el));
+VIEWS.pcbuild = (el, f, p) => import("./pcb.js").then((m) => m.viewPCB(el, f, p));
 VIEWS.chat = (el) => import("./chat.js").then((m) => m.viewChat(el));
 // 💬 Chat on a Lead / RFQ / Quote / OBF → that record's team chat, in a side panel (the window behind stays open)
 document.addEventListener("click", (e) => {

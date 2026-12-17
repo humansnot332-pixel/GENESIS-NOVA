@@ -4,10 +4,11 @@
 //   2. parts table: change any part, put in our real buying rate (cost)
 //   3. compatibility check (socket, DDR, slots, PSU watts, GPU / cooler / board fit, UPS…)
 //   4. margin → selling rate → "📄 Make the quotation": every part its own line in the normal quotation editor
-//   Step 2 (later): vendor rates side by side + paste a vendor's WhatsApp reply.
+//   5. vendor rates (pcrates.js): ask 2-6 vendors in one go → their rates side by side → the cheapest is picked
 // =====================================================================
-import { h, inr, toast, L, HOOK } from "./core.js";
+import { h, inr, toast, L, HOOK, fail, ago, sb } from "./core.js";
 import { P, CATS, NOT_SYSTEM, USES } from "./pcparts.js";
+import { keyOf, loadAsk, myAsks, rateMemory, askVendors, sendPanel, pasteRates } from "./pcrates.js";
 
 const T = (s) => { const [hi, en] = String(s).split("|"); return L(hi, en ?? hi); };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -16,6 +17,8 @@ const KEY = "crm_pcb";
 const HSN = { cpu: "8542", mb: "8473", ram: "8473", ssd: "8523", hdd: "8471", gpu: "8473", psu: "8504", cab: "8473", cool: "8414", os: "8523", sw: "997331", mon: "8528", kbm: "8471", ups: "8504", acc: "8471" };
 
 let ST = null;
+// the open vendor request (not kept in localStorage: always read fresh) · RQ.mem = rates from other requests (90 days)
+let RQ = { ask: null, reps: [], mem: {} }, poll = 0;
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch { /* ignore */ } };
 const part = (c) => P[c].find((x) => x.id === ST.build[c]) || P[c][0];
@@ -26,7 +29,7 @@ const sysCost = () => CATS.filter(([c]) => !NOT_SYSTEM.includes(c)).reduce((a, [
 
 function fresh() {
   const u = USES.find((x) => x[0] === "cad2d");
-  return { use: u[0], build: { ...u[5] }, cost: {}, qty: 1, margin: 12, budget: 70000 };
+  return { use: u[0], build: { ...u[5] }, cost: {}, qty: 1, margin: 12, budget: 70000, ask: null };
 }
 
 // keep the obvious pairs right (board ↔ CPU socket, RAM ↔ board, board ↔ cabinet) after an automatic change
@@ -90,11 +93,88 @@ function checks() {
   return out;
 }
 
+// ---------------------------------------------------------------- vendor rates
+// a vendor's rate for the part now picked: number · null (they said not available) · undefined (not quoted)
+const repRate = (r, c) => r.rates?.[keyOf(part(c).id)];
+function cheapest(c) { let b = null; RQ.reps.forEach((r) => { const v = repRate(r, c); if (v > 0 && (!b || v < b.v)) b = { v, vn: r.vendor_name }; }); return b; }
+// every part whose rate wasn't typed or picked by hand takes the cheapest vendor rate
+function autoPick() {
+  CATS.forEach(([c]) => {
+    const p = part(c), o = ST.cost[c]; if (p.id === "none" || (o && o.id === p.id && (!o.vn || o.pick))) return;
+    const b = cheapest(c); if (b) ST.cost[c] = { id: p.id, v: b.v, vn: b.vn };
+  });
+}
+const enOf = (l) => String(l).split("|").pop();
+// free parts (stock cooler, Linux) are not asked
+const askItems = () => CATS.filter(([c]) => part(c).p > 0).map(([c, l]) => ({ k: keyOf(part(c).id), desc: `${enOf(l)}: ${part(c).n}`, qty: ST.qty }));
+const askTitle = () => `${enOf(USES.find((x) => x[0] === ST.use)[2])} × ${ST.qty}`.slice(0, 200);
+const askBuild = () => ({ use: ST.use, build: { ...ST.build }, qty: ST.qty, margin: ST.margin });
+async function makeAsk() {
+  const { data, error } = await sb.from("rate_asks").insert({ title: askTitle(), items: askItems(), qty: ST.qty, build: askBuild(), source: "pcb" }).select("id").single();
+  if (error) throw error; ST.ask = data.id; save(); return data.id;
+}
+const expired = () => RQ.ask && new Date(RQ.ask.expires_at) < new Date();
+// read the request again (every 30 s while a vendor still has to answer); restore = load its build into the page
+async function refresh(el, id, restore = false, quiet = false) {
+  clearTimeout(poll);
+  if (!id) { RQ.ask = null; RQ.reps = []; }
+  else {
+    let r; try { r = await loadAsk(id); } catch (e) { return fail(e); }
+    if (!r) { RQ.ask = null; RQ.reps = []; ST.ask = null; save(); }
+    else {
+      const was = RQ.ask?.id === id ? new Map(RQ.reps.map((x) => [x.id, x.replied_at])) : null;
+      RQ.ask = r.ask; RQ.reps = r.reps; ST.ask = id;
+      if (was && !quiet) r.reps.forEach((x) => { if (x.replied_at && x.replied_at !== was.get(x.id)) toast(L(`📥 ${x.vendor_name} ne rate bheje — table mein dekho`, `📥 ${x.vendor_name} sent rates — see the table`)); });
+      if (restore && r.ask.build?.build) {
+        const b = r.ask.build; if (USES.some((x) => x[0] === b.use)) ST.use = b.use;
+        CATS.forEach(([c]) => { if (P[c].some((x) => x.id === b.build[c])) ST.build[c] = b.build[c]; });
+        if (b.qty) ST.qty = b.qty; if (b.margin != null) ST.margin = b.margin;
+      }
+      if (RQ.memOf !== id) { RQ.mem = await rateMemory(id).catch(() => ({})); RQ.memOf = id; }
+      autoPick(); save();
+    }
+  }
+  if (!el.isConnected) return;
+  if (restore) paint(el); else { drawRates(el); drawAll(el); }
+  if (RQ.ask && !expired() && RQ.reps.some((x) => !x.replied_at))
+    poll = setTimeout(function tick() { if (!el.isConnected) return; if (document.hidden) { poll = setTimeout(tick, 30000); return; } refresh(el, ST.ask); }, 30000);
+}
+function drawRates(el) {
+  const box = $("#pcbRates", el); if (!box) return;
+  const a = RQ.ask, got = RQ.reps.filter((r) => r.replied_at).length;
+  box.innerHTML = `<div class="card-h"><h3>🏪 ${L("Vendor rates", "Vendor rates")}</h3>
+      <span class="pcr-btns"><select class="input" id="pcbOld" aria-label="${h(L("Purani request", "Older request"))}"><option value="">${L("📂 Purani request…", "📂 Older request…")}</option></select>
+      ${a ? `<button class="btn sm" id="pcbRe" title="${h(L("Abhi dobara dekho", "Check now"))}" aria-label="${h(L("Dobara dekho", "Check again"))}">🔄</button><button class="btn sm" id="pcbSend">📤 ${L("Link bhejo", "Send links")}</button>` : ""}
+      <button class="btn sm" id="pcbPaste">📋 ${L("Reply paste karo", "Paste a reply")}</button>
+      <button class="btn sm primary" id="pcbAsk">📲 ${a ? L("Nayi request", "New request") : L("Vendors se rate maango", "Ask vendors for rates")}</button></span></div>
+    <div class="card-b">${!a ? `<div class="mu">${L("Ek click mein 2-6 vendors ko is build ka rate maango — har vendor ko apna link jaata hai, wo rate bharega aur yahan table mein apne aap aa jaayega. Sabse sasta rate khud chun liya jaata hai. Vendor ne WhatsApp pe likh ke bheja? 📋 paste karo.",
+        "Ask 2-6 vendors for this build's rates in one click — each vendor gets their own link, types the rates, and they show up in the table by themselves. The cheapest is picked for you. Vendor replied on WhatsApp? 📋 paste it.")}</div>`
+      : `<div class="pcr-head"><b>#${a.id} · ${h(a.title)}</b> <span class="mu">${h(ago(a.created_at))} · ${L(`${got}/${RQ.reps.length} ne rate bheje`, `${got}/${RQ.reps.length} replied`)}</span>${expired() ? ` <span class="badge warn">${L("link expire ho gaya", "links expired")}</span>` : ""}
+          <button class="btn ghost sm" id="pcbClose" title="${h(L("Is request ko band karke bina vendor rates ke chalo", "Leave this request"))}">✕</button></div>
+        <div class="pcr-chips">${RQ.reps.map((r) => `<span class="pcr-chip ${r.replied_at ? "ok" : ""}">${r.replied_at ? "✅" : "⏳"} ${h(r.vendor_name)} <small>${r.replied_at ? h(ago(r.replied_at)) + (r.via === "paste" ? " · 📋" : "") : r.sent_at ? L("bheja", "sent") : L("abhi bheja nahi", "not sent")}</small>${r.note ? ` <span title="${h(r.note)}">💬</span>` : ""}</span>`).join("") || `<span class="mu">${L("Koi vendor nahi", "No vendors")}</span>`}</div>`}</div>`;
+  $("#pcbAsk", box).addEventListener("click", () => askVendors({ title: askTitle(), items: askItems(), qty: ST.qty, build: askBuild() }, (id) => { ST.ask = id; save(); refresh(el, id); }));
+  $("#pcbPaste", box).addEventListener("click", () => pasteRates({ ask: RQ.ask, reps: RQ.reps, build: ST.build, makeAsk }, (id) => refresh(el, id)));
+  $("#pcbSend", box)?.addEventListener("click", () => sendPanel(RQ.ask, RQ.reps));
+  $("#pcbRe", box)?.addEventListener("click", () => refresh(el, ST.ask));
+  $("#pcbClose", box)?.addEventListener("click", () => { ST.ask = null; CATS.forEach(([c]) => { if (ST.cost[c]?.vn) delete ST.cost[c]; }); save(); refresh(el, null); });
+  const old = $("#pcbOld", box);
+  myAsks().then((xs) => { if (old.isConnected) old.insertAdjacentHTML("beforeend", xs.map((x) => `<option value="${x.id}" ${x.id === a?.id ? "disabled" : ""}>#${x.id} · ${h(x.title)} · ${h(ago(x.created_at))}</option>`).join("")); }, () => {});
+  old.addEventListener("change", () => { const id = +old.value; if (id) { RQ.mem = {}; RQ.memOf = null; refresh(el, id, true); } });
+}
+
 // ---------------------------------------------------------------- the page
-export function viewPCB(el) {
+// #/pcbuild/ID opens vendor request ID with its build (the 🔔 "vendor sent rates" link)
+export function viewPCB(el, _f, params) {
   ST ||= { ...fresh(), ...(load() || {}) };
   if (!USES.some((x) => x[0] === ST.use)) ST = fresh();
   CATS.forEach(([c]) => { if (!P[c].some((x) => x.id === ST.build[c])) ST.build[c] = P[c][0].id; });
+  const id = +(params?.id || 0) || null;
+  // a live refresh (the 🔔 "vendor sent rates" while this page is open): only the rates, the bell already told
+  if (_f && $(".pcb", el)) return refresh(el, ST.ask, false, true);
+  paint(el);
+  refresh(el, id || ST.ask, !!id && id !== RQ.ask?.id);
+}
+function paint(el) {
   el.innerHTML = `<div class="pcb">
     <div class="card sec"><div class="card-h"><h3>🖥 ${L("1 · Customer ko kis kaam ke liye chahiye?", "1 · What will the customer use it for?")}</h3></div>
       <div class="card-b"><div class="pcb-uses" id="pcbUses"></div>
@@ -105,7 +185,8 @@ export function viewPCB(el) {
           <span style="flex:1"></span>
           <button class="btn" id="pcbReset">${L("Naya build", "New build")}</button>
           <button class="btn primary" id="pcbAuto">⚡ ${L("Auto build banao", "Make the build")}</button></div></div></div>
-    <div class="pcb-grid">
+    <div class="card sec pcr-card" id="pcbRates"></div>
+    <div class="pcb-main">
       <div class="card"><div class="card-h"><h3>🧩 ${L("2 · Parts + humara kharid rate", "2 · Parts + our buying rate")}</h3></div>
         <div class="tbl-wrap"><table class="tbl pcb-tbl" id="pcbParts"></table></div>
         <div class="card-b mu pcb-note">${L("Kharid rate abhi market ka andaaza hai — vendor ka asli rate daalo (box mein likho). Bechne ka rate = kharid + margin. Customer ko sirf bechne ka rate jaata hai.",
@@ -117,35 +198,48 @@ export function viewPCB(el) {
           <div class="pcb-money" id="pcbMoney"></div>
           <button class="btn primary pcb-go" id="pcbQuote">📄 ${L("Quotation banao", "Make the quotation")}</button></div></div>
       </aside></div></div>`;
-  drawUses(el); drawAll(el);
+  drawUses(el); drawRates(el); drawAll(el);
   $("#pcbBud", el).addEventListener("input", (e) => { ST.budget = +e.target.value; $("#pcbBudV", el).textContent = inr(ST.budget); save(); });
   $("#pcbBudV", el).textContent = inr(ST.budget);
   $("#pcbQty", el).addEventListener("input", (e) => { ST.qty = Math.max(1, Math.min(500, Math.round(+e.target.value) || 1)); save(); drawMoney(el); });
   $("#pcbMg", el).addEventListener("input", (e) => { ST.margin = +e.target.value; save(); drawParts(el); drawMoney(el); });
-  $("#pcbAuto", el).addEventListener("click", () => { autoBuild(); save(); drawAll(el); });
-  $("#pcbReset", el).addEventListener("click", () => { ST = fresh(); save(); viewPCB(el); });
+  $("#pcbAuto", el).addEventListener("click", () => { autoBuild(); autoPick(); save(); drawAll(el); });
+  $("#pcbReset", el).addEventListener("click", () => { ST = fresh(); RQ = { ask: null, reps: [], mem: {} }; save(); clearTimeout(poll); paint(el); });
   $("#pcbQuote", el).addEventListener("click", () => makeQuote());
 }
 function drawUses(el) {
   const box = $("#pcbUses", el);
   box.innerHTML = USES.map(([k, i, a, b]) => `<button type="button" class="pcb-use ${ST.use === k ? "on" : ""}" data-use="${k}" aria-pressed="${ST.use === k}"><i>${i}</i><b>${h(T(a))}</b><span>${h(T(b))}</span></button>`).join("");
-  $$("[data-use]", box).forEach((b) => b.addEventListener("click", () => { ST.use = b.dataset.use; autoBuild(); save(); drawUses(el); drawAll(el); }));
+  $$("[data-use]", box).forEach((b) => b.addEventListener("click", () => { ST.use = b.dataset.use; autoBuild(); autoPick(); save(); drawUses(el); drawAll(el); }));
 }
 function drawAll(el) { drawParts(el); drawChecks(el); drawMoney(el); }
 function drawParts(el) {
   const t = $("#pcbParts", el); if (!t) return;
-  t.innerHTML = `<thead><tr><th>${L("Part", "Part")}</th><th>${L("Model", "Model")}</th><th class="num">${L("Kharid rate", "Buying rate")}</th><th class="num">${L("Bechne ka rate", "Selling rate")}</th></tr></thead><tbody>` +
+  const reps = RQ.reps.slice(0, 6), asked = new Set((RQ.ask?.items || []).map((x) => x.k));
+  // vendor columns need the full width: the check + money cards go below the table
+  t.closest(".pcb-main")?.classList.toggle("pcr-wide", reps.length > 1);
+  t.innerHTML = `<thead><tr><th>${L("Part", "Part")}</th><th>${L("Model", "Model")}</th>${reps.map((r) => `<th class="num pcr-th" title="${h(r.vendor_name)}">${h(r.vendor_name.length > 14 ? r.vendor_name.slice(0, 13) + "…" : r.vendor_name)}</th>`).join("")}<th class="num">${L("Kharid rate", "Buying rate")}</th><th class="num">${L("Bechne ka rate", "Selling rate")}</th></tr></thead><tbody>` +
     CATS.map(([c, l]) => {
-      const p = part(c), cost = costOf(c), own = ST.cost[c]?.id === p.id;
+      const p = part(c), cost = costOf(c), o = ST.cost[c], own = o?.id === p.id, best = cheapest(c), mem = p.id !== "none" && RQ.mem[keyOf(p.id)];
+      const vcells = reps.map((r, i) => { const v = repRate(r, c); if (p.id === "none" || (v === undefined && !asked.has(keyOf(p.id)))) return `<td></td>`;
+        return `<td class="num">${v > 0 ? `<button type="button" class="pcr-cell ${best && v === best.v ? "best" : ""} ${own && o.vn === r.vendor_name ? "on" : ""}" data-pick="${c}:${i}" title="${h(L(`${r.vendor_name} ka rate lo`, `Use ${r.vendor_name}'s rate`))}">${inr(v)}</button>`
+          : v === null ? `<span class="mu" title="${h(L("Vendor ke paas nahi hai", "The vendor doesn't have it"))}">NA</span>` : r.replied_at ? `<span class="mu" title="${h(L("Is part ka rate nahi diya", "No rate for this part"))}">—</span>` : `<span class="mu" title="${h(L("Rate ka intezaar", "Waiting for rates"))}">⏳</span>`}</td>`; }).join("");
+      const up = mem && cost > mem.v * 1.03 ? Math.round((cost / mem.v - 1) * 100) : 0;
       let og = "", opts = "";
       P[c].forEach((x) => { if (x.g !== og) { opts += (og ? "</optgroup>" : "") + (x.g ? `<optgroup label="${h(x.g)}">` : ""); og = x.g; } opts += `<option value="${h(x.id)}" ${x.id === p.id ? "selected" : ""}>${h(x.n)}${x.p ? " · " + inr(costOf(c, x)) : ""}</option>`; });
       if (og) opts += "</optgroup>";
       return `<tr class="${p.id === "none" ? "pcb-off" : ""}"><td class="pcb-cat">${h(T(l))}${NOT_SYSTEM.includes(c) ? `<small>${L("alag", "add-on")}</small>` : ""}</td>
-        <td><select class="input pcb-sel" data-part="${c}" aria-label="${h(T(l))}">${opts}</select></td>
-        <td class="num">${p.id === "none" ? "—" : `<input class="input pcb-cost ${own ? "own" : ""}" type="number" min="0" step="50" inputmode="numeric" data-cost="${c}" value="${cost || ""}" aria-label="${h(T(l))} — ${h(L("kharid rate", "buying rate"))}" title="${h(own ? L("Aapka daala rate", "Your rate") : L("Market ka andaaza — vendor ka rate daalo", "Market estimate — type the vendor's rate"))}">`}</td>
+        <td><select class="input pcb-sel" data-part="${c}" aria-label="${h(T(l))}">${opts}</select></td>${vcells}
+        <td class="num">${p.id === "none" ? "—" : `<input class="input pcb-cost ${own ? "own" : ""}" type="number" min="0" step="50" inputmode="numeric" data-cost="${c}" value="${cost || ""}" aria-label="${h(T(l))} — ${h(L("kharid rate", "buying rate"))}" title="${h(own ? (o.vn ? L(`${o.vn} ka rate`, `${o.vn}'s rate`) : L("Aapka daala rate", "Your rate")) : L("Market ka andaaza — vendor ka rate daalo", "Market estimate — type the vendor's rate"))}">`
+          + (own && o.vn ? `<small class="pcr-src">${h(o.vn)}</small>` : "")
+          + (mem ? `<small class="pcr-mem ${up ? "up" : ""}" title="${h(L(`Pichhle 90 din ka sabse kam rate: ${mem.vn}, ${ago(mem.at)}`, `Lowest in the last 90 days: ${mem.vn}, ${ago(mem.at)}`))}">${up ? `▲ ${up}% · ` : ""}${L("pehle", "before")} ${inr(mem.v)}</small>` : "")}</td>
         <td class="num"><b>${cost ? inr(sellOf(c)) : "—"}</b></td></tr>`;
     }).join("") + "</tbody>";
-  $$("[data-part]", t).forEach((s) => s.addEventListener("change", () => { ST.build[s.dataset.part] = s.value; save(); drawAll(el); }));
+  $$("[data-part]", t).forEach((s) => s.addEventListener("change", () => { ST.build[s.dataset.part] = s.value; autoPick(); save(); drawAll(el); }));
+  $$("[data-pick]", t).forEach((b) => b.addEventListener("click", () => {
+    const [c, i] = b.dataset.pick.split(":"), r = reps[+i], p = part(c);
+    ST.cost[c] = { id: p.id, v: repRate(r, c), vn: r.vendor_name, pick: true }; save(); drawAll(el);
+  }));
   $$("[data-cost]", t).forEach((i) => i.addEventListener("change", () => {
     const c = i.dataset.cost, v = Math.max(0, Math.round(+i.value) || 0), p = part(c);
     if (!v || v === p.p) delete ST.cost[c]; else ST.cost[c] = { id: p.id, v };
@@ -186,7 +280,9 @@ function makeQuote() {
   }));
   const note = L(`PC Builder · ${T(u[2])} · kharid ${inr(t.cost)} / system · margin ${ST.margin}% · kamai ${inr(t.profit)} / system`,
     `PC Builder · ${T(u[2])} · cost ${inr(t.cost)} / system · margin ${ST.margin}% · profit ${inr(t.profit)} / system`);
-  HOOK.newQuote({ to_party: {}, items, note_internal: note });
+  const vs = CATS.filter(([c]) => part(c).id !== "none" && ST.cost[c]?.id === part(c).id && ST.cost[c].vn).map(([c, l]) => `${enOf(l)}: ${ST.cost[c].vn} ${inr(ST.cost[c].v)}`);
+  const full = (note + (RQ.ask ? ` · ${L("rate request", "rate request")} #${RQ.ask.id}` : "") + (vs.length ? `\n${L("Vendor", "Vendors")}: ${vs.join(" · ")}` : "")).slice(0, 3000);
+  HOOK.newQuote({ to_party: {}, items, note_internal: full });
   toast(L("📄 Quotation khuli — customer chuno aur Save karo", "📄 The quotation is open — pick the customer and press Save"));
 }
 
