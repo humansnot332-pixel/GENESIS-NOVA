@@ -267,8 +267,8 @@ async function loadRenDrafts(el, seq) {
     .sort((a, b) => (a.dl ?? 1e9) - (b.dl ?? 1e9) || a.id - b.id);
   const noPrice = rows.filter((x) => !(+x.grand_total > 0)).length, noOwner = rows.filter((x) => !x.owner_id).length;
   $("#qren", el).innerHTML = `<div class="banner ren-info">⚡ <div><b>${L("Ye drafts CRM ne khud banaye hain", "The CRM made these drafts itself")}</b>
-    <span>${L("Jis renewal ki date 30 din ke andar hai, uska draft yahan apne aap aata hai. Price bharo, owner do, phir customer ko bhejo — bhejte hi ye main list mein chala jayega.",
-      "Every renewal due within 30 days gets a draft here automatically. Fill the price, give it an owner, then send it — once sent it moves to the main list.")}</span>
+    <span>${L("Jis renewal ki date 30 din ke andar hai, uska draft yahan apne aap aata hai. Price bharo, owner do, phir customer ko bhejo — bhejte hi ye main list mein chala jayega. Renewal ko Renewed / Lost kiya toh bina bheja draft apne aap hat jata hai.",
+      "Every renewal due within 30 days gets a draft here automatically. Fill the price, give it an owner, then send it — once sent it moves to the main list. Mark the renewal Renewed / Lost and its unsent draft goes away by itself.")}</span>
     ${rows.length ? `<span class="ren-st">${noPrice ? `<span class="badge warn">₹0 · ${num(noPrice)} ${L("mein price bharna hai", "need a price")}</span>` : ""}${noOwner ? ` <span class="badge warn">👤 ${num(noOwner)} ${L("ka owner nahi", "have no owner")}</span>` : ""}</span>` : ""}</div></div>`;
   const ownerCell = (x) => isMgr()
     ? `<select class="input sm ren-own" data-rown="${x.id}" aria-label="Owner"><option value="">⚡ CRM — ${L("owner do", "assign")}</option>${assignable().map((u) => `<option value="${u.id}" ${u.id === x.owner_id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>`
