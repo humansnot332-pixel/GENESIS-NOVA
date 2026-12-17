@@ -51,8 +51,16 @@ let PROD = null, COSTS = null;
 export async function loadProducts(force = false) {
   if (PROD && !force) return PROD;
   const costP = isMgr() ? Promise.resolve(sb.rpc("product_costs")) : null;   // Promise.resolve → starts now (a supabase query is lazy)
-  const { data } = await sb.from("products").select("id, brand, name, model, category, hsn, gst_rate, unit, sell_price, active, notes, pitch, pitch_hi, erp_id, sku, erp_category, quoted_n, quoted_won, quoted_last, quoted_last_at").order("brand").order("name").limit(5000);
-  PROD = data || [];
+  // v280: the server sends at most 1,000 rows per request → read in pages (1,236+ products after the ERP import)
+  const COLS = "id, brand, name, model, category, hsn, gst_rate, unit, sell_price, active, notes, pitch, pitch_hi, erp_id, sku, erp_category, quoted_n, quoted_won, quoted_last, quoted_last_at";
+  const all = new Map();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await sb.from("products").select(COLS).order("brand").order("name").order("id").range(from, from + 999);
+    if (error) { if (!all.size) throw error; break; }
+    const n0 = all.size; (data || []).forEach((p) => all.set(p.id, p));
+    if (!data || data.length < 1000 || all.size === n0) break;
+  }
+  PROD = [...all.values()];
   if (costP) { const { data: c } = await costP; COSTS = new Map((c || []).map((x) => [x.id, x])); }
   return PROD;
 }

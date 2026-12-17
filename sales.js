@@ -45,9 +45,9 @@ export async function viewSales(el, { barChart, openLead }) {
   const mgr = isMgr(), seq = ++SEQ;
   const P = periods(), args = argsFor(F.p), from = args.p_from || "", to = args.p_to || "";
   const [cats, r] = await Promise.all([
-    CATS ? null : sb.from("products").select("category").not("category", "is", null).limit(5000),
+    CATS ? null : import("./biz.js").then((m) => m.loadProducts()).then((ps) => ({ data: ps || [] })).catch(() => ({ data: [] })),   // all products (paged; 1,000+ after the ERP import)
     fetchSales(args)]);
-  if (cats) CATS = [...new Set((cats.data || []).map((x) => x.category))].sort();
+  if (cats) CATS = [...new Set((cats.data || []).map((x) => x.category).filter(Boolean))].sort();
   if (seq !== SEQ || !el.isConnected) return;   // a newer click already asked for other dates: drop this answer
   el.classList.remove("sl-busy");
   const T = r?.total || {}, all = r?.customers || [], find = F.find.toLowerCase().trim();
