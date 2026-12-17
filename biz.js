@@ -6,7 +6,7 @@
 // =====================================================================
 import {
   sb, S, h, ic, inr, inrShort, num, dt, dOnly, ago, toast, fail, modal, closeModal, confirmBox, busy, formData,
-  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchHit, srchBox, wireSrch,
+  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchFilter, srchBox, wireSrch,
 } from "./core.js";
 import { openComposer, ensureWork } from "./comms.js";
 import { L, isEn } from "./i18n.js";
@@ -117,8 +117,7 @@ export async function viewProducts(el) {
   await loadProducts(true);
   const mgr = isMgr(), q = (el.dataset.pq || "").toLowerCase(), view = el.dataset.pv || "cat", pc = el.dataset.pc || "";
   const words = q.split(/\s+/).filter(Boolean);
-  const hit = (p) => !words.length || srchHit(q, prodLabel(p), p.model, p.category, p.notes, p.sku, p.brand, p.hsn);
-  const found = PROD.filter(hit), rows = found.filter((p) => !pc || (p.category || L("Baaki", "Other")) === pc);
+  const found = srchFilter(PROD, q, (p) => [prodLabel(p), p.model, p.category, p.notes, p.sku, p.brand, p.hsn]), rows = found.filter((p) => !pc || (p.category || L("Baaki", "Other")) === pc);
   const catN = {}; found.forEach((p) => { const c = p.category || L("Baaki", "Other"); catN[c] = (catN[c] || 0) + 1; });
   const catChips = Object.keys(catN).length > 1 ? `<div class="pcats" role="tablist" aria-label="Category">${[["", L("Sab", "All"), found.length], ...Object.keys(catN).sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b)).map((c) => [c, (CAT_ICON[c] || "📦") + " " + c, catN[c]])]
     .map(([k, l, n]) => `<button class="pcf ${pc === k ? "on" : ""}" role="tab" aria-selected="${pc === k}" data-pc="${h(k)}"><span class="pcf-l">${h(l)}</span><span class="pcf-n">${n}</span></button>`).join("")}</div>` : "";
@@ -352,7 +351,7 @@ export async function viewRenewals(el) {
   if (["renewed", "lost", "closed"].includes(f)) data.reverse();          // closed ones: the latest first
   const leads = new Map(data.map((r) => [r.lead_id, r.leads || {}]));
   // v276 smart search: words in any order — company, product, vendor, owner, notes, amount
-  if (rs) data = data.filter((r) => srchHit(rs, leads.get(r.lead_id)?.company, r.product, r.vendor, r.notes, userName(r.owner_id), r.amount, r.kind));
+  if (rs) data = srchFilter(data, rs, (r) => [leads.get(r.lead_id)?.company, r.product, r.vendor, r.notes, userName(r.owner_id), r.amount, r.kind]);
   const dFlag = await quoteDateFlags(data).catch(() => new Map());
   const stats = (allP || []).filter((r) => r.status === "active" && r.end_date <= addDays(today(), 30) && inProd(r));
   const ov = (stats || []).filter((r) => r.end_date < today()), wk = (stats || []).filter((r) => r.end_date >= today() && r.end_date <= addDays(today(), 7));
@@ -508,8 +507,8 @@ export async function viewOrders(el) {
   const name = (x) => leads.get(x.lead_id)?.company || x.to_party?.name || "—";
   // v276 search (the boxes on top stay for everything; the table + export follow the search)
   const oq = el.dataset.oq || "";
-  const sOrd = ords.filter((o) => srchHit(oq, o.order_no, name(o), o.po_number, o.notes, o.status, userName(o.owner_id), o.amount));
-  const sInv = (xs) => xs.filter((i) => srchHit(oq, i.invoice_no, name(i), i.notes, i.pay_status, userName(i.owner_id), i.grand_total, i.balance));
+  const sOrd = srchFilter(ords, oq, (o) => [o.order_no, name(o), o.po_number, o.notes, o.status, userName(o.owner_id), o.amount]);
+  const sInv = (xs) => srchFilter(xs, oq, (i) => [i.invoice_no, name(i), i.notes, i.pay_status, userName(i.owner_id), i.grand_total, i.balance]);
   el.innerHTML = `${dateBarHtml("orders", ORD_D)}<div class="kpis">
       <div class="card kpi"><div class="l">${L("Total baaki", "Total outstanding")}${drOn ? ` <span class="mu">· ${h(L("is range ke invoices", "invoices in range"))}</span>` : ""}</div><div class="v">${inrShort(live.reduce((a, i) => a + +i.balance, 0))}</div><div class="s">${live.length} invoices</div></div>
       <div class="card kpi"><div class="l">Overdue</div><div class="v" style="color:var(--bad)">${inrShort(od.reduce((a, i) => a + +i.balance, 0))}</div><div class="s">${od.length} invoices</div></div>
@@ -721,7 +720,7 @@ export async function viewSupport(el, soft, params) {
   const { data, error } = await q; if (error) throw error;
   const leads = new Map(data.map((t) => [t.lead_id, t.leads || {}]));
   const late = (t) => !["resolved", "closed"].includes(t.status) && t.due_at && new Date(t.due_at) < new Date();
-  const tq = el.dataset.tq || "", rows = data.filter((t) => srchHit(tq, t.ticket_no, t.title, t.details, t.description, leads.get(t.lead_id)?.company, t.category, t.priority, t.status, userName(t.assignee_id)));
+  const tq = el.dataset.tq || "", rows = srchFilter(data, tq, (t) => [t.ticket_no, t.title, t.details, t.description, leads.get(t.lead_id)?.company, t.category, t.priority, t.status, userName(t.assignee_id)]);
   el.innerHTML = `<div id="pushBox"></div><div class="pg-head"><div class="seg" role="tablist" aria-label="Tickets">${[["open", L("Open", "Open")], ["mine", L("Mujhe assigned", "Assigned to me")], ["done", L("Resolved", "Resolved")], ["all", L("Sab", "All")]].map(([k, l]) => `<button class="seg-b ${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-tf="${k}">${h(l)}</button>`).join("")}</div>
     ${data.filter(late).length ? `<span class="badge bad">⏰ ${data.filter(late).length} ${L("SLA se late", "past SLA")}</span>` : ""}${srchBox("tq", tq, L("Ticket no., problem, company, engineer…", "Ticket no., issue, company, engineer…"))}<div class="pg-acts"><button class="btn primary" id="tadd">${ic("plus")} Ticket</button></div></div>
   <div class="card"><div class="tbl-wrap">${!rows.length ? tq ? empty("Is search se koi ticket nahi mila", "No ticket matches this search") : empty("Koi ticket nahi 🎉", "No tickets 🎉") : `<table class="tbl"><thead><tr><th>#</th><th>${L("Problem", "Issue")}</th><th>${L("Company", "Company")}</th><th>Priority</th><th>Status</th><th>${L("Assigned", "Assigned")}</th><th>SLA</th></tr></thead><tbody>

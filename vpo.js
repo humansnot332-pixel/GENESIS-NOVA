@@ -3,7 +3,7 @@
 //  (one PO per vendor, at the OBF cost), mailed to the vendor from the
 //  salesperson's Gmail; "Maal aa gaya" on every PO → the order is delivered.
 // =====================================================================
-import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, srchHit, srchBox, wireSrch } from "./core.js";
+import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, srchFilter, srchBox, wireSrch } from "./core.js";
 import { L } from "./i18n.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 const PD = dateState("vpo");
@@ -91,8 +91,8 @@ async function viewVendors(el) {
   const supOf = {}, cats = {};
   (sup || []).forEach((x) => { (supOf[x.vendor_id] ||= []).push(x); const k = ckey(x.category); cats[k] ||= { name: x.category, v: new Set() }; cats[k].v.add(x.vendor_id); });
   const catList = Object.entries(cats).sort((a, b) => b[1].v.size - a[1].v.size || a[1].name.localeCompare(b[1].name));
-  const rows = (data || []).filter((v) => (!vc || (vc === "-" ? !supOf[v.id] : (supOf[v.id] || []).some((x) => ckey(x.category) === vc)))
-    && srchHit(vqs, v.code, v.name, v.contact, v.email, v.phone, v.landline, v.area, v.city, v.gstin, v.pan, ...(supOf[v.id] || []).map((x) => [supTxt(x), x.contact, x.phone].join(" "))));
+  const rows = srchFilter((data || []).filter((v) => !vc || (vc === "-" ? !supOf[v.id] : (supOf[v.id] || []).some((x) => ckey(x.category) === vc))),
+    vqs, (v) => [v.code, v.name, v.contact, v.email, v.phone, v.landline, v.area, v.city, v.gstin, v.pan, ...(supOf[v.id] || []).map((x) => [supTxt(x), x.contact, x.phone].join(" "))]);
   const noCat = (data || []).filter((v) => !supOf[v.id]).length;
   // the vendor's number, plus this category's own number when it is a different one
   const digits = (p) => String(p || "").replace(/\D/g, "").slice(-10);

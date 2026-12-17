@@ -707,3 +707,19 @@ export function wireSrch(el, id, redraw, wait = 250) {
   }, wait); };
   inp.onkeydown = (e) => { if (e.key === "Escape" && inp.value) { e.stopPropagation(); inp.value = ""; inp.oninput(); } };
 }
+// v281 · "ram" should find "DDR4 RAM", not "diagram" / "Grammarly": a word counts first when it starts a word
+// (also after a digit/letter switch: "365" starts in "M365"). Only when nothing matches that way does
+// "anywhere inside" count. Use for lists filtered in the browser: srchFilter(rows, typed, (r) => [r.name, …]).
+const tokHay = (parts) => " " + parts.flat().filter((x) => x != null && x !== "").join(" ").toLowerCase()
+  .replace(/([\p{L}])(\d)/gu, "$1 $2").replace(/(\d)([\p{L}])/gu, "$1 $2").replace(/[^\p{L}\p{N}@]+/gu, " ");
+export const srchStart = (text, ...parts) => {
+  const ws = srchWords(text); if (!ws.length) return true;
+  const ph = srchPhone(text); if (ph) return srchHit(text, ...parts);
+  const hay = tokHay(parts);
+  return ws.every((w) => hay.includes(tokHay([w]).trimEnd()));
+};
+export const srchFilter = (rows, text, partsOf) => {
+  if (!srchWords(text).length) return rows;
+  const strict = rows.filter((r) => srchStart(text, ...partsOf(r)));
+  return strict.length ? strict : rows.filter((r) => srchHit(text, ...partsOf(r)));
+};
