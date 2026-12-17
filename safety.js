@@ -114,9 +114,19 @@ export function catchErrors(getRoute) {
 let slowN = 0, hiddenAt = document.hidden ? performance.now() : -1e9;
 // a tab sent to the background (or a laptop put to sleep) mid-load is throttled by the browser — not a slow page
 document.addEventListener("visibilitychange", () => { if (document.hidden) hiddenAt = performance.now(); });
+// a new CRM version downloading in the background (~60 files right after a deploy) also slows the page down
+// for that one load — not the page's fault, so it isn't sent either
+let swBusyAt = -1e9;
+const swBusy = () => { swBusyAt = performance.now(); };
+navigator.serviceWorker?.addEventListener("controllerchange", swBusy);
+navigator.serviceWorker?.getRegistration?.().then((r) => r?.addEventListener("updatefound", swBusy), () => {});
 export function slowPage(route, ms) {
-  if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= performance.now() - ms - 500 || ++slowN > 10) return;
-  sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms) }).then(() => {}, () => {});
+  if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= performance.now() - ms - 500 || slowN >= 10) return;
+  const send = () => { if (swBusyAt >= performance.now() - ms - 30e3 || ++slowN > 10) return;
+    sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms) }).then(() => {}, () => {}); };
+  const sw = navigator.serviceWorker;
+  if (!sw?.getRegistration) return send();
+  sw.getRegistration().then((r) => { if (r?.installing || r?.waiting) swBusy(); send(); }, send);
 }
 
 // ---------- Admin: App health card ----------

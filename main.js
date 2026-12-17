@@ -12,7 +12,7 @@ import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as SF from "./safety.js";
 import {
-  openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, toggleNotifications, requestAccess, pitchLine, startOutlookAutoSync, outlookForget, openChip, gmailSetup,
+  openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, toggleNotifications, requestAccess, pitchLine, startOutlookAutoSync, outlookForget, outlookPause, openChip, gmailSetup,
 } from "./comms.js";
 import {
   viewProducts, viewRenewals, viewOrders, viewSupport, viewDaily, viewDuplicates, leadPanel, leadPanelData, ticketForm, ticketView, renewalForm, orderForm,
@@ -185,7 +185,7 @@ function renderPending() {
     <div class="logo" style="margin:auto">G</div><h1>Account activate nahi hai</h1>
     <p class="mu">Aapka login ban gaya hai, par Admin ne abhi tak access nahi diya. Admin se bolo Team page se aapko activate kare.</p>
     <button class="btn" id="lo">${ic("logout")} Logout</button></div></div>`;
-  $("#lo").onclick = () => sb.auth.signOut({ scope: "local" });
+  $("#lo").onclick = () => { olWipe = true; sb.auth.signOut({ scope: "local" }); };
 }
 
 // ---------------------------------------------------------------------
@@ -317,7 +317,7 @@ async function start() {
   LG.logLogin();
   LG.watchSession(async () => {          // this device was signed out (Mera profile → Logins / an Admin)
     try { sessionStorage.setItem(LG.KICK_KEY, "1"); } catch { /* fine */ }
-    await sb.auth.signOut({ scope: "local" }).catch(() => {});
+    olWipe = true; await sb.auth.signOut({ scope: "local" }).catch(() => {});
     renderLogin("login", L("🚪 Is device se aapko bahar kar diya gaya hai. Dobara login karo — aap nahi the toh password badlo.", "🚪 This device was signed out. Log in again — if that wasn't you, change your password."));
   });
   if (isMgr()) {      // 5:50 pm day summary pops up once a day on this device
@@ -336,10 +336,13 @@ HOOK.newQuote = (q0) => quoteEditor(q0);
 HOOK.openTicket = (t) => ticketForm(t, (row) => row?.id && ticketView(row.id));
 HOOK.go = (link) => { if (location.hash === link) route(); else location.hash = link; };
 
+let olWipe = false;   // set by a deliberate logout (button / kicked out), not by the idle timer
 const reportErr = SF.catchErrors(() => S.route);
 sb.auth.onAuthStateChange((ev, session) => {
   if (ev === "PASSWORD_RECOVERY") return renderLogin("newpw");
-  if (ev === "SIGNED_OUT") { outlookForget(); SF.wipe(); }
+  // the Microsoft (Outlook tracking) sign-in is forgotten only on a real logout — an idle logout keeps it,
+  // so people turn tracking on once in the morning, not after every coffee break (it stays tied to this CRM user)
+  if (ev === "SIGNED_OUT") { if (olWipe) outlookForget(); else outlookPause(); olWipe = false; SF.wipe(); }
   if (ev === "SIGNED_OUT" || !session) {
     S.me = null;
     let kicked = false; try { kicked = sessionStorage.getItem("crm_kicked") === "1"; sessionStorage.removeItem("crm_kicked"); } catch { /* fine */ }
@@ -896,7 +899,7 @@ ACT.lang = (t) => {
   toast(v === "en" ? "Language: English" : "Language: Hinglish");
 };
 ACT.menu = () => { $("#side").classList.toggle("open"); FX.navGlide(); };
-ACT.logout = async () => { if (await confirmBox("Logout karna hai?", "Logout")) sb.auth.signOut({ scope: "local" }); };   // this device only (the library default logged out every device)
+ACT.logout = async () => { if (await confirmBox("Logout karna hai?", "Logout")) { olWipe = true; sb.auth.signOut({ scope: "local" }); } };   // this device only (the library default logged out every device)
 async function deleteAnnouncement(id) {
   if (!(await confirmBox(L("Ye announcement sab ke liye delete karna hai?", "Delete this announcement for everyone?"), "Delete"))) return false;
   const { data, error } = await sb.from("announcements").delete().eq("id", id).select("id");

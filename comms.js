@@ -1676,7 +1676,11 @@ export async function outlookSync(interactive = false) {
   if (!outlookReady()) return 0;
   let token;
   try { token = await graphToken(interactive); }
-  catch (e) { if (!interactive) { try { localStorage.removeItem(OLK()); } catch { /* ignore */ } outlookBanner(); } throw e; }
+  catch (e) {
+    // forget the link only when Microsoft really wants a new login — a network blip or a sleeping laptop keeps it
+    if (!interactive && (e?.name === "InteractionRequiredAuthError" || e?.message === "Outlook login chahiye")) { try { localStorage.removeItem(OLK()); } catch { /* ignore */ } outlookBanner(); }
+    throw e;
+  }
   document.getElementById("olBanner")?.replaceChildren();
   const { data: w, error } = await sb.functions.invoke("mail-sync?action=watchlist", { body: {} });
   if (error) throw error;
@@ -1783,6 +1787,8 @@ export async function outlookUnlink() {
   S.me.outlook_on = false; outlookForget();
   toast(L("⏏ Outlook logout ho gaya — mailbox ab nahi padha jayega", "⏏ Logged out of Outlook — your mailbox is no longer read"));
 }
+// idle logout: stop syncing but keep the Microsoft sign-in (it is tied to this CRM user only)
+export function outlookPause() { clearInterval(outlookTimer); }
 // logout: forget Microsoft sign-in on this device
 export function outlookForget() {
   clearInterval(outlookTimer); pca = null; pcaId = "";
