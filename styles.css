@@ -3056,3 +3056,28 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .tbl tr.ren-dbad > td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 .ren-dnote { margin-top: 6px; font-size: 12.5px; color: var(--bad); line-height: 1.4; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .ren-dnote b { color: var(--bad); }
+
+/* ---- PC Builder (pcb.js) ---- */
+.pcb-uses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.pcb-use { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; color: var(--tx); min-width: 0; }
+.pcb-use i { font-style: normal; font-size: 20px; } .pcb-use b { font-size: 13px; } .pcb-use span { font-size: 11.5px; color: var(--mu); }
+.pcb-use:hover { border-color: var(--accent); } .pcb-use.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.pcb-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin-top: 14px; }
+.pcb-f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--mu); }
+.pcb-rng { display: flex; align-items: center; gap: 10px; color: var(--tx); } .pcb-rng input { width: 220px; accent-color: var(--accent); } .pcb-rng b { min-width: 78px; }
+.pcb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.pcb-side { position: sticky; top: 12px; display: grid; gap: 0; }
+.pcb-tbl td { vertical-align: middle; } .pcb-cat { font-weight: 600; white-space: nowrap; } .pcb-cat small { display: block; font-weight: 400; font-size: 11px; color: var(--mu); }
+.pcb-sel { min-width: 220px; width: 100%; padding: 6px 8px; } .pcb-cost { width: 108px; text-align: right; padding: 6px 8px; } .pcb-cost.own { border-color: var(--accent); background: var(--accent-soft); }
+.pcb-off td:not(:first-child):not(:nth-child(2)) { color: var(--mu); } .pcb-note { font-size: 12px; }
+.pcb-score { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.pcb-ring { width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; background: conic-gradient(var(--pcol) var(--pc), var(--surface-2) 0); }
+.pcb-ring span { width: 44px; height: 44px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.pcb-chk { display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+.pcb-ck { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 9px; background: var(--surface-2); font-size: 12.5px; }
+.pcb-ck small { display: block; color: var(--mu); font-size: 11.5px; } .pcb-ck.bad { background: var(--bad-soft); } .pcb-ck.warn { background: var(--warn-soft); }
+.pcb-money { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; } .pcb-money > div { display: flex; justify-content: space-between; gap: 10px; }
+.pcb-pro { color: var(--good); } .pcb-tot { border-top: 1px solid var(--line); padding-top: 7px; font-size: 15px; } .pcb-money .mu { font-size: 12px; }
+.pcb-go { width: 100%; margin-top: 14px; justify-content: center; }
+@media (max-width: 1200px) { .pcb-uses { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pcb-grid { grid-template-columns: minmax(0, 1fr); } .pcb-side { position: static; } }
+@media (max-width: 600px) { .pcb-uses { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pcb-rng input { width: 150px; } .pcb-sel { min-width: 170px; } }

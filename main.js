@@ -374,6 +374,7 @@ const NAV = [
   ["chat", "Team Chat", "chat", () => !!S.me],
   ["tasks", "Follow-ups & tasks", "check"],
   ["quotes", "Quotations", "file"],
+  ["pcbuild", "PC Builder", "box"],
   ["obf", "OBF (order booking)", "check"],
   ["orders", "Orders & payments", "rupee"],
   ["purchase", "Vendor POs", "tag"],
@@ -407,12 +408,12 @@ const PAGEABLE = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && 
 // default when an Admin hasn't picked pages for someone (profiles.pages is null)
 const ROLE_PAGES = {
   telecaller: ["dashboard", "today", "leads", "tasks", "quotes", "obf", "templates", "requests", "inbox", "daily", "attendance"],
-  presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
+  presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "pcbuild", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
   // back office: order booking → orders / payments → vendor POs → renewals / support (no calling, no lead pool)
   backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "autodesk", "daily", "attendance"],
   // HR: attendance admin for everyone (leaves, tickets, payroll, holidays) — no sales data
   hr: ["dashboard", "inbox", "tasks", "daily", "attendance", "hr"],
-  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "autodesk", "daily", "attendance"],
+  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "pcbuild", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "autodesk", "daily", "attendance"],
 };
 // People Desk (HR files, salaries) only when given: by default only Admins and the HR role
 const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => p !== "hr"));
@@ -923,6 +924,7 @@ VIEWS.purchase = (el) => VPO().then((m) => m.viewPurchase(el));
 VIEWS.support = (el, soft, params) => viewSupport(el, soft, params);
 VIEWS.daily = (el) => viewDaily(el);
 VIEWS.attendance = (el) => import("./attendance.js").then((m) => m.viewAttendance(el));
+VIEWS.pcbuild = (el) => import("./pcb.js").then((m) => m.viewPCB(el));
 VIEWS.chat = (el) => import("./chat.js").then((m) => m.viewChat(el));
 // 💬 Chat on a Lead / RFQ / Quote / OBF → that record's team chat, in a side panel (the window behind stays open)
 document.addEventListener("click", (e) => {
