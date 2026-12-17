@@ -211,6 +211,8 @@ export async function renewalUpload(done, preset) {
       const { data, error } = await sb.from("renewals").insert(rows.slice(i, i + 200)).select("id");
       if (error) throw error; added.push(...(data || []).map((x) => x.id));
     }
+    // v277: each new renewal goes to whoever made that customer's quotation for the product (migration 186)
+    if (added.length) { const { error: oe } = await sb.rpc("renewal_owner_by_quote", { p_ids: added }); if (oe) console.warn("renewal owner", oe.message); }
     // updates (the old values are kept for Undo)
     let failed = 0;
     for (const p of upd) {
