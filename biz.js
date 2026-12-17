@@ -286,6 +286,39 @@ export const renGroup = (product) => {
   const g = REN_GROUPS.find(([re]) => re.test(t));
   return g ? g[1] : String(product || "—").trim().replace(/\s+/g, " ").slice(0, 40);
 };
+// ---- v279 · the quotation said other dates than the renewal → red flag
+// "Renewal for 16 Dec 2026 to 15 Dec 2027", "01/01/2027 - 31/12/2027", "2027-01-01 to 2027-12-31"
+const MON3 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const iso3 = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y > 2000 && y < 2100) ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
+export function textDates(t) {
+  const out = [], re = /(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-/.,']*(\d{4})|(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/gi;
+  for (const m of String(t || "").matchAll(re)) {
+    const d = m[1] ? iso3(+m[3], MON3[m[2].toLowerCase()], +m[1]) : m[4] ? iso3(+m[4], +m[5], +m[6]) : iso3(+m[9], +m[8], +m[7]);
+    if (d) out.push(d);
+  }
+  return out;
+}
+// the term a won quotation names for this renewal's product: { start, end } or null
+export function quoteTerm(q, product) {
+  const words = String(product || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const lines = (q?.items || []).map((it) => ({ txt: `${it.desc || ""} ${it.details || ""}`, ds: textDates(`${it.desc || ""} ${it.details || ""}`) })).filter((x) => x.ds.length >= 2);
+  const hit = lines.find((x) => words.some((w) => x.txt.toLowerCase().includes(w))) || (lines.length === 1 ? lines[0] : null);
+  return hit ? { start: hit.ds[0], end: hit.ds[1] } : null;
+}
+// renewals made by an OBF approval whose quotation said other dates: Map(renewal id → { start, end, no })
+async function quoteDateFlags(rows) {
+  const act = new Set(rows.filter((r) => r.status === "active").map((r) => r.id)); if (!act.size) return new Map();
+  const { data: prev } = await sb.from("renewals").select("id, renewed_to").not("renewed_to", "is", null).limit(3000);
+  const from = (prev || []).filter((p) => act.has(p.renewed_to)); if (!from.length) return new Map();
+  const { data: qs } = await sb.from("quotations").select("id, quote_no, items, renewal_id").in("renewal_id", from.map((p) => p.id)).eq("status", "won");
+  const out = new Map();
+  for (const p of from) {
+    const r = rows.find((x) => x.id === p.renewed_to), q = (qs || []).filter((x) => x.renewal_id === p.id).sort((a, b) => b.id - a.id)[0];
+    const t = q && quoteTerm(q, r.product);
+    if (t && (t.start !== r.start_date || t.end !== r.end_date)) out.set(r.id, { ...t, no: q.quote_no });
+  }
+  return out;
+}
 export async function viewRenewals(el) {
   const f = el.dataset.rf || "due", rp = el.dataset.rp || "", rs = (el.dataset.rs || "").trim();
   let q = sb.from("renewals").select("*, leads(company)").order("end_date").limit(2000);   // company comes along (no second request)
@@ -312,6 +345,7 @@ export async function viewRenewals(el) {
   const leads = new Map(data.map((r) => [r.lead_id, r.leads || {}]));
   // v276 smart search: words in any order — company, product, vendor, owner, notes, amount
   if (rs) data = data.filter((r) => srchHit(rs, leads.get(r.lead_id)?.company, r.product, r.vendor, r.notes, userName(r.owner_id), r.amount, r.kind));
+  const dFlag = await quoteDateFlags(data).catch(() => new Map());
   const stats = (allP || []).filter((r) => r.status === "active" && r.end_date <= addDays(today(), 30) && inProd(r));
   const ov = (stats || []).filter((r) => r.end_date < today()), wk = (stats || []).filter((r) => r.end_date >= today() && r.end_date <= addDays(today(), 7));
   el.innerHTML = `<div class="kpis">
@@ -330,8 +364,10 @@ export async function viewRenewals(el) {
     ${f === "erp" ? `<div class="banner" style="margin:0 0 12px;background:var(--warn-soft);border-color:transparent">❓ <div><b>${L("Ye renewals purane ERP se andaze se bane hain", "These renewals were guessed from the old ERP")}</b><br><span class="mu">${L("Date = aakhri quotation + 1 saal, isliye sach nahi bhi ho sakti. Jab tak aap confirm nahi karte, inka na overdue count hota hai, na reminder jaata hai, na quotation banti hai. Customer se poochke ✔ Haan, hai (date / amount sahi karke) ya ✕ Nahi hai dabao.", "Date = last quotation + 1 year, so it may be wrong. Until you confirm one, it is not counted as overdue, sends no reminder and makes no quotation. Ask the customer, then press ✔ Yes, it's real (fix date / amount) or ✕ Not a renewal.")}</span></div></div>` : ""}
     ${rs ? `<div class="mu" style="font-size:12.5px;margin:-4px 0 10px">🔍 “${h(rs)}”: ${data.length} ${L("mile", data.length === 1 ? "found" : "found")} ${["erp", "renewed", "lost"].includes(f) ? "" : L("— saare renewals mein dhoondha (sirf 30 din wale nahi)", "— searched all renewals (not only the next 30 days)")}</div>` : ""}
     ${rp ? `<div class="mu" style="font-size:12.5px;margin:-4px 0 10px">🏷️ ${h(rp)}: ${data.length} ${L("renewal is filter mein", data.length === 1 ? "renewal in this view" : "renewals in this view")}${data.length ? ` · ${inrShort(data.reduce((a, r) => a + +(r.amount || 0), 0))}` : ""}</div>` : ""}
+    ${dFlag.size ? `<div class="ren-dwarn" role="alert">⚠ <div><b>${dFlag.size} ${L("renewal ki dates quotation se match nahi karti", dFlag.size === 1 ? "renewal's dates don't match its quotation" : "renewals' dates don't match their quotations")}</b><br>${L("Quotation mein dates badli thi — renewal ki dates bhi wahi kar do, warna reminder galat din aayega. Red line wale renewal pe “Quotation wali dates lagao” dabao.", "The quotation had different dates — set the same on the renewal, or the reminder comes on the wrong day. Press “Use the quotation's dates” on the red rows.")}</div></div>` : ""}
     <div class="card"><div class="tbl-wrap">${!data.length ? empty("Is filter mein koi renewal nahi", "No renewals in this filter") : `<table class="tbl"><thead><tr><th>${L("Company", "Company")}</th><th>Product</th><th class="ph-hide">${L("Type", "Type")}</th><th>${L("Expiry", "Expiry")}</th><th class="num">${L("Amount", "Amount")}</th><th>Owner</th><th></th></tr></thead><tbody>
-    ${data.map((r) => { const l = leads.get(r.lead_id) || {}; return `<tr data-rid="${r.id}"><td class="co">${h(l.company || "#" + r.lead_id)}</td><td>${h(r.product)}${r.qty > 1 ? ` <span class="mu">× ${h(+r.qty)}</span>` : ""}${r.vendor ? `<div class="sub">${h(r.vendor)}</div>` : ""}</td><td class="ph-hide">${h(RKIND.find((k) => k[0] === r.kind)?.[1] || r.kind)}</td>
+    ${data.map((r) => { const l = leads.get(r.lead_id) || {}, df = dFlag.get(r.id); return `<tr data-rid="${r.id}" ${df ? 'class="ren-dbad"' : ""}><td class="co">${h(l.company || "#" + r.lead_id)}</td><td>${h(r.product)}${r.qty > 1 ? ` <span class="mu">× ${h(+r.qty)}</span>` : ""}${r.vendor ? `<div class="sub">${h(r.vendor)}</div>` : ""}${df ? `<div class="ren-dnote">⚠ ${L("Quotation", "Quotation")} ${h(df.no)}: <b>${h(dOnly(df.start))} → ${h(dOnly(df.end))}</b> · ${L("dates badli thi, yahan bhi badlo", "dates were changed, update them here")}
+        <button class="btn sm danger" data-rfix="${r.id}">${L("Quotation wali dates lagao", "Use the quotation's dates")}</button></div>` : ""}</td><td class="ph-hide">${h(RKIND.find((k) => k[0] === r.kind)?.[1] || r.kind)}</td>
       <td>${h(dOnly(r.end_date))}<div>${renBadge(r)}</div></td><td class="num">${r.amount != null ? inr(r.amount) : "—"}</td><td>${h(userName(r.owner_id))}</td>
       <td style="white-space:nowrap">${r.status === "unconfirmed" ? `<button class="btn sm primary" data-rok="${r.id}">✔ ${L("Haan, hai", "Yes, it's real")}</button> <button class="btn sm danger" data-rno="${r.id}">✕ ${L("Nahi hai", "Not a renewal")}</button>`
         : r.status === "active" ? `<button class="btn sm" data-rmail="${r.id}" title="Email reminder">${ic("mail")}</button> <button class="btn sm" data-rwa="${r.id}" title="WhatsApp">${ic("wa")}</button> <button class="btn sm primary" data-rdone="${r.id}">✔ ${L("Renewed", "Renewed")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`}</div></div>
@@ -348,6 +384,12 @@ export async function viewRenewals(el) {
   $("#rUp", el)?.addEventListener("click", () => import("./renup.js").then((x) => x.renewalUpload(() => viewRenewals(el))).catch(fail));
   const byId = (id) => data.find((r) => r.id === +id);
   el.onclick = async (e) => {
+    const fx = e.target.closest("[data-rfix]");
+    if (fx) { e.stopPropagation(); const df = dFlag.get(+fx.dataset.rfix); if (!df) return;
+      return busy(fx, async () => {
+        const { error: fe } = await sb.from("renewals").update({ start_date: df.start, end_date: df.end, reminder_stage: 999 }).eq("id", +fx.dataset.rfix);
+        if (fe) throw fe; toast(L(`✔ Dates badal di: ${dOnly(df.start)} → ${dOnly(df.end)}`, `✔ Dates updated: ${dOnly(df.start)} → ${dOnly(df.end)}`)); viewRenewals(el);
+      }); }
     const u = e.target.closest("[data-rok],[data-rno]");
     if (u) {
       e.stopPropagation();
@@ -366,7 +408,7 @@ export async function viewRenewals(el) {
       if (b.dataset.rdone) return markRenewed(r, () => viewRenewals(el));
       return renewalOutreach(r, b.dataset.rmail ? "email" : "whatsapp");
     }
-    const tr = e.target.closest("[data-rid]"); if (tr) renewalForm(byId(tr.dataset.rid), () => viewRenewals(el));
+    const tr = e.target.closest("[data-rid]"); if (tr) { const x = byId(tr.dataset.rid); renewalForm(x && dFlag.get(x.id) ? { ...x, dateFlag: dFlag.get(x.id) } : x, () => viewRenewals(el)); }
   };
 }
 async function renewalOutreach(r, channel) {
@@ -399,6 +441,8 @@ export async function renewalForm(r, done) {
   const m = modal({
     title: r.id ? `🔁 ${r.product}` : L("Naya renewal / AMC", "New renewal / AMC"), wide: true,
     body: `${r.confirming ? `<div class="banner" style="margin:0 0 10px;background:var(--warn-soft);border-color:transparent">❓ <div>${L("Purane ERP ka andaza: <b>expiry date aur amount customer se confirm karke sahi karo</b>, phir Save. Save ke baad reminders isi date se chalenge.", "Guessed from the old ERP: <b>check the expiry date and amount with the customer</b>, then Save. Reminders then run from this date.")}</div></div>` : ""}
+      ${r.dateFlag ? `<div class="ren-dwarn">⚠ <div><b>${L("Quotation", "Quotation")} ${h(r.dateFlag.no)}: ${h(dOnly(r.dateFlag.start))} → ${h(dOnly(r.dateFlag.end))}</b><br>${L("Quotation mein dates badli thi — yahan Start / Expiry bhi wahi kar do.", "The quotation had other dates — set the same Start / Expiry here.")}
+        <button type="button" class="btn sm danger" id="rDfix" style="margin-top:6px">${L("Quotation wali dates bharo", "Fill the quotation's dates")}</button></div></div>` : ""}
       <label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("rLead", lead)}
       <div class="grid3 sec"><div><label class="f">Product *</label><input class="input" name="product" value="${h(r.product || "")}" maxlength="200" placeholder="Microsoft 365 Business Std, AMC – 20 PCs…"></div>
       <div><label class="f">${L("Type", "Type")}</label><select class="input" name="kind">${opt(RKIND, r.kind || "subscription")}</select></div>
@@ -413,6 +457,10 @@ export async function renewalForm(r, done) {
     foot: `${r.id ? `<button class="btn danger" id="rdel">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="rsave">Save</button>`,
   });
   const pick = wireLeadPicker(m, "rLead");
+  $("#rDfix", m)?.addEventListener("click", () => {
+    m.querySelector('[name="start_date"]').value = r.dateFlag.start; m.querySelector('[name="end_date"]').value = r.dateFlag.end;
+    toast(L("Dates bhar di — Save dabao", "Dates filled — press Save"));
+  });
   $("#rsave", m).onclick = (e) => busy(e.target, async () => {
     const f = formData(m), lead_id = pick();
     if (!lead_id) return toast(L("List se company chuno", "Pick a company from the list"), true);

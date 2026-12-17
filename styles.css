@@ -3048,3 +3048,11 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 @keyframes fx-fp { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -6px); } }
 @media (prefers-reduced-motion: reduce) { .fh-flame, .fh-bulb { animation: none; } .fx-fpill { animation: none; } }
 @media print { html[data-fest] .app .top::after, .fs-topfx, .fs-side, .fs-btn { display: none !important; } }
+
+/* v279 · renewal whose quotation named other dates */
+.ren-dwarn { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--bad-soft); color: var(--tx); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); font-size: 13.5px; line-height: 1.45; }
+.ren-dwarn b { color: var(--bad); }
+.tbl tr.ren-dbad > td { background: color-mix(in srgb, var(--bad-soft) 70%, transparent); }
+.tbl tr.ren-dbad > td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.ren-dnote { margin-top: 6px; font-size: 12.5px; color: var(--bad); line-height: 1.4; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.ren-dnote b { color: var(--bad); }
