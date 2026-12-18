@@ -118,7 +118,6 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
   //  page 2 = the paperwork: tax + bank details, terms & conditions, signature, annexure
   function twoPages() {
     const foot = (n) => `<span>${h(co.website || co.name || "")}${reach ? " · " + h(reach) : ""}</span><span>Computer generated ${kind} — signature not required · <span data-pgn>Page ${n} of 2</span></span>`;
-    const mini = `<div class="t-hd2"><img class="t-logo" src="quote-logo.png" alt="${h(co.name || "")}"><div><b>${h(title)}</b> # ${h(q.quote_no)} · ${h(day)}<div class="t-hd2s">${h(to.name || "")}</div></div></div>`;
     const annexBox = `<div class="t-anx2" data-annex hidden><h4>Annexure</h4><div class="rich"></div></div>`;
     let p1 = "", p2 = "";
     if (L === "d") {
@@ -131,7 +130,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
           ${moreBox.replace(/<div><span>Your reference<\/span><b>[^<]*<\/b><\/div>/, "").replace('<div class="t-more"></div>', "")}${refBox}${table(incl)}
           <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
           ${optBlock}${note}</div>`;
-      p2 = `${mini}<div class="t-body">
+      p2 = `<div class="t-body">
           <div class="t-three t-three2"><div><h4>Our tax details</h4>${ours}</div><div><h4>Customer tax</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
           ${termsBlock}${annexBox}</div>`;
       return `<div class="${cls} tq tD tq-pages"><section class="tq-pg" data-pdf-page>${p1}<div class="t-bt">${foot(1)}</div></section>
@@ -146,7 +145,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
         ${refBox}${table(incl)}
         <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
         ${optBlock ? `<div class="t-gap">${optBlock}</div>` : ""}${note}`;
-      p2 = `${mini}<div class="t-low t-low2"><div><h4>Our details</h4>${ours}</div><div><h4>Customer</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
+      p2 = `<div class="t-low t-low2"><div><h4>Our details</h4>${ours}</div><div><h4>Customer</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
         ${termsBlock}${annexBox}`;
       return `<div class="${cls} tq tF tq-pages"><section class="tq-pg" data-pdf-page>${p1}<div class="t-cg">This is a computer generated ${kind}.${reach ? " · " + h(reach) : ""} · <span data-pgn>Page 1 of 2</span></div></section>
         <section class="tq-pg" data-pdf-page>${p2}<div class="t-cg">This is a computer generated ${kind}.${reach ? " · " + h(reach) : ""} · <span data-pgn>Page 2 of 2</span></div></section></div>`;
@@ -158,7 +157,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
       ${refBox}${table(incl)}
       <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
       ${optBlock}${note}`;
-    p2 = `${mini}<div class="t-foot3 t-foot32"><div class="t-cd"><h4>Our details</h4>${ours}</div><div class="t-cd"><h4>Customer tax</h4>${theirs}</div><div class="t-cd"><h4>Bank details</h4>${bank}</div></div>
+    p2 = `<div class="t-foot3 t-foot32"><div class="t-cd"><h4>Our details</h4>${ours}</div><div class="t-cd"><h4>Customer tax</h4>${theirs}</div><div class="t-cd"><h4>Bank details</h4>${bank}</div></div>
       ${termsBlock}${annexBox}`;
     return `<div class="${cls} tq tA tq-pages"><section class="tq-pg" data-pdf-page>${p1}<div class="t-bt">${h(co.name || "")}${co.website ? " · " + h(co.website) : ""} · Computer generated ${kind} · <span data-pgn>Page 1 of 2</span></div></section>
       <section class="tq-pg" data-pdf-page>${p2}<div class="t-bt">${h(co.name || "")}${co.website ? " · " + h(co.website) : ""} · Computer generated ${kind} · <span data-pgn>Page 2 of 2</span></div></section></div>`;
