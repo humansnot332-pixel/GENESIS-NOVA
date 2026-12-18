@@ -353,7 +353,12 @@ function makeQuote() {
     `PC Builder · ${T(u[2])} · cost ${inr(t.cost)} / system · margin ${ST.margin}% · profit ${inr(t.profit)} / system`);
   const vs = CATS.filter(([c]) => part(c).id !== "none" && ST.cost[c]?.id === part(c).id && ST.cost[c].vn).map(([c, l]) => `${enOf(l)}: ${ST.cost[c].vn} ${inr(ST.cost[c].v)}`);
   const full = (note + (RQ.ask ? ` · ${L("rate request", "rate request")} #${RQ.ask.id}` : "") + (vs.length ? `\n${L("Vendor", "Vendors")}: ${vs.join(" · ")}` : "")).slice(0, 3000);
-  HOOK.newQuote({ to_party: {}, items, note_internal: full });
+  // our buying rate + vendor per part → saved with the quotation (privately) → the OBF fills them in
+  const _costs = CATS.filter(([c]) => part(c).id !== "none" && costOf(c) > 0).map(([c]) => {
+    const o = ST.cost[c], own = o?.id === part(c).id;
+    return { desc: part(c).n, cost: costOf(c), vendor: own && o.vn ? o.vn : "" };
+  });
+  HOOK.newQuote({ to_party: {}, items, note_internal: full, _costs });
   toast(L("📄 Quotation khuli — customer chuno aur Save karo", "📄 The quotation is open — pick the customer and press Save"));
 }
 

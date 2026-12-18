@@ -967,6 +967,11 @@ async function quoteEditor(q0, { pf = null } = {}) {
       status: $("#qs", m).value, subtotal: c.sub, tax_total: c.tax, grand_total: c.grand, lead_id: q.lead_id || null, rfq_id: q.rfq_id || null };
     const res = q.id ? await sb.from("quotations").update(row).eq("id", q.id).select("*").single() : await sb.from("quotations").insert(row).select("*").single();
     if (res.error) throw res.error;
+    // a PC Builder quotation: its buying rates + vendors go to the private quote_costs (the OBF reads them)
+    if (!q.id && q._costs?.length) {
+      const { error: ce } = await sb.from("quote_costs").upsert({ quotation_id: res.data.id, lines: q._costs.slice(0, 200) });
+      if (ce) toast(L("Quotation ban gayi, par PC Builder ke kharid rate save nahi hue: ", "Quotation saved, but the PC Builder buying rates were not saved: ") + friendly(ce), true);
+    }
     if (q.rfq_id && !q.id) {
       const { error: re } = await sb.from("rfqs").update({ status: "quoted", quoted_value: c.grand }).eq("id", q.rfq_id);
       if (re) toast(L("Quotation ban gayi, par RFQ ka status nahi badla: ", "Quotation saved, but the RFQ status did not change: ") + friendly(re), true);
