@@ -720,9 +720,10 @@ export async function viewSupport(el, soft, params) {
   const { data, error } = await q; if (error) throw error;
   const leads = new Map(data.map((t) => [t.lead_id, t.leads || {}]));
   const late = (t) => !["resolved", "closed"].includes(t.status) && t.due_at && new Date(t.due_at) < new Date();
-  const tq = el.dataset.tq || "", rows = srchFilter(data, tq, (t) => [t.ticket_no, t.title, t.details, t.description, leads.get(t.lead_id)?.company, t.category, t.priority, t.status, userName(t.assignee_id)]);
+  const tParts = (t) => [t.ticket_no, t.title, t.details, t.description, t.leads?.company, t.category, t.priority, t.status, userName(t.assignee_id)];
+  const tq = el.dataset.tq || "", rows = srchFilter(data, tq, tParts);
   el.innerHTML = `<div id="pushBox"></div><div class="pg-head"><div class="seg" role="tablist" aria-label="Tickets">${[["open", L("Open", "Open")], ["mine", L("Mujhe assigned", "Assigned to me")], ["done", L("Resolved", "Resolved")], ["all", L("Sab", "All")]].map(([k, l]) => `<button class="seg-b ${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-tf="${k}">${h(l)}</button>`).join("")}</div>
-    ${data.filter(late).length ? `<span class="badge bad">⏰ ${data.filter(late).length} ${L("SLA se late", "past SLA")}</span>` : ""}${srchBox("tq", tq, L("Ticket no., problem, company, engineer…", "Ticket no., issue, company, engineer…"))}<div class="pg-acts"><button class="btn primary" id="tadd">${ic("plus")} Ticket</button></div></div>
+    ${data.filter(late).length ? `<span class="badge bad">⏰ ${data.filter(late).length} ${L("SLA se late", "past SLA")}</span>` : ""}${srchBox("tq", tq, L("Ticket no., problem, company, engineer…", "Ticket no., issue, company, engineer…"))}<div class="pg-acts"><button class="btn" id="txl" title="${h(L("Is tab + search ke saare tickets ki detailed Excel (tickets, updates, summary)", "Detailed Excel of every ticket in this tab + search (tickets, updates, summary)"))}">⬇ Excel</button><button class="btn primary" id="tadd">${ic("plus")} Ticket</button></div></div>
   <div class="card"><div class="tbl-wrap">${!rows.length ? tq ? empty("Is search se koi ticket nahi mila", "No ticket matches this search") : empty("Koi ticket nahi 🎉", "No tickets 🎉") : `<table class="tbl"><thead><tr><th>#</th><th>${L("Problem", "Issue")}</th><th>${L("Company", "Company")}</th><th>Priority</th><th>Status</th><th>${L("Assigned", "Assigned")}</th><th>SLA</th></tr></thead><tbody>
   ${rows.map((t) => `<tr data-tid="${t.id}"><td class="mono">${h(t.ticket_no)}</td><td><div class="co">${h(t.title)}</div><div class="sub">${h(TCAT.find((c) => c[0] === t.category)?.[1] || t.category)} · ${h(ago(t.created_at))}</div></td><td>${h(leads.get(t.lead_id)?.company || "—")}</td><td>${h(TPRI.find((p) => p[0] === t.priority)?.[1] || t.priority)}</td><td>${tBadge(t.status)}</td><td>${h(t.assignee_id ? userName(t.assignee_id) : "—")}</td><td class="sub" ${late(t) ? 'style="color:var(--bad)"' : ""}>${t.resolved_at ? "✔ " + h(ago(t.resolved_at)) : late(t) ? "⏰ " + h(ago(t.due_at)) : h(dt(t.due_at))}</td></tr>`).join("")}</tbody></table>`}</div></div>
   <p class="mu" style="font-size:12.5px">⏱ SLA: Urgent 4 ${L("ghante", "hours")} · High 1 ${L("din", "day")} · Normal 3 ${L("din", "days")} · Low 7 ${L("din", "days")}. ${h(L("Assign karte hi us engineer ko notification jata hai.", "The assignee gets a notification immediately."))}</p>`;
@@ -730,6 +731,11 @@ export async function viewSupport(el, soft, params) {
   wireSrch(el, "tq", (v) => { el.dataset.tq = v; return viewSupport(el, true); });
   pushCard($("#pushBox", el)).catch(() => {});
   $("#tadd", el).onclick = () => ticketForm({}, () => viewSupport(el));
+  // ⬇ Excel: every ticket of this tab (not only the 500 on screen) + the same search → tickets, updates, summary (stxl.js)
+  $("#txl", el).onclick = (e) => { const b = e.currentTarget; busy(b, () => import("./stxl.js").then((m) => m.exportTickets(b, {
+    status: f === "open" || f === "mine" ? ["open", "in_progress", "waiting"] : f === "done" ? ["resolved", "closed"] : null, mine: f === "mine",
+    search: tq ? (all) => srchFilter(all, tq, tParts) : null,
+    label: ({ open: "Open", mine: "Assigned to me", done: "Resolved", all: "All tickets" }[f] || "Tickets") + (tq ? ` · search “${tq}”` : "") }))); };
   $$("[data-tid]", el).forEach((r) => r.onclick = () => ticketView(+r.dataset.tid, () => viewSupport(el)));
   if (params?.id && !soft) ticketView(+params.id, () => viewSupport(el));
 }
