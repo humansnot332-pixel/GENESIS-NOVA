@@ -840,6 +840,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
     });
   });
   $("#qobf", m)?.addEventListener("click", (e) => busy(e.target, async () => {
+    syncAll();
+    if (!locked && savedSig != null && saveSig() !== savedSig) return toast(L("Pehle Save dabao — OBF saved quotation se banta hai", "Press Save first — the OBF is made from the saved quotation"), true);
     const { data: id, error } = await sb.rpc("obf_from_quote", { p_quote: q.id }); if (error) throw error;
     openObf(id);
   }));
