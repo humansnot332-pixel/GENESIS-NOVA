@@ -857,41 +857,74 @@ document.addEventListener("keydown", (e) => {
   if (k === "y" || e.shiftKey) doRedo(); else doUndo();
 });
 ACT.history = () => historyPanel("mine");
+// Recycle bin filters (kept while the panel is reopened in this session)
+const BIN_KINDS = [["leads", "Lead"], ["rfqs", "RFQ"], ["quotations", "Quotation"], ["obfs", "OBF"], ["purchase_orders", "Vendor PO"], ["orders", "Order"],
+  ["invoices", "Invoice"], ["payments", "Payment"], ["proformas", "Proforma"], ["renewals", "Renewal"], ["tickets", "Ticket"], ["tasks", "Task"],
+  ["products", "Product"], ["message_templates", "Template"]];
+const BIN_LABEL = Object.fromEntries(BIN_KINDS);
+const BINF = { kind: "", actor: "", days: 30, q: "" };
+const binFiltered = () => !!(BINF.kind || BINF.actor || BINF.q || BINF.days !== 30);
 async function historyPanel(scope) {
-  const mgr = isMgr();
+  const mgr = isMgr(), bin = scope === "bin";
+  const people = (S.team || []).filter((u) => u.active !== false).sort((x, y) => String(x.full_name).localeCompare(String(y.full_name)));
+  const binBar = bin ? `<div class="binf">
+      <select class="input" id="bfKind" aria-label="${L("Kya delete hua", "What was deleted")}"><option value="">${L("Sab cheezein", "Everything")}</option>${BIN_KINDS.map(([k, n]) => `<option value="${k}" ${BINF.kind === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <select class="input" id="bfWho" aria-label="${L("Kisne delete kiya", "Deleted by")}"><option value="">${L("Sab log", "Everyone")}</option>${people.map((u) => `<option value="${u.id}" ${BINF.actor === u.id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>
+      <div class="chips">${[[1, L("Aaj", "Today")], [7, L("7 din", "7 days")], [30, L("30 din", "30 days")]].map(([d, n]) => `<button class="chip ${BINF.days === d ? "on" : ""}" data-bd="${d}">${n}</button>`).join("")}</div>
+      <input class="input" id="bfQ" type="search" placeholder="${L("Dhoondo: customer, quotation no…", "Search: customer, quote no…")}" value="${h(BINF.q)}">
+      <button class="btn sm ghost" id="bfClear" ${binFiltered() ? "" : "hidden"}>✕ ${L("Filter hatao", "Clear filters")}</button></div>` : "";
   const m = modal({
     title: L("↶ Undo · Recent changes", "↶ Undo · Recent changes"), wide: true,
     body: `<div class="chips" style="margin:8px 0 12px"><button class="chip ${scope === "mine" ? "on" : ""}" data-hs="mine">${L("Mere changes (24 ghante)", "My changes (24 hours)")}</button>
-      ${mgr ? `<button class="chip ${scope === "team" ? "on" : ""}" data-hs="team">${L("Poori team (30 din)", "Whole team (30 days)")}</button><button class="chip ${scope === "bin" ? "on" : ""}" data-hs="bin">🗑 Recycle bin</button>` : ""}</div>
-      <div id="hList"><div class="empty">Loading…</div></div>
+      ${mgr ? `<button class="chip ${scope === "team" ? "on" : ""}" data-hs="team">${L("Poori team (30 din)", "Whole team (30 days)")}</button><button class="chip ${bin ? "on" : ""}" data-hs="bin">🗑 Recycle bin</button>` : ""}</div>
+      ${binBar}<div id="hList"><div class="empty">Loading…</div></div>
       <p class="mu" style="font-size:12.5px;margin-top:12px">⌨️ <b>Ctrl+Z</b> = ${L("apna aakhri change undo", "undo your last change")} · <b>Ctrl+Y</b> = redo. ${L("Undo kabhi kisi aur ka baad wala change overwrite nahi karta.", "Undo never overwrites a change someone made later.")}</p>`,
   });
   $$("[data-hs]", m).forEach((b) => b.onclick = () => historyPanel(b.dataset.hs));
-  const { data, error } = await sb.rpc("recent_changes", { p_scope: scope, p_limit: 60 });
   const box = $("#hList", m); if (!box) return;
-  if (error) { box.innerHTML = `<div class="empty">${h(friendly(error))}</div>`; return; }
-  if (!data?.length) { box.innerHTML = `<div class="empty"><b>${scope === "bin" ? L("Recycle bin khaali hai", "Recycle bin is empty") : L("Abhi koi change nahi", "No changes yet")}</b></div>`; return; }
-  // grouped by day (Aaj / Kal / weekday / date); title in bold, details below in plain words
-  const dayOf = (t) => {
-    const d = new Date(t), t0 = new Date(); t0.setHours(0, 0, 0, 0); const d0 = new Date(d); d0.setHours(0, 0, 0, 0);
-    const diff = Math.round((t0 - d0) / 864e5);
-    return diff <= 0 ? L("Aaj", "Today") : diff === 1 ? L("Kal", "Yesterday") : d0.toLocaleDateString("en-IN", diff < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+  let seq = 0;
+  const load = async () => {
+    const my = ++seq; box.classList.add("qbusy");
+    const args = { p_scope: scope, p_limit: bin ? 100 : 60 };
+    if (bin) Object.assign(args, { p_kind: BINF.kind || null, p_actor: BINF.actor || null, p_q: BINF.q || null, p_days: BINF.days });
+    const { data, error } = await sb.rpc("recent_changes", args);
+    if (my !== seq || !box.isConnected) return;
+    box.classList.remove("qbusy");
+    const clr = $("#bfClear", m); if (clr) clr.hidden = !binFiltered();
+    if (error) { box.innerHTML = `<div class="empty">${h(friendly(error))}</div>`; return; }
+    if (!data?.length) { box.innerHTML = `<div class="empty"><b>${bin ? (binFiltered() ? L("Is filter mein kuch nahi mila", "Nothing matches these filters") : L("Recycle bin khaali hai", "Recycle bin is empty")) : L("Abhi koi change nahi", "No changes yet")}</b></div>`; return; }
+    // grouped by day (Aaj / Kal / weekday / date); title in bold, details below in plain words
+    const dayOf = (t) => {
+      const d = new Date(t), t0 = new Date(); t0.setHours(0, 0, 0, 0); const d0 = new Date(d); d0.setHours(0, 0, 0, 0);
+      const diff = Math.round((t0 - d0) / 864e5);
+      return diff <= 0 ? L("Aaj", "Today") : diff === 1 ? L("Kal", "Yesterday") : d0.toLocaleDateString("en-IN", diff < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+    };
+    const time = (t) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+    const more = data.length >= 100 ? "+" : "";
+    let lastDay = "";
+    box.innerHTML = `${bin ? `<div class="mu binf-n">${L(`${data.length}${more} delete mile`, `${data.length}${more} deleted item${data.length === 1 ? "" : "s"}`)}</div>` : ""}<div class="hlist">${data.map((r) => {
+      const [title, det] = String(r.summary || "—").split("\n"), dd = dayOf(r.at);
+      const head = dd !== lastDay ? `<div class="hday">${h(dd)}</div>` : ""; lastDay = dd;
+      const tags = bin ? (r.kinds || []).map((k) => `<span class="badge">${h(BIN_LABEL[k] || k)}</span>`).join(" ") : "";
+      return `${head}<div class="hrow ${r.undone ? "undone" : ""}">
+        <div class="hmain"><div class="hsum">${tags ? tags + " " : ""}${h(title)}</div>${det ? `<div class="hdet">${h(det)}</div>` : ""}
+          <div class="hmeta">${h(time(r.at))} · ${h(ago(r.at))}${scope !== "mine" ? " · " + h(r.actor ? userName(r.actor) : L("System", "System")) : ""}${r.undone ? ` · <span class="badge">${L("undo kiya hua", "undone")}</span>` : ""}</div></div>
+        ${r.can ? `<button class="btn sm ${r.undone ? "" : bin ? "primary" : ""}" data-htx="${r.tx}" data-hdo="${r.undone ? "redo" : "undo"}">${r.undone ? "↪ Redo" : bin ? "♻️ " + L("Wapas lao", "Restore") : "↩ Undo"}</button>`
+          : `<span class="mu" style="font-size:12px" title="${h(r.why || "")}">🔒</span>`}</div>`;
+    }).join("")}</div>`;
+    $$("[data-htx]", box).forEach((b) => b.onclick = () => busy(b, async () => {
+      const ok = b.dataset.hdo === "redo" ? await doRedo(+b.dataset.htx) : await doUndo(+b.dataset.htx);
+      if (ok) load();
+    }));
   };
-  const time = (t) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
-  let lastDay = "";
-  box.innerHTML = `<div class="hlist">${data.map((r) => {
-    const [title, det] = String(r.summary || "—").split("\n"), dd = dayOf(r.at);
-    const head = dd !== lastDay ? `<div class="hday">${h(dd)}</div>` : ""; lastDay = dd;
-    return `${head}<div class="hrow ${r.undone ? "undone" : ""}">
-      <div class="hmain"><div class="hsum">${h(title)}</div>${det ? `<div class="hdet">${h(det)}</div>` : ""}
-        <div class="hmeta">${h(time(r.at))} · ${h(ago(r.at))}${scope !== "mine" ? " · " + h(r.actor ? userName(r.actor) : L("System", "System")) : ""}${r.undone ? ` · <span class="badge">${L("undo kiya hua", "undone")}</span>` : ""}</div></div>
-      ${r.can ? `<button class="btn sm ${r.undone ? "" : scope === "bin" ? "primary" : ""}" data-htx="${r.tx}" data-hdo="${r.undone ? "redo" : "undo"}">${r.undone ? "↪ Redo" : scope === "bin" ? "♻️ " + L("Wapas lao", "Restore") : "↩ Undo"}</button>`
-        : `<span class="mu" style="font-size:12px" title="${h(r.why || "")}">🔒</span>`}</div>`;
-  }).join("")}</div>`;
-  $$("[data-htx]", box).forEach((b) => b.onclick = () => busy(b, async () => {
-    const ok = b.dataset.hdo === "redo" ? await doRedo(+b.dataset.htx) : await doUndo(+b.dataset.htx);
-    if (ok) historyPanel(scope);
-  }));
+  if (bin) {
+    $("#bfKind", m).onchange = (e) => { BINF.kind = e.target.value; load(); };
+    $("#bfWho", m).onchange = (e) => { BINF.actor = e.target.value; load(); };
+    $$("[data-bd]", m).forEach((b) => b.onclick = () => { BINF.days = +b.dataset.bd; $$("[data-bd]", m).forEach((x) => x.classList.toggle("on", x === b)); load(); });
+    let qt; $("#bfQ", m).oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { BINF.q = e.target.value.trim(); load(); }, 300); };
+    $("#bfClear", m).onclick = () => { Object.assign(BINF, { kind: "", actor: "", days: 30, q: "" }); historyPanel("bin"); };
+  }
+  load();
 }
 ACT.install = async (t) => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; t.hidden = true; };
 HOOK.canInstall = () => !!installEvt;
