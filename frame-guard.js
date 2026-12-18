@@ -22,6 +22,61 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     try { sessionStorage.setItem(HEAL, String(Date.now())); } catch (e) { return false; }
     cleanOpen(); return true;
   }
+  function swVer() {
+    try { return window.caches ? caches.keys().then(function (ks) { return ks.filter(function (k) { return /^gnova-/.test(k); }).join(",") || "none"; }).catch(function () { return "?"; }) : Promise.resolve("none"); }
+    catch (e) { return Promise.resolve("?"); }
+  }
+  // Tell Watchtower once per tab: "CRM band hai" becomes a critical problem with a fix prompt there.
+  // Only a signed-in tab can report (the server needs to know who); nothing is sent when offline.
+  function report(msg, ver) {
+    try {
+      if (!navigator.onLine || sessionStorage.getItem("gnova_boot_reported")) return;
+      var tok = null;
+      for (var i = 0; i < sessionStorage.length; i++) {
+        var k = sessionStorage.key(i);
+        if (/^sb-.*-auth-token$/.test(k)) { try { tok = JSON.parse(sessionStorage.getItem(k)).access_token; } catch (e) { /* ignore */ } }
+      }
+      if (!tok) return;
+      sessionStorage.setItem("gnova_boot_reported", "1");
+      import("./config.js").then(function (m) {
+        var c = m.CONFIG;
+        return fetch(c.SUPABASE_URL + "/rest/v1/rpc/log_client_error", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: c.SUPABASE_ANON_KEY, Authorization: "Bearer " + tok },
+          body: JSON.stringify({ p_msg: "BOOT: " + msg, p_stack: "Page: " + location.href + "\nApp files (SW cache): " + ver, p_route: "boot", p_ua: navigator.userAgent })
+        });
+      }).catch(function () { /* config.js itself broken — the fix prompt below still works */ });
+    } catch (e) { /* ignore */ }
+  }
+  function fixPrompt(msg, ver) {
+    var t = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    return [
+      "Genesis Nova CRM is NOT opening — the app fails to start in the browser.",
+      "",
+      "Error shown: " + msg,
+      "Page: " + location.href,
+      "Time (IST): " + t,
+      "App files (service-worker cache): " + ver,
+      "Browser: " + navigator.userAgent,
+      "",
+      "Fix it end to end, in this order:",
+      "1. git log -10 on main of humansnot332-pixel/GENESIS-NOVA: which recent commit touched the file in the error?",
+      "2. Open the live site in headless Chromium (Playwright), read every console error and failed request (404).",
+      "3. Find the real cause (syntax error, missing file, bad import, CSP). Fix it, or revert the bad commit if the fix is not quick.",
+      "4. Bump CACHE in sw.js, push to main, wait for the GitHub Pages run, then open the site again in headless Chromium and confirm the login screen shows with no console errors.",
+      "5. Check Supabase project broeopflwofwffjoalfh is ACTIVE_HEALTHY and select public.ops_snapshot() works; then mark the Watchtower 'boot' problem fixed (ops_set).",
+      "Rules: test on a local copy, never on live data; no service_role key in the repo; never send the owner's email outside.",
+      "Reply in short Hinglish: kya band tha, kyun, kya fix kiya, kya baaki hai."
+    ].join("\n");
+  }
+  function copy(text, el) {
+    function done() { el.textContent = "✅ Prompt copy ho gaya — Claude Code chat mein paste karo"; }
+    function old() {
+      var ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } ta.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
+  }
   function show(msg) {
     if (!stillBooting()) return;
     if (healOnce()) return;
@@ -44,8 +99,11 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     }
     btn("↻ Dobara kholo", function () { location.reload(); }, true);
     btn("🧹 Saaf karke kholo", cleanOpen);
+    var ver = "?";
+    if (!off) btn("📋 Fix prompt copy karo", function () { copy(fixPrompt(msg, ver), this); });
     box.appendChild(row);
     r.innerHTML = ""; r.appendChild(box);
+    if (!off) swVer().then(function (v) { ver = v; report(msg, v); });
     if (off) window.addEventListener("online", function () { location.reload(); }, { once: true });
   }
   window.addEventListener("error", function (e) {
