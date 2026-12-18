@@ -516,7 +516,7 @@ export async function viewOrders(el) {
       <div class="card kpi"><div class="l">${L("Open orders", "Open orders")}</div><div class="v">${ords.filter((o) => ["open", "delivered"].includes(o.status)).length}</div><div class="s">${inrShort(ords.filter((o) => ["open", "delivered"].includes(o.status)).reduce((a, o) => a + +o.amount, 0))}</div></div>
       <div class="card kpi"><div class="l">${L("Payment aaya", "Received")} · ${h(dr.label)}</div><div class="v" style="color:var(--good)">${inrShort(recd)}</div><div class="s">${(pays || []).length} ${L("payments", "payments")}</div></div></div>
     <div class="toolbar"><div class="chips">${[["due", L("Payment baaki", "Payment due")], ["inv", L("Saare invoices", "All invoices")], ["ord", "Orders"]].map(([k, l]) => `<button class="chip ${tab === k ? "on" : ""}" data-tab="${k}">${h(l)}</button>`).join("")}</div>
-      ${srchBox("oq", oq, L("Order / invoice no., company, PO…", "Order / invoice no., company, PO…"))}<button class="btn" id="oexp">${ic("download")} Export</button><button class="btn" id="iadd">${ic("plus")} Invoice</button><button class="btn primary" id="oadd">${ic("plus")} Order</button></div>
+      ${srchBox("oq", oq, L("Order / invoice no., company, PO…", "Order / invoice no., company, PO…"))}<button class="btn" id="oexp" title="${h(L("Orders + invoices + payments — is date range aur search ke saath", "Orders + invoices + payments — with this date range and search"))}">⬇ Excel</button><button class="btn" id="iadd">${ic("plus")} Invoice</button><button class="btn primary" id="oadd">${ic("plus")} Order</button></div>
     <div class="card"><div class="tbl-wrap">${tab === "ord"
       ? (!sOrd.length ? oq ? empty("Is search se koi order nahi mila", "No order matches this search") : empty("Abhi koi order nahi — quotation kholo aur “Order banao” dabao", "No orders yet — open a quotation and click “Create order”") : `<table class="tbl"><thead><tr><th>Order</th><th>${L("Company", "Company")}</th><th>PO</th><th class="num">${L("Amount", "Amount")}</th><th>Status</th><th>${L("Delivery", "Delivery")}</th><th>Owner</th></tr></thead><tbody>
         ${sOrd.map((o) => `<tr data-oid="${o.id}"><td class="mono">${h(o.order_no)}</td><td class="co">${h(name(o))}</td><td class="sub">${h(o.po_number || "—")}${o.po_date ? " · " + h(dOnly(o.po_date)) : ""}</td><td class="num">${inr(o.amount)}</td><td><span class="badge ${o.status === "closed" || o.status === "invoiced" ? "good" : o.status === "cancelled" ? "bad" : "info"}">${h(o.status)}</span></td><td class="sub">${o.delivered_at ? "✔ " + h(dOnly(o.delivered_at)) : o.expected_delivery ? h(dOnly(o.expected_delivery)) + (o.expected_delivery < today() ? " ⚠️" : "") : "—"}</td><td>${h(userName(o.owner_id))}</td></tr>`).join("")}</tbody></table>`)
@@ -532,9 +532,9 @@ export async function viewOrders(el) {
   const reload = () => viewOrders(el);
   $("#oadd", el).onclick = () => orderForm({}, reload);
   $("#iadd", el).onclick = () => invoiceForm({}, reload);
-  $("#oexp", el).onclick = () => tab === "ord"
-    ? download("orders.csv", toCSV(sOrd.map((o) => ({ ...o, company: name(o), owner: userName(o.owner_id) })), [["order_no", "Order"], ["company", "Company"], ["po_number", "PO"], ["po_date", "PO date"], ["amount", "Amount"], ["status", "Status"], ["expected_delivery", "Expected delivery"], ["delivered_at", "Delivered"], ["owner", "Owner"]]))
-    : download("invoices.csv", toCSV(sInv(inv).map((i) => ({ ...i, company: name(i), owner: userName(i.owner_id) })), [["invoice_no", "Invoice"], ["source", "Source"], ["company", "Company"], ["invoice_date", "Date"], ["due_date", "Due"], ["amount", "Amount"], ["paid", "Paid"], ["balance", "Balance"], ["pay_status", "Status"], ["owner", "Owner"]]));
+  // ⬇ Excel: orders + invoices + payments + summary, with this page's date range and search
+  $("#oexp", el).onclick = (e) => { const b = e.currentTarget;
+    busy(b, () => import("./oxl.js").then((m) => m.exportOrders(b, { dated: (q, col, ts) => applyDates(q, col, ORD_D, ts), q: oq, label: drOn ? dr.label : "All time" }))); };
   el.onclick = (e) => {
     const b = e.target.closest("[data-pay],[data-iwa],[data-imail]");
     if (b) { e.stopPropagation(); const i = inv.find((x) => x.id === +(b.dataset.pay || b.dataset.iwa || b.dataset.imail));
