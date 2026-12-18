@@ -409,21 +409,24 @@ const PAGEABLE = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && 
 // default when an Admin hasn't picked pages for someone (profiles.pages is null)
 const ROLE_PAGES = {
   telecaller: ["dashboard", "today", "leads", "tasks", "quotes", "obf", "templates", "requests", "inbox", "daily", "attendance"],
-  presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "pcbuild", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
+  presales: ["dashboard", "today", "leads", "rfqs", "inbox", "tasks", "quotes", "obf", "support", "products", "templates", "requests", "daily", "attendance"],
   // back office: order booking → orders / payments → vendor POs → renewals / support (no calling, no lead pool)
   backend: ["dashboard", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "sales", "autodesk", "daily", "attendance"],
   // HR: attendance admin for everyone (leaves, tickets, payroll, holidays) — no sales data
   hr: ["dashboard", "inbox", "tasks", "daily", "attendance", "hr"],
-  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "pcbuild", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "autodesk", "daily", "attendance"],
+  sales: ["dashboard", "today", "leads", "pipeline", "rfqs", "inbox", "tasks", "quotes", "obf", "orders", "purchase", "renewals", "support", "products", "templates", "requests", "reports", "sales", "autodesk", "daily", "attendance"],
 };
 // People Desk (HR files, salaries) only when given: by default only Admins and the HR role
-const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => p !== "hr"));
+// pages only given by hand (Team → pages): People Desk, and PC Builder (the owner ticks who gets it)
+const BY_HAND = ["hr", "pcbuild"];
+const rolePages = (role) => (role === "admin" ? PAGEABLE : ROLE_PAGES[role] || PAGEABLE.filter((p) => !BY_HAND.includes(p)));
 function canSee(r) {
   if (r === "rules") r = "attendance"; // Office Rules is a tab of Attendance (old #/rules links)
   if (!PAGEABLE.includes(r) || isAdmin()) return true;
   return (S.me?.pages || rolePages(S.me?.role)).includes(r);
 }
 const firstPage = () => PAGEABLE.find(canSee) || "dashboard";
+HOOK.canSee = (r) => canSee(r);
 const launchSoon = () => import("./launch.js").then((m) => m.maybeLaunch(canSee)).catch(() => {});
 // a page can sit in the menu more than once (Team: Admin section for Admins, Insights for everyone else) — open if any entry allows it
 const navOk = (r) => { const its = NAV.filter((n) => n[0] === r); return !its.length || its.some((n) => !n[3] || n[3]()); };
