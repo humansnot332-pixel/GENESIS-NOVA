@@ -3167,4 +3167,6 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .btn.tint-xl:hover { background: color-mix(in srgb, var(--good) 20%, var(--surface)); border-color: var(--good); }
 .btn.tint-pc { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 35%, transparent); color: var(--info); }
 .btn.tint-pc:hover { background: color-mix(in srgb, var(--info) 20%, var(--surface)); border-color: var(--info); }
+.btn.tint-wa { font-weight: 600; background: color-mix(in srgb, #25d366 14%, var(--surface)); border-color: color-mix(in srgb, #25d366 45%, transparent); color: var(--good); }
+.btn.tint-wa:hover { background: color-mix(in srgb, #25d366 24%, var(--surface)); border-color: #25d366; }
 @media (max-width: 640px) { .qhead > .qacts { margin-left: 0; width: 100%; } .qacts > .btn.primary { flex: 1; justify-content: center; } }

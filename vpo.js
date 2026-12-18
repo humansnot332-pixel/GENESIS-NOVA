@@ -3,7 +3,7 @@
 //  (one PO per vendor, at the OBF cost), mailed to the vendor from the
 //  salesperson's Gmail; "Maal aa gaya" on every PO → the order is delivered.
 // =====================================================================
-import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, srchFilter, srchBox, wireSrch } from "./core.js";
+import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, srchFilter, srchBox, wireSrch, waHref, openTab } from "./core.js";
 import { L } from "./i18n.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
 const PD = dateState("vpo");
@@ -222,7 +222,7 @@ export async function openPo(id, done) {
         <label class="f">Note</label><input class="input" data-p="notes" value="${h(p.notes || "")}" maxlength="1000"${mine ? "" : " disabled"}></div></div>
     <div class="sec tbl-wrap"><table class="tbl" id="poIt"><thead><tr><th>#</th><th>Description</th><th style="width:90px">HSN</th><th class="num" style="width:80px">Qty</th><th class="num" style="width:120px">Rate ₹</th><th class="num" style="width:80px">GST %</th><th class="num">Amount</th></tr></thead><tbody></tbody></table>
       <dl class="kv" id="poTot" style="max-width:360px;margin-left:auto"></dl></div>`,
-    foot: `${isAdmin() ? `<button class="btn danger" id="poDel" title="${h(L("Admin: ye PO hamesha ke liye hatao", "Admin: delete this PO for good"))}">${ic("trash")}</button>` : ""}<button class="btn" id="poPr">${ic("print")} PDF</button>${open ? `<button class="btn" id="poMail">📧 ${L("Vendor ko email", "Email the vendor")}</button><button class="btn" id="poGot">✅ ${L("Maal aa gaya", "Goods received")}</button><button class="btn danger ghost" id="poCx">${L("Cancel PO", "Cancel PO")}</button>` : ""}
+    foot: `${isAdmin() ? `<button class="btn danger" id="poDel" title="${h(L("Admin: ye PO hamesha ke liye hatao", "Admin: delete this PO for good"))}">${ic("trash")}</button>` : ""}<button class="btn" id="poPr">${ic("print")} PDF</button>${open ? `<button class="btn" id="poMail">📧 ${L("Vendor ko email", "Email the vendor")}</button><button class="btn tint-wa" id="poWa" title="${h(L("PO ka PDF + message WhatsApp pe", "The PO PDF + a message on WhatsApp"))}">${ic("wa")} WhatsApp</button><button class="btn" id="poGot">✅ ${L("Maal aa gaya", "Goods received")}</button><button class="btn danger ghost" id="poCx">${L("Cancel PO", "Cancel PO")}</button>` : ""}
       <span style="flex:1"></span><button class="btn" data-close>${L("Band karo", "Close")}</button>${mine ? `<button class="btn primary" id="poSave">Save</button>` : ""}`,
   });
   const draw = () => {
@@ -263,6 +263,28 @@ export async function openPo(id, done) {
     }
     toast(r, true);
   }));
+  // WhatsApp: on a phone the PDF itself is shared (pick WhatsApp → the vendor); on a computer the PDF downloads and
+  // WhatsApp opens on the vendor's number with the message — drag the PDF into the chat
+  $("#poWa", m)?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+    await save();
+    const ph = String(v.phone || "").split(/[,/;]/)[0].trim(), c = calc(p.items), name = `PO ${p.po_no || p.id}.pdf`.replace(/[\\/:*?"<>|]/g, "-");
+    const text = waText(p, v, c);
+    const { htmlToPdf, saveBlob } = await import("./qpdf.js");
+    const { blob } = await htmlToPdf((root) => { root.innerHTML = poHtml(p, v); }, { title: "Purchase Order " + (p.po_no || "") });
+    const file = new File([blob], name, { type: "application/pdf" });
+    let sent = false;
+    if (navigator.canShare?.({ files: [file] }) && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ files: [file], text }); sent = true; }
+      catch (er) { if (er?.name !== "AbortError") throw er; return; }
+    } else {
+      saveBlob(blob, name);
+      const url = waHref(ph, text) || "https://wa.me/?text=" + encodeURIComponent(text);
+      if (!openTab(url)) location.href = url;
+      toast(L("📄 PDF download ho gaya — WhatsApp chat mein attach kar do", "📄 The PDF downloaded — attach it in the WhatsApp chat"));
+      sent = true;
+    }
+    if (sent && p.status === "draft") { const { error: e2 } = await sb.rpc("vpo_mark", { p_id: p.id, p_status: "sent" }); if (e2) throw e2; again(); }
+  }));
   $("#poGot", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     if (!(await confirmBox(L("Vendor se maal aa gaya? PO received mark hoga.", "Goods received from the vendor? The PO is marked received."), L("Haan, aa gaya", "Yes, received"), { icon: "📦" }))) return;
     const { error: e2 } = await sb.rpc("vpo_mark", { p_id: p.id, p_status: "received" }); if (e2) throw e2;
@@ -285,10 +307,25 @@ export async function openPo(id, done) {
 
 // ---------------------------------------------------------------- print / PDF
 export function printPo(p, v = {}) {
-  const co = S.settings.company || {}, c = calc(p.items);
   let pr = document.getElementById("printRoot");
   if (!pr) { pr = document.createElement("div"); pr.id = "printRoot"; pr.className = "print-root"; document.body.append(pr); }
-  pr.innerHTML = `<div class="qdoc">
+  pr.innerHTML = poHtml(p, v);
+  window.print();
+}
+// the WhatsApp message that goes with the PO PDF (to the vendor: English, like the PO)
+function waText(p, v, c) {
+  const co = S.settings.company || {};
+  const lines = p.items.filter((it) => String(it.desc || "").trim()).slice(0, 25).map((it, i) => `${i + 1}. ${String(it.desc).trim()} × ${+it.qty || 0} @ ${inr(it.rate)}`);
+  return [`Dear ${v.contact || p.vendor_name || "Sir/Madam"},`, "", `*Purchase Order ${p.po_no || ""}* from ${co.name || "us"} (${dOnly(p.po_date)})`, "",
+    ...lines, p.items.length > 25 ? `… +${p.items.length - 25} more (see the PDF)` : "", "",
+    `*Total: ${inr(c.grand)}* (incl. GST ${inr(c.tax)})`,
+    p.expected_at ? `Required by: ${dOnly(p.expected_at)}` : "", p.deliver_to ? `Deliver to: ${p.deliver_to}` : "", p.terms ? `Payment terms: ${p.terms}` : "", "",
+    "Please confirm the order and the delivery date, and mention our PO number on your invoice and delivery challan.", "", S.me?.full_name ? `${S.me.full_name}\n${co.name || ""}` : co.name || ""]
+    .filter((x, i, a) => x !== "" || (a[i - 1] !== "" && i > 0)).join("\n").trim();
+}
+function poHtml(p, v = {}) {
+  const co = S.settings.company || {}, c = calc(p.items);
+  return `<div class="qdoc">
     <div class="hd"><div><h2>${h(co.name || "")}</h2><div>${h(co.address || "")}</div><div>GSTIN: ${h(co.gstin || "")}${co.pan ? " · PAN: " + h(co.pan) : ""}</div></div>
       <div style="text-align:right"><h2>PURCHASE ORDER</h2><div>No: <b>${h(p.po_no)}</b></div><div>Date: ${h(dOnly(p.po_date))}</div>${p.expected_at ? `<div>Required by: ${h(dOnly(p.expected_at))}</div>` : ""}</div></div>
     <table class="qterms"><tbody><tr><th>Vendor</th><td><b>${h(p.vendor_name)}</b>${v.address ? "<br>" + h(v.address) : ""}${v.gstin ? "<br>GSTIN: " + h(v.gstin) : ""}${v.contact || v.phone || v.email ? "<br>" + h([v.contact, v.phone, v.email].filter(Boolean).join(" · ")) : ""}</td>
@@ -300,5 +337,4 @@ export function printPo(p, v = {}) {
     <p><b>Payment terms:</b> ${h(p.terms || "As agreed")}${p.notes ? `<br><b>Note:</b> ${h(p.notes)}` : ""}</p>
     <p>Please confirm this order and the delivery date. Mention our PO number on your invoice and delivery challan.</p>
     <p>For <b>${h(co.name || "")}</b><br><br><br>Authorised Signatory</p></div>`;
-  window.print();
 }
