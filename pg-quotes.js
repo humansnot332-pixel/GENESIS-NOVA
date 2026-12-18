@@ -83,8 +83,8 @@ VIEWS.quotes = async (el, soft) => {
       <button class="qtab ${QF.v ? "" : "on"}" data-qv="" role="tab" aria-selected="${!QF.v}">📄 ${L("Quotations", "Quotations")}</button>
       <button class="qtab qtab-pf ${QF.v === "pf" ? "on" : ""}" data-qv="pf" role="tab" aria-selected="${QF.v === "pf"}">🧾 ${L("Proforma", "Proforma")} <span class="qtab-n" id="qpn"></span></button>
       <button class="qtab ${QF.v === "ren" ? "on" : ""}" data-qv="ren" role="tab" aria-selected="${QF.v === "ren"}">⚡ ${L("Renewal drafts", "Renewal drafts")} <span class="qtab-n" id="qrn"></span></button></div>
-      <div class="qx-w" id="qxw" ${QF.v === "ren" ? "hidden" : ""}><button class="btn" id="qxl" aria-haspopup="true" aria-expanded="false" title="${h(L("Excel download karo", "Download as Excel"))}">⬇ Excel</button><div class="qx-pop" id="qxp" hidden></div></div>
-      ${HOOK.canSee?.("pcbuild") ? `<a class="btn" href="#/pcbuild" title="${h(L("Assembled PC ki quotation 1 minute mein", "An assembled-PC quotation in 1 minute"))}">🖥 PC Builder</a>` : ""}
+      <div class="qx-w" id="qxw" ${QF.v === "ren" ? "hidden" : ""}><button class="btn" id="qxl" aria-haspopup="true" aria-expanded="false" title="${h(L("Excel download karo", "Download as Excel"))}">${ic("download")} Excel</button><div class="qx-pop" id="qxp" hidden></div></div>
+      ${HOOK.canSee?.("pcbuild") ? `<a class="btn" href="#/pcbuild" title="${h(L("Assembled PC ki quotation 1 minute mein", "An assembled-PC quotation in 1 minute"))}">${ic("cpu")} PC Builder</a>` : ""}
       <button class="btn primary" data-act="newQuote">${ic("plus")} Quotation</button></div>
     <div class="toolbar ${QF.v ? "qv-" + QF.v : ""}" id="qtb">
       <input class="input grow" id="qq" type="search" maxlength="80" autocomplete="off" value="${h(QF.q)}" aria-label="${h(L("Quotation dhoondo", "Search quotations"))}"

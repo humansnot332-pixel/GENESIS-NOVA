@@ -375,7 +375,7 @@ const NAV = [
   ["chat", "Team Chat", "chat", () => !!S.me],
   ["tasks", "Follow-ups & tasks", "check"],
   ["quotes", "Quotations", "file"],
-  ["pcbuild", "PC Builder", "box"],
+  ["pcbuild", "PC Builder", "cpu"],
   ["obf", "OBF (order booking)", "check"],
   ["orders", "Orders & payments", "rupee"],
   ["purchase", "Vendor POs", "tag"],
