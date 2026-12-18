@@ -3173,3 +3173,5 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 
 /* v295 · quotations list: the old rows stay (dimmed) while the new ones load */
 #qbody.qbusy { opacity: .55; transition: opacity .15s; pointer-events: none; }
+/* v299 · Inbox: the quotation that went with the mail was deleted */
+.ibq.ibq-gone { grid-template-columns: auto minmax(0, 1fr); border-color: color-mix(in srgb, var(--bad) 30%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--surface)); }

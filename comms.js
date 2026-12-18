@@ -1165,6 +1165,18 @@ async function replyQuote(box, r, lead, sent = null) {
   // the mail we sent carried this quotation (Quotations → Send) → no guessing
   if (sent?.quote_id) q = (await sb.from("quotations").select(QCOLS).eq("id", sent.quote_id).maybeSingle()).data;
   const known = !!q;
+  // v299 · our mail carried a quotation that was deleted afterwards (migration 197) → say so; never guess another one
+  if (!q && sent?.quote_gone?.no) {
+    const g = sent.quote_gone;
+    box.innerHTML = `<div class="ibq ibq-gone"><div class="ibq-ic" aria-hidden="true">📄</div><div class="ibq-m">
+      <div class="ibq-t">${L("Aapki mail ke saath ye quotation gayi thi", "Your mail carried this quotation")} <b class="mono">${h(g.no)}</b>
+        <span class="badge bad">🗑 ${L("Delete ho chuki hai", "Deleted since")}</span></div>
+      <div class="ibq-s">${g.date ? h(dOnly(g.date)) + " · " : ""}<b>${h(inr(+g.total || 0))}</b>${g.at ? ` · ${L("delete hui", "deleted")} ${h(dOnly(g.at))}` : ""}</div>
+      <div class="ibq-s">${L("Ye quotation ab CRM mein nahi hai — customer order de toh nayi quotation banao (ya Copy karke).", "This quotation is no longer in the CRM — if the customer orders, make a new one (or copy one).")}</div>
+      <a href="#" class="ibq-more" data-ibq-all>${L("Is customer ki quotations dekho →", "See this customer's quotations →")}</a></div></div>`;
+    $("[data-ibq-all]", box)?.addEventListener("click", (e) => { e.preventDefault(); HOOK.quotesFor(lead.id, lead.company); });
+    return null;
+  }
   if (!q) {
     // only quotations that actually went to the customer (a link / mail / PDF was made → sent_at), made before the reply
     const { data: qs } = await sb.from("quotations").select(QCOLS)
@@ -1204,7 +1216,7 @@ async function replyQuote(box, r, lead, sent = null) {
   return q;
 }
 // the CRM mail this reply answers: the last one we sent in the same Outlook / Gmail conversation, else the same lead + subject
-const OUT_COLS = "id, user_id, subject, body, created_at, counterpart, cc, quote_id, files, files_at, provider, sent_state";
+const OUT_COLS = "id, user_id, subject, body, created_at, counterpart, cc, quote_id, quote_gone, files, files_at, provider, sent_state";
 const baseSubj = (v) => String(v || "").replace(/^\s*((re|fw|fwd|aw|sv|antw|wg|tr)\s*(\[\d+\])?\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
 async function sentFor(r) {
   if (r.thread_id) {
