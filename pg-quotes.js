@@ -291,7 +291,7 @@ function drawFoot(el, shown, total) {
 }
 // Quotations → ⚡ Renewal drafts: quotations the CRM made itself for renewals due in the next 30 days (still draft)
 async function loadRenDrafts(el, seq) {
-  let q = sb.from("quotations").select("id, quote_no, to_party, grand_total, owner_id, lead_id, created_at, renewal_id, renewals!quotations_renewal_id_fkey(product, end_date, owner_id)", { count: "exact" })
+  let q = sb.from("quotations").select("id, quote_no, to_party, grand_total, owner_id, lead_id, created_at, renewal_id, renewals!quotations_renewal_id_fkey(product, end_date, owner_id)")   // no count: the tab shows every draft (≤500)
     .eq("ren_draft", true).order("created_at", { ascending: false }).range(0, 499);
   if (QF.lead) q = q.eq("lead_id", QF.lead);
   q = srchOr(q, QF.q, QCOLS);
