@@ -1023,17 +1023,25 @@ const DD = dateState("dash", "month");
 // the dashboard is the page most people land on → its data is asked for together with the profile at app start
 // (one round trip saved); used only if it's fresh and for the same dates
 let dashEarly = null;
+// stats + range + calls + "Aaj office" in ONE request (migration 191): right after a login the database had to open
+// many connections at once and every Dashboard call went slow (Watchtower #3). Same data, split back into 4 answers.
+function dashAll(from, to) {
+  const p = Promise.resolve(sb.rpc("dashboard_all", { p_from: from, p_to: to }));
+  const part = (k) => p.then(({ data, error }) => ({ data: data?.[k] ?? null, error }));
+  return { stats: part("stats"), calls: part("calls"), range: part("range"), att: part("att") };
+}
 function dashPrefetch(uid) {
   if (dashEarly && Date.now() - dashEarly.at < 8000) return;                 // start() can run twice at boot → ask once
   const { from, to } = dateRange(DD);
   // the follow-ups list depends on the role → use the role this person had last time (checked again when used)
   let role = null; try { role = localStorage.getItem("crm_role_" + uid); } catch { /* fine */ }
   const mgr = role === "admin" || role === "manager";
-  dashEarly = { at: Date.now(), key: from + "|" + to, uid, mgr: role ? mgr : null, p: [sb.rpc("dashboard_stats"), sb.rpc("calls_report_range", { p_from: from, p_to: to }),
+  const A = dashAll(from, to);
+  dashEarly = { at: Date.now(), key: from + "|" + to, uid, mgr: role ? mgr : null, p: [A.stats, A.calls,
     role ? sb.from("leads").select("id, company, next_follow_up, status, owner_id").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
       .or(mgr ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${uid}`).order("next_follow_up").limit(8) : null,
     applyDates(sb.from("rfqs").select("id, rfq_no, company, product, status, due_date, created_at").order("created_at", { ascending: false }).limit(6), "created_at", DD, true),
-    sb.rpc("dashboard_range", { p_from: from, p_to: to }), sb.rpc("att_today")].map((q) => q && Promise.resolve(q)) };
+    A.range, A.att].map((q) => q && Promise.resolve(q)) };
 }
 const dashTake = (from, to) => { const e = dashEarly; dashEarly = null; return e && Date.now() - e.at < 8000 && e.key === from + "|" + to && e.uid === S.me?.id ? e : null; };
 // 🎂 birthdays on the dashboard — today (with a WhatsApp wish) and tomorrow; my own birthday gets confetti once
@@ -1050,14 +1058,15 @@ function bdayHtml() {
 VIEWS.dashboard = async (el) => {
   const { from, to, label } = dateRange(DD), isToday = DD.p === "today";
   const E = dashTake(from, to), early = E?.p;
-  const attP = import("./attendance.js").then((m) => m).catch(() => null), attD = early ? early[5] : Promise.resolve(sb.rpc("att_today"));   // the "Aaj office" card loads alongside
+  const A = early ? null : dashAll(from, to);
+  const attP = import("./attendance.js").then((m) => m).catch(() => null), attD = early ? early[5] : A.att;   // the "Aaj office" card loads alongside
   const [{ data: st }, { data: calls }, { data: fu }, { data: rf }, { data: rg }] = await Promise.all([
-    early ? early[0] : sb.rpc("dashboard_stats"),
-    early ? early[1] : sb.rpc("calls_report_range", { p_from: from, p_to: to }),
+    early ? early[0] : A.stats,
+    early ? early[1] : A.calls,
     early?.[2] && E.mgr === isMgr() ? early[2] : sb.from("leads").select("id, company, next_follow_up, status, owner_id").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
       .or(isMgr() ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${S.me.id}`).order("next_follow_up").limit(8),
     early ? early[3] : applyDates(sb.from("rfqs").select("id, rfq_no, company, product, status, due_date, created_at").order("created_at", { ascending: false }).limit(6), "created_at", DD, true),
-    early ? early[4] : sb.rpc("dashboard_range", { p_from: from, p_to: to }),
+    early ? early[4] : A.range,
   ]);
   const s = st || {}, r = rg || {}, target = S.me.daily_target || 40, mine = s.my_calls_today || 0;
 
