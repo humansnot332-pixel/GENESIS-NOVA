@@ -3158,3 +3158,13 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .pcr-lr { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; } .pcr-lr span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; } .pcr-lr select { width: auto; max-width: 100%; flex: 1 1 200px; padding: 5px 8px; font-size: 12.5px; }
 .pcr-tip { font-size: 11.5px; margin-top: 6px; }
 @media (max-width: 760px) { .pcr-in { grid-template-columns: minmax(0, 1fr); } .pcr-rate { width: 92px; } }
+
+/* page action buttons: one group on the right, small gaps · coloured Excel (green) / PC Builder (blue) */
+.qhead > .qacts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qacts > .btn, .qacts .qx-w > .btn { height: 40px; } .qacts .qx-w { position: relative; }
+.btn.tint-xl, .btn.tint-pc { font-weight: 600; }
+.btn.tint-xl { background: var(--good-soft); border-color: color-mix(in srgb, var(--good) 35%, transparent); color: var(--good); }
+.btn.tint-xl:hover { background: color-mix(in srgb, var(--good) 20%, var(--surface)); border-color: var(--good); }
+.btn.tint-pc { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 35%, transparent); color: var(--info); }
+.btn.tint-pc:hover { background: color-mix(in srgb, var(--info) 20%, var(--surface)); border-color: var(--info); }
+@media (max-width: 640px) { .qhead > .qacts { margin-left: 0; width: 100%; } .qacts > .btn.primary { flex: 1; justify-content: center; } }
