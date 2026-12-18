@@ -3065,6 +3065,8 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .pcb-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin-top: 14px; }
 .pcb-f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--mu); }
 .pcb-rng { display: flex; align-items: center; gap: 10px; color: var(--tx); } .pcb-rng input { width: 220px; accent-color: var(--accent); } .pcb-rng b { min-width: 78px; }
+.pcb-tiers { display: flex; flex-wrap: wrap; gap: 6px; } .pcb-tiers .chip { font-size: 12px; padding: 3px 10px; }
+.pcb-fit { font-size: 12px; } .pcb-fit.ok { color: var(--good); } .pcb-fit.bad { color: var(--bad); }
 .pcb-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .pcb-side { position: sticky; top: 12px; display: grid; gap: 0; }
 .pcb-tbl td { vertical-align: middle; } .pcb-cat { font-weight: 600; white-space: nowrap; } .pcb-cat small { display: block; font-weight: 400; font-size: 11px; color: var(--mu); }

@@ -32,26 +32,66 @@ function fresh() {
   return { use: u[0], build: { ...u[5] }, cost: {}, qty: 1, margin: 12, budget: 70000, ask: null };
 }
 
-// keep the obvious pairs right (board ↔ CPU socket, RAM ↔ board, board ↔ cabinet) after an automatic change
+// what each part must satisfy so the build stays sensible (same maths as the compatibility check)
+const heatOf = () => { const c = part("cpu"); return c.pl2 || c.tdp * 1.35; };
+const psuNeed = () => Math.ceil((heatOf() + (part("gpu").w || 0) + 75 + (part("hdd").id !== "none" ? 10 : 0)) * 1.3 / 50) * 50;
+const capOf = (x) => { const m = /(\d+)\s*(TB|GB)/i.exec(x.n); return m ? +m[1] * (/tb/i.test(m[2]) ? 1000 : 1) : 0; };
+const FITS = {
+  psu: (x) => { const g = part("gpu"); return x.w >= psuNeed() && (g.pin !== 16 || !!x.atx3) && (g.pin !== 8 || x.w >= 500); },
+  cool: (x, cab = part("cab")) => { const t = heatOf(); return x.id === "stock" ? !part("cpu").nocool && t <= 150 : !x.rad && x.w >= t * 0.8 && x.h <= cab.coolMax; },
+  cab: (x) => { const c = part("cool"); return x.ff.includes(part("mb").ff) && x.gpuMax >= (part("gpu").len || 0) && (c.rad ? x.rad >= c.rad : x.coolMax >= c.h); },
+};
+const cheapestPart = (c, ok) => P[c].filter(ok).sort((a, b) => costOf(c, a) - costOf(c, b))[0];
+// keep the obvious pairs right (board ↔ CPU socket, RAM ↔ board, cooler, power supply, cabinet) after an automatic change
 function fixUp() {
   const b = ST.build, cpu = part("cpu");
   if (part("mb").sock !== cpu.sock) { const ff = part("mb").ff; b.mb = (P.mb.find((m) => m.sock === cpu.sock && m.ram === part("ram").type && m.ff === ff && m.slots === 4) || P.mb.find((m) => m.sock === cpu.sock && m.ram === part("ram").type) || P.mb.find((m) => m.sock === cpu.sock)).id; }
   const mb = part("mb");
   if (part("ram").type !== mb.ram) { const r = part("ram"); b.ram = (P.ram.filter((x) => x.type === mb.ram).sort((x, y) => Math.abs(x.gb - r.gb) - Math.abs(y.gb - r.gb) || Math.abs(x.sticks - r.sticks) - Math.abs(y.sticks - r.sticks))[0] || P.ram[0]).id; }
-  if (!part("cab").ff.includes(part("mb").ff)) b.cab = (P.cab.find((x) => x.ff.includes(part("mb").ff) && x.gpuMax >= (part("gpu").len || 0)) || part("cab")).id;
+  // cooler: one that fits this cabinet, else the cheapest strong enough one (then the cabinet follows)
+  if (!FITS.cool(part("cool"))) { const c = cheapestPart("cool", (x) => FITS.cool(x)) || cheapestPart("cool", (x) => FITS.cool(x, { coolMax: 999 })); if (c) b.cool = c.id; }
+  if (!FITS.cab(part("cab"))) { const c = cheapestPart("cab", FITS.cab); if (c) b.cab = c.id; }
+  if (!FITS.psu(part("psu"))) { const c = cheapestPart("psu", FITS.psu) || P.psu[P.psu.length - 1]; b.psu = c.id; }
 }
-// the use's build, stepped down (same kind of part) until it fits the budget
-function autoBuild() {
-  const u = USES.find((x) => x[0] === ST.use); ST.build = { ...u[5] };
-  const same = { gpu: (a, b) => a.g === b.g, ram: (a, b) => a.type === b.type && a.gb >= u[4].ram, cpu: (a, b) => a.sock === b.sock && (a.igpu || ST.build.gpu !== "none"), ssd: (a, b) => !!a.sata === !!b.sata, hdd: () => true,
-    mb: (a, b) => a.sock === b.sock && a.ram === b.ram && a.slots >= part("ram").sticks && part("cab").ff.includes(a.ff) };
-  const down = (c) => { const cur = part(c); if (!cur.p) return false; const cands = P[c].filter((x) => (c === "hdd" || x.p > 0) && costOf(c, x) < costOf(c, cur) && same[c](x, cur)).sort((a, b) => costOf(c, b) - costOf(c, a)); if (cands.length) { ST.build[c] = cands[0].id; return true; } return false; };
+// which parts make this kind of work faster, in order (the budget goes there first)
+const UP = { office: ["ssd", "ram", "cpu"], cad2d: ["cpu", "ram", "ssd"], sketch: ["gpu", "cpu", "ram", "ssd"], revit: ["cpu", "gpu", "ram", "ssd"], render: ["gpu", "cpu", "ram", "ssd"], video: ["gpu", "cpu", "ram", "ssd"] };
+// more than this RAM / SSD does nothing for that work → the money is left unspent instead
+const CAP = { office: { ram: 16, ssd: 1000 }, cad2d: { ram: 32, ssd: 2000 }, sketch: { ram: 64, ssd: 2000 }, revit: { ram: 128, ssd: 4000 }, render: { ram: 128, ssd: 4000 }, video: { ram: 128, ssd: 4000 } };
+const dual = (x) => x.gb < 16 || x.sticks >= 2;   // 16 GB+ as two sticks (dual channel)
+// the use's recommended build → stepped down until it fits the budget, or up while the budget allows
+function autoBuild(quiet) {
+  const u = USES.find((x) => x[0] === ST.use); ST.build = { ...u[5] }; fixUp();
+  const need = u[4];
+  const same = { gpu: (a, b) => a.g === b.g && (!need.gpuMin || a.vram >= need.gpuMin), ram: (a, b) => a.type === b.type && a.gb >= need.ram && dual(a), cpu: (a, b) => a.sock === b.sock && !a.nocool && (a.igpu || ST.build.gpu !== "none"), ssd: (a, b) => !!a.sata === !!b.sata, hdd: () => true,
+    mb: (a, b) => a.sock === b.sock && a.ram === b.ram && a.slots >= part("ram").sticks && part("cab").ff.includes(a.ff),
+    psu: (a) => FITS.psu(a), cool: (a) => FITS.cool(a), cab: (a) => FITS.cab(a) };
+  const down = (c) => { const cur = part(c); if (!cur.p) return false; const cands = P[c].filter((x) => (c === "hdd" || c === "cool" || x.p > 0) && costOf(c, x) < costOf(c, cur) && same[c](x, cur)).sort((a, b) => costOf(c, b) - costOf(c, a)); if (cands.length) { ST.build[c] = cands[0].id; return true; } return false; };
   let guard = 0;
-  while (sysCost() > ST.budget && guard++ < 60) { if (!down("hdd") && !down("gpu") && !down("ssd") && !down("ram") && !down("cpu") && !down("mb")) break; fixUp(); }
-  fixUp();
+  while (sysCost() > ST.budget && guard++ < 80) { if (!["hdd", "gpu", "psu", "cool", "cab", "ssd", "ram", "cpu", "mb"].some(down)) break; fixUp(); }
+  // money left → better parts for this work, one step at a time, never past the budget
+  const up = { gpu: (a, b) => b.id !== "none" && !b.basic && a.g === b.g, cpu: (a, b) => a.sock === b.sock && !a.nocool && (a.igpu || ST.build.gpu !== "none"),
+    ram: (a, b) => a.type === b.type && a.gb > b.gb && dual(a) && a.sticks <= part("mb").slots && a.gb <= Math.min(part("mb").max, cap.ram),
+    ssd: (a, b) => !!a.sata === !!b.sata && capOf(a) >= capOf(b) && capOf(a) <= cap.ssd };
+  const cap = CAP[ST.use] || { ram: 128, ssd: 4000 };
+  const todo = [...(UP[ST.use] || [])].filter((c) => c !== "gpu" || need.gpu);
+  guard = 0;
+  while (todo.length && sysCost() < ST.budget && guard++ < 80) {
+    for (const c of [...todo]) {
+      const cur = part(c), nx = P[c].filter((x) => costOf(c, x) > costOf(c, cur) && up[c](x, cur)).sort((a, b) => costOf(c, a) - costOf(c, b))[0];
+      if (!nx) { todo.splice(todo.indexOf(c), 1); continue; }
+      const keep = { ...ST.build }; ST.build[c] = nx.id; fixUp();
+      if (sysCost() > ST.budget) { ST.build = keep; todo.splice(todo.indexOf(c), 1); }
+    }
+  }
+  if (quiet) return;
   const over = sysCost() - ST.budget, nm = T(u[2]);
   toast(over > 0 ? L(`⚠️ ${nm} ka sabse sasta theek build bhi ${inr(sysCost())} ka hai — budget ${inr(over)} kam pad raha`, `⚠️ The cheapest sensible ${nm} build is ${inr(sysCost())} — ${inr(over)} over budget`)
     : L(`⚡ ${nm} ke liye build ready (${inr(sysCost())})`, `⚡ Build ready for ${nm} (${inr(sysCost())})`), over > 0);
+}
+// the use's recommended build cost = the budget it starts with
+function recBudget() {
+  const u = USES.find((x) => x[0] === ST.use), keep = ST.build; ST.build = { ...u[5] }; fixUp();
+  const v = sysCost(); ST.build = keep; return v;
 }
 
 // ---------------------------------------------------------------- compatibility (the rules)
@@ -179,8 +219,10 @@ function paint(el) {
     <div class="card sec"><div class="card-h"><h3>🖥 ${L("1 · Customer ko kis kaam ke liye chahiye?", "1 · What will the customer use it for?")}</h3></div>
       <div class="card-b"><div class="pcb-uses" id="pcbUses"></div>
         <div class="pcb-row">
-          <label class="pcb-f"><span>${L("Budget (ek system, bina monitor / UPS / software)", "Budget (one system, without monitor / UPS / software)")}</span>
-            <span class="pcb-rng"><input type="range" id="pcbBud" min="25000" max="500000" step="5000" value="${ST.budget}" aria-label="Budget"><b id="pcbBudV"></b></span></label>
+          <div class="pcb-f"><span>${L("Budget (ek system, bina monitor / UPS / software)", "Budget (one system, without monitor / UPS / software)")}</span>
+            <span class="pcb-rng"><input type="range" id="pcbBud" min="25000" max="500000" step="5000" value="${ST.budget}" aria-label="Budget"><b id="pcbBudV"></b></span>
+            <span class="pcb-tiers" role="group" aria-label="Performance"><button type="button" class="chip" data-tier="0.75">Basic</button><button type="button" class="chip" data-tier="1">Recommended</button><button type="button" class="chip" data-tier="1.6">High-end</button></span>
+            <small class="pcb-fit" id="pcbFit"></small></div>
           <label class="pcb-f"><span>${L("Kitne system", "How many systems")}</span><input class="input" type="number" id="pcbQty" min="1" max="500" value="${ST.qty}" style="width:90px"></label>
           <span style="flex:1"></span>
           <button class="btn" id="pcbReset">${L("Naya build", "New build")}</button>
@@ -199,7 +241,19 @@ function paint(el) {
           <button class="btn primary pcb-go" id="pcbQuote">📄 ${L("Quotation banao", "Make the quotation")}</button></div></div>
       </aside></div></div>`;
   drawUses(el); drawRates(el); drawAll(el);
-  $("#pcbBud", el).addEventListener("input", (e) => { ST.budget = +e.target.value; $("#pcbBudV", el).textContent = inr(ST.budget); save(); });
+  // the budget moves → the parts follow (better parts for this work when it goes up, cheaper when it goes down)
+  let bt = 0;
+  const rebuild = () => { autoBuild(true); autoPick(); save(); drawAll(el); };
+  $("#pcbBud", el).addEventListener("input", (e) => {
+    ST.budget = +e.target.value; $("#pcbBudV", el).textContent = inr(ST.budget); save();
+    clearTimeout(bt); if (ST.ask) return drawFit(el); bt = setTimeout(rebuild, 250);
+  });
+  $$("[data-tier]", el).forEach((b) => b.addEventListener("click", () => {
+    // Basic never goes below the cheapest sensible build for this work
+    const keep = [ST.budget, ST.build]; ST.budget = 0; autoBuild(true); const floor = sysCost(); [ST.budget, ST.build] = keep;
+    ST.budget = Math.min(500000, Math.max(25000, floor, Math.round(recBudget() * +b.dataset.tier / 5000) * 5000));
+    $("#pcbBud", el).value = ST.budget; $("#pcbBudV", el).textContent = inr(ST.budget); rebuild();
+  }));
   $("#pcbBudV", el).textContent = inr(ST.budget);
   $("#pcbQty", el).addEventListener("input", (e) => { ST.qty = Math.max(1, Math.min(500, Math.round(+e.target.value) || 1)); save(); drawMoney(el); });
   $("#pcbMg", el).addEventListener("input", (e) => { ST.margin = +e.target.value; save(); drawParts(el); drawMoney(el); });
@@ -210,9 +264,22 @@ function paint(el) {
 function drawUses(el) {
   const box = $("#pcbUses", el);
   box.innerHTML = USES.map(([k, i, a, b]) => `<button type="button" class="pcb-use ${ST.use === k ? "on" : ""}" data-use="${k}" aria-pressed="${ST.use === k}"><i>${i}</i><b>${h(T(a))}</b><span>${h(T(b))}</span></button>`).join("");
-  $$("[data-use]", box).forEach((b) => b.addEventListener("click", () => { ST.use = b.dataset.use; autoBuild(); autoPick(); save(); drawUses(el); drawAll(el); }));
+  $$("[data-use]", box).forEach((b) => b.addEventListener("click", () => {
+    ST.use = b.dataset.use; ST.budget = recBudget();      // each kind of work starts at its recommended build's cost
+    const r = $("#pcbBud", el); if (r) { r.value = ST.budget; $("#pcbBudV", el).textContent = inr(ST.budget); }
+    autoBuild(); autoPick(); save(); drawUses(el); drawAll(el);
+  }));
 }
-function drawAll(el) { drawParts(el); drawChecks(el); drawMoney(el); }
+function drawAll(el) { drawParts(el); drawChecks(el); drawMoney(el); drawFit(el); }
+// one line under the budget: what the build costs against it
+function drawFit(el) {
+  const f = $("#pcbFit", el); if (!f) return;
+  const c = sysCost(), d = c - ST.budget;
+  f.className = "pcb-fit " + (d > 0 ? "bad" : "ok");
+  f.textContent = ST.ask && Math.abs(d) > 2500 ? L(`Vendor se rate maange hue hain, isliye parts nahi badle — badalne ke liye ⚡ dabao (build ${inr(c)})`, `Rates are asked from vendors, so the parts stay — press ⚡ to change them (build ${inr(c)})`)
+    : d > 0 ? L(`Build ${inr(c)} — budget se ${inr(d)} upar`, `Build ${inr(c)} — ${inr(d)} over budget`)
+    : L(`Build ${inr(c)} — budget mein ✓${-d >= 5000 ? ` (${inr(-d)} bacha)` : ""}`, `Build ${inr(c)} — within budget ✓${-d >= 5000 ? ` (${inr(-d)} left)` : ""}`);
+}
 function drawParts(el) {
   const t = $("#pcbParts", el); if (!t) return;
   const reps = RQ.reps.slice(0, 6), asked = new Set((RQ.ask?.items || []).map((x) => x.k));
