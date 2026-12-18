@@ -256,7 +256,7 @@ function renderProposal(q) {
 //  statutory + bank details, terms, stamp, optional items, note, annexure. Styles: quote.html (.tq).
 // =====================================================================
 function renderTpl(q, L) {
-  const t = tplDoc(q, L, { cls: "card" });
+  const t = tplDoc(q, L, { cls: "card", pages: pdfMode });
   document.title = `Quotation ${q.quote_no} · ${q.company?.name || ""}`;
   app.innerHTML = t.html;
   tplFill(app, q);

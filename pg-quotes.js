@@ -1123,7 +1123,7 @@ async function tplPdf(q, L, { rep, title = "QUOTATION", noLabel, ref = "", pdfTi
   stage.className = "pdf-stage"; stage.style.width = W + "px"; stage.setAttribute("aria-hidden", "true"); box.style.width = W + "px";
   stage.append(box); document.body.append(stage);
   try {
-    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref }).html;
+    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref, pages: true }).html;
     tplFill(box, doc);
     return await elementToPdf(box, { width: W, title: pdfTitle });
   } finally { stage.remove(); }

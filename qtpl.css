@@ -86,3 +86,18 @@
   .tq .rich table { width:auto; margin:6px 0 10px } .tq .rich th, .tq .rich td { border:1px solid #c9ced6; padding:6px 8px }
   .tq .t-ref { margin:0 0 16px; padding:10px 14px; border-left:4px solid #8a8d93; background:#fafafa; font-size:14px }
   .tq b, .tq strong { font-weight:700 } .tq img { max-width:none }
+
+  /* PDF: two fixed pages (tplDoc pages mode) — qpdf.js gives each .tq-pg the height of one A4 sheet */
+  .tq.tq-pages { padding:0 !important }
+  .tq-pg { display:flex; flex-direction:column; box-sizing:border-box; background:#fff }
+  .tq-pg > .t-bt, .tq-pg > .t-cg { margin-top:auto }
+  .tF .tq-pg, .tA .tq-pg { padding:44px 50px 34px }
+  .tA .tq-pg > .t-bt { margin:auto -50px -34px }
+  .tq .t-hd2 { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:14px; margin-bottom:6px; border-bottom:2px solid #e5e7eb; color:#55585e; font-size:15px; text-align:right }
+  .tq .t-hd2 .t-logo { height:48px } .tq .t-hd2 b { color:#1f2023; letter-spacing:2px } .tq .t-hd2s { font-size:13.5px; color:#7a7d83 }
+  .tD .t-hd2 { padding:30px 52px 14px; margin:0; border-bottom:3px solid var(--r) }
+  .tD .t-three2 { margin-top:4px; border-top:0 }
+  .tF .t-low2 { border-top:1px solid #cfd2d6; margin-top:14px }
+  .tA .t-foot32 { margin-top:16px }
+  .tq .t-anx2 { margin-top:26px; padding-top:16px; border-top:1px solid #e5e7eb } .tq .t-anx2 h4 { color:#3f4146 }
+  .tq .t-anx2 .rich { font-size:13.5px; color:#44474d }

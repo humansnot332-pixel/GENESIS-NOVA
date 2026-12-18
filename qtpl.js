@@ -26,7 +26,7 @@ function termRows(q) {
 }
 
 export const TPL = { d: "Signature", f: "Letterhead", a: "Corporate" };
-export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotation No.", ref = "" } = {}) {
+export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotation No.", ref = "", pages = false } = {}) {
   const kind = h(String(title).toLowerCase());
   const refBox = ref ? `<div class="t-ref">${ref}</div>` : "";
   const co = q.company || {}, to = q.to || {}, rep = q.rep || {};
@@ -109,8 +109,60 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     ${termsBlock}
     <div class="t-bt">${h(co.name || "")}${co.website ? " · " + h(co.website) : ""} · Computer generated ${kind} — signature not required</div></div>`;
   const what = /proforma/i.test(title) ? "Proforma" : "Quotation";
+  if (pages) return { html: twoPages(), pick: p };
   const annex = `<div class="${cls} annex tq t${L.toUpperCase()}" data-annex hidden data-pdf-break><div class="t-anx"><h2>ANNEXURE · ${what} # ${h(q.quote_no)}</h2><div class="rich"></div></div></div>`;
   return { html: body + annex, pick: p };
+
+  // ---- the PDF: always 2 pages, each exactly one A4 sheet (qpdf.js fits each [data-pdf-page] to a page)
+  //  page 1 = the offer: header, parties, items, totals, optional items, note
+  //  page 2 = the paperwork: tax + bank details, terms & conditions, signature, annexure
+  function twoPages() {
+    const foot = (n) => `<span>${h(co.website || co.name || "")}${reach ? " · " + h(reach) : ""}</span><span>Computer generated ${kind} — signature not required · <span data-pgn>Page ${n} of 2</span></span>`;
+    const mini = `<div class="t-hd2"><img class="t-logo" src="quote-logo.png" alt="${h(co.name || "")}"><div><b>${h(title)}</b> # ${h(q.quote_no)} · ${h(day)}<div class="t-hd2s">${h(to.name || "")}</div></div></div>`;
+    const annexBox = `<div class="t-anx2" data-annex hidden><h4>Annexure</h4><div class="rich"></div></div>`;
+    let p1 = "", p2 = "";
+    if (L === "d") {
+      p1 = `<div class="t-hd">${logo}<div class="t-qt"><h1>${h(title)}</h1><div class="t-u"></div><div># <b>${h(q.quote_no)}</b></div></div></div>
+        <div class="t-strip"><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Reference</span><b>${h(q.ref || "—")}</b></div><div><span>Your contact</span><b>${h(contact)}</b></div></div>
+        <div class="t-body">
+          <div class="t-pp"><div><h4>From</h4><div class="t-n">${h(co.name || "")}</div>${h(co.address || "")}</div>
+            <div><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Attn: <b>${h(to.contact)}</b>` : ""}</div>
+            <div><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div></div>
+          ${moreBox.replace(/<div><span>Your reference<\/span><b>[^<]*<\/b><\/div>/, "").replace('<div class="t-more"></div>', "")}${refBox}${table(incl)}
+          <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
+          ${optBlock}${note}</div>`;
+      p2 = `${mini}<div class="t-body">
+          <div class="t-three t-three2"><div><h4>Our tax details</h4>${ours}</div><div><h4>Customer tax</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
+          ${termsBlock}${annexBox}</div>`;
+      return `<div class="${cls} tq tD tq-pages"><section class="tq-pg" data-pdf-page>${p1}<div class="t-bt">${foot(1)}</div></section>
+        <section class="tq-pg" data-pdf-page>${p2}<div class="t-bt">${foot(2)}</div></section></div>`;
+    }
+    if (L === "f") {
+      p1 = `<div class="t-lh">${logo}<div class="t-ad"><b>${h(co.name || "")}</b><br>${h(co.address || "")}<br>${co.gstin ? "GSTIN " + h(co.gstin) : ""}${co.website ? " · " + h(co.website) : ""}</div></div>
+        <div class="t-rule"></div><div class="t-tt"><h1>${h(title)}</h1></div>
+        <div class="t-box"><div><h4>To</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Kind Attn: <b>${h(to.contact)}</b>` : ""}</div><div><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div></div>
+        <div class="t-meta"><div><span>${h(noLabel)}</span><b>${h(q.quote_no)}</b></div><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Prepared by</span><b>${h(contact)}</b></div></div>
+        ${more.length ? `<div class="t-meta t-meta2">${more.map(([k, v]) => `<div><span>${h(k)}</span><b>${h(v)}</b></div>`).join("")}</div>` : ""}
+        ${refBox}${table(incl)}
+        <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
+        ${optBlock ? `<div class="t-gap">${optBlock}</div>` : ""}${note}`;
+      p2 = `${mini}<div class="t-low t-low2"><div><h4>Our details</h4>${ours}</div><div><h4>Customer</h4>${theirs}</div><div><h4>Bank details</h4>${bank}</div></div>
+        ${termsBlock}${annexBox}`;
+      return `<div class="${cls} tq tF tq-pages"><section class="tq-pg" data-pdf-page>${p1}<div class="t-cg">This is a computer generated ${kind}.${reach ? " · " + h(reach) : ""} · <span data-pgn>Page 1 of 2</span></div></section>
+        <section class="tq-pg" data-pdf-page>${p2}<div class="t-cg">This is a computer generated ${kind}.${reach ? " · " + h(reach) : ""} · <span data-pgn>Page 2 of 2</span></div></section></div>`;
+    }
+    p1 = `<div class="t-hd"><div>${logo}<div class="t-from">${h(co.address || "")}</div></div><div class="t-ttl"><h1>${h(title)}</h1><div># <b>${h(q.quote_no)}</b></div><div>Date: <b>${h(day)}</b></div></div></div>
+      <div class="t-cards"><div class="t-cd"><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Contact: <b>${h(to.contact)}</b>` : ""}</div>
+        <div class="t-cd"><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div>
+        <div class="t-cd"><h4>Quotation info</h4>${kv([["Valid till", `${valid} (${+q.validity_days || 7} days)`], ...more, ["Your contact", contact], ["Phone", rep.phone || co.mobile], ["Email", rep.email || co.email]])}</div></div>
+      ${refBox}${table(incl)}
+      <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
+      ${optBlock}${note}`;
+    p2 = `${mini}<div class="t-foot3 t-foot32"><div class="t-cd"><h4>Our details</h4>${ours}</div><div class="t-cd"><h4>Customer tax</h4>${theirs}</div><div class="t-cd"><h4>Bank details</h4>${bank}</div></div>
+      ${termsBlock}${annexBox}`;
+    return `<div class="${cls} tq tA tq-pages"><section class="tq-pg" data-pdf-page>${p1}<div class="t-bt">${h(co.name || "")}${co.website ? " · " + h(co.website) : ""} · Computer generated ${kind} · <span data-pgn>Page 1 of 2</span></div></section>
+      <section class="tq-pg" data-pdf-page>${p2}<div class="t-bt">${h(co.name || "")}${co.website ? " · " + h(co.website) : ""} · Computer generated ${kind} · <span data-pgn>Page 2 of 2</span></div></section></div>`;
+  }
 }
 
 /** after the HTML is in the page: the rich terms + the annexure */

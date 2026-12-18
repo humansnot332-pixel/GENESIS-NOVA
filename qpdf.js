@@ -52,6 +52,10 @@ export async function elementToPdf(root, { title = "Document", linkSel = null, u
     const want = markSel ? [...root.querySelectorAll(markSel)].map((el) => ({ key: el.dataset.pi != null ? "it" + el.dataset.pi : el.dataset.pk != null ? "it" + el.dataset.pk : el.dataset.tot, r: rel(el) })) : [];
     const marks = [];
 
+    // fixed pages: every [data-pdf-page] section is one A4 sheet, edge to edge — as tall as a sheet, or shrunk to fit one
+    const secs = [...root.querySelectorAll("[data-pdf-page]")];
+    if (secs.length) return pagesPdf(root, secs, { W, Hpg, SC, title, rel, link, url, markSel });
+
     const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
@@ -77,6 +81,56 @@ export async function elementToPdf(root, { title = "Document", linkSel = null, u
     const blob = pdf.output("blob");
     return { blob, pages: page, bytes: blob.size, marks };
   }
+}
+
+const MIN_FIT = 0.6;       // a page is shrunk at most to 60 % — anything longer continues on an extra sheet
+async function pagesPdf(root, secs, { W, Hpg, SC, title, rel, link, url, markSel }) {
+  secs.forEach((el) => { el.style.minHeight = Math.floor(Hpg) + "px"; });
+  // drawn inside a hidden frame (the customer's page): make the frame tall enough for the grown sections
+  const fe = root.ownerDocument.defaultView?.frameElement;
+  if (fe) fe.style.height = Math.ceil(root.scrollHeight + 40) + "px";
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const lr = link ? rel(link) : null;
+  const want = markSel ? [...root.querySelectorAll(markSel)].map((el) => ({ key: el.dataset.pi != null ? "it" + el.dataset.pi : el.dataset.pk != null ? "it" + el.dataset.pk : el.dataset.tot, r: rel(el) })) : [];
+  // plan the sheets first (top, height, fit) — a section too long even shrunk to MIN_FIT goes on more sheets, cut between rows
+  const plan = secs.map((el) => {
+    const b = rel(el), h = Math.max(1, b.height), fit = Math.min(1, Hpg / h);
+    if (fit >= MIN_FIT) return [[b.top, h, fit]];
+    const room = Hpg / MIN_FIT, out = [];
+    const cuts = [...el.querySelectorAll(BREAK_AT)].map((x) => Math.round(rel(x).bottom)).filter((y) => y > b.top && y < b.bottom).sort((x, y) => x - y);
+    let y = b.top;
+    while (y < b.bottom - 1) {
+      const limit = y + room;
+      const cut = limit >= b.bottom ? b.bottom : ([...cuts].reverse().find((c) => c > y + room * 0.45 && c <= limit) ?? limit);
+      out.push([y, cut - y, MIN_FIT]); y = cut;
+    }
+    return out;
+  });
+  // "Page 1 of 2" in each section's footer → the real numbers (only differs when a section needed extra sheets)
+  const total = plan.reduce((n, x) => n + x.length, 0);
+  let upto = 0;
+  secs.forEach((el, i) => { upto += plan[i].length; el.querySelectorAll("[data-pgn]").forEach((t) => { t.textContent = `Page ${upto} of ${total}`; }); });
+  const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W, windowHeight: Math.ceil(root.scrollHeight) });
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
+  pdf.setProperties({ title, creator: "Genesis Nova CRM" });
+  const pw = pdf.internal.pageSize.getWidth(), k = pw / W, marks = [];
+  let page = 0;
+  for (const [top, h, fit] of plan.flat()) {     // canvas rows top…top+h → one PDF page, scaled by fit, centred across
+    const part = document.createElement("canvas");
+    part.width = canvas.width; part.height = Math.max(1, Math.ceil(h * SC));
+    const g = part.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, part.width, part.height);
+    g.drawImage(canvas, 0, Math.floor(top * SC), canvas.width, part.height, 0, 0, part.width, part.height);
+    if (page) pdf.addPage();
+    const x0 = (pw - pw * fit) / 2;
+    pdf.addImage(part.toDataURL("image/jpeg", 0.9), "JPEG", x0, 0, pw * fit, h * k * fit, undefined, "FAST");
+    const inside = (r) => r.top >= top - 0.5 && r.bottom <= top + h + 0.5;
+    if (lr && inside(lr)) pdf.link(x0 + lr.left * k * fit, (lr.top - top) * k * fit, lr.width * k * fit, lr.height * k * fit, { url });
+    for (const m of want) if (inside(m.r)) marks.push({ key: m.key, page, x: x0 + m.r.left * k * fit, top: (m.r.top - top) * k * fit, w: m.r.width * k * fit, h: m.r.height * k * fit });
+    page++;
+  }
+  const blob = pdf.output("blob");
+  return { blob, pages: page, bytes: blob.size, marks };
 }
 
 /** Blob → base64 (no "data:" prefix) — for Outlook attachments */
