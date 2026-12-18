@@ -77,6 +77,7 @@ HOOK.quotesFor = (id, name) => {
 const erpBy = (q) => (String(q.note_internal || "").match(/Banayi: ([^·]+)/) || [])[1]?.trim() || "";
 const crmMade = (q) => /^⚡ Made by the CRM/.test(q.note_internal || "");
 VIEWS.quotes = async (el, soft) => {
+  badgeAt = 0;
   if (!soft || !$("#qtb", el)) {
     const ST = [["", L("Sab", "All")], ["draft", "Draft"], ["sent", "Sent"], ["won", "Won"], ["lost", "Lost"]];
     el.innerHTML = `<div class="qhead"><div class="qtabs" id="qtabs" role="tablist">
@@ -224,24 +225,50 @@ async function exportQuotes(b, all, fw, pf = false) {
   saveBlob(blob, `${Name}-${tag}-${day}.xlsx`);
   toast(L(`⬇ ${num(rows.length)} ${T} Excel mein download ho gayi`, `⬇ ${num(rows.length)} ${T} downloaded to Excel`));
 }
-async function loadQuotes(el) {
-  const seq = ++qSeq;
-  markClr(el);
+// v295 speed: the tab badges load once per page render (not on every filter change / keystroke)
+let badgeAt = 0, qCtl = null;
+const QCACHE = new Map();     // filters → the last list + total: going back to a filter shows it at once, then refreshes
+const qKey = () => JSON.stringify([QF.v, QF.q, QF.p, QF.st, QF.src, QF.lead, QF.n, QD.p, QD.from, QD.to]);
+function quoteBadges(el) {
   // tab badge: how many CRM-made renewal drafts are waiting
   sb.from("quotations").select("id", { count: "exact", head: true }).eq("ren_draft", true).then(({ count: rn }) => {
     const b = $("#qrn", el); if (b) { b.textContent = rn ? num(rn) : ""; b.classList.toggle("on", !!rn); } }, () => {});
   // proforma tab badge: made but not sent yet
   sb.from("proformas").select("id", { count: "exact", head: true }).eq("status", "draft").then(({ count: pn }) => {
     const b = $("#qpn", el); if (b) { b.textContent = pn ? num(pn) : ""; b.classList.toggle("on", !!pn); b.title = L("Bane hain, bheje nahi", "Made, not sent yet"); } }, () => {});
+}
+async function loadQuotes(el) {
+  const seq = ++qSeq;
+  markClr(el);
+  if (!badgeAt) { badgeAt = 1; quoteBadges(el); }
+  qCtl?.abort(); qCtl = null;            // a newer search / filter: the older request is dropped
   if (QF.v === "ren") return loadRenDrafts(el, seq);
   $("#qren", el).innerHTML = "";
   if (QF.v === "pf") return loadProformas(el, seq);
-  const pw = prodWords(QF.p);
-  const q = quoteFilter(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date, created_at, owner_id, lead_id, view_count, customer_response, import_batch, note_internal" + (pw.length ? ", items" : ""), { count: "exact" })
-    .order("quote_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1));   // by the date the list shows
-  const { data, error, count } = await q;
+  const pw = prodWords(QF.p), key = qKey(), old = QCACHE.get(key), box = $("#qbody", el);
+  if (old) drawQuotes(el, old.data, old.count, pw);
+  else box?.classList.add("qbusy");
+  const ctl = qCtl = typeof AbortController === "function" ? new AbortController() : null;
+  const sig = (x) => ctl && typeof x.abortSignal === "function" ? x.abortSignal(ctl.signal) : x;
+  // the rows first (≈10 ms in the database), the total after — the exact count of 18k quotations was what made the page slow
+  const { data, error } = await sig(quoteFilter(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date, created_at, owner_id, lead_id, view_count, customer_response, import_batch, note_internal" + (pw.length ? ", items" : ""))
+    .order("quote_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1)));   // by the date the list shows
   if (seq !== qSeq || !$("#qbody", el)) return;
-  if (error) throw error;
+  $("#qbody", el).classList.remove("qbusy");
+  if (error) { if (ctl?.signal.aborted) return; throw error; }
+  // fewer rows than asked → that IS the total; else the last known total until the count comes
+  let total = data.length < QF.n ? data.length : old?.count ?? null;
+  drawQuotes(el, data, total, pw);
+  if (data.length >= QF.n) {
+    const { count } = await sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }))).then((r) => r, () => ({}));
+    if (seq !== qSeq || !$("#qbody", el)) return;
+    if (count != null) { total = count; drawFoot(el, data.length, total); }
+  }
+  QF.cnt = total ?? data.length;
+  QCACHE.delete(key); QCACHE.set(key, { data, count: total });
+  if (QCACHE.size > 40) QCACHE.delete(QCACHE.keys().next().value);
+}
+function drawQuotes(el, data, count, pw) {
   QF.cnt = count ?? data.length;
   $("#qlead", el).innerHTML = QF.lead ? `<div class="row" style="margin:0 0 10px"><span class="badge info" style="height:28px;padding:0 10px">🏢 ${h(L("Sirf", "Only"))}: ${h(QF.leadName || "#" + QF.lead)}</span><button class="btn sm" id="qlx">✕ ${L("Sab customers", "All customers")}</button></div>` : "";
   if (QF.lead) $("#qlx", el).onclick = () => { QF.lead = null; QF.leadName = ""; QF.n = 100; loadQuotes(el); };
@@ -253,10 +280,14 @@ async function loadQuotes(el) {
       : `<div class="empty"><b>Abhi koi quotation nahi</b>Lead ya RFQ se “Quotation banao” dabao.</div>`)
     : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th>Status</th><th class="num">Total</th><th>Owner</th><th class="ph-hide">Date</th><th></th></tr></thead><tbody>
   ${data.map((q) => `<tr data-act="quote" data-id="${q.id}"><td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div>${hit(q)}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${isMgr() || q.owner_id === S.me.id ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
-  const total = count ?? data.length;
-  $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahi hain`, `Showing ${num(data.length)} of ${num(total)}`)}</span><span class="sp" style="flex:1"></span>${total > data.length ? `<button class="btn sm" id="qmore">${L("100 aur dikhao", "Show 100 more")}</button>` : ""}</div>` : "";
-  const more = $("#qmore", el);
-  if (more) more.onclick = () => busy(more, async () => { QF.n += 100; await loadQuotes(el); });
+  drawFoot(el, data.length, count);
+}
+// "100 / 18,003 dikh rahi hain" — total null = still counting (the button shows while a full page came back)
+function drawFoot(el, shown, total) {
+  const more = total == null ? shown >= QF.n : total > shown;
+  $("#qfoot", el).innerHTML = shown ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${total == null ? L(`${num(shown)} dikh rahi hain · total gin rahe hain…`, `Showing ${num(shown)} · counting the total…`) : L(`${num(shown)} / ${num(total)} dikh rahi hain`, `Showing ${num(shown)} of ${num(total)}`)}</span><span class="sp" style="flex:1"></span>${more ? `<button class="btn sm" id="qmore">${L("100 aur dikhao", "Show 100 more")}</button>` : ""}</div>` : "";
+  const b = $("#qmore", el);
+  if (b) b.onclick = () => busy(b, async () => { QF.n += 100; await loadQuotes(el); });
 }
 // Quotations → ⚡ Renewal drafts: quotations the CRM made itself for renewals due in the next 30 days (still draft)
 async function loadRenDrafts(el, seq) {

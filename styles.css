@@ -3170,3 +3170,6 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .btn.tint-wa { font-weight: 600; background: color-mix(in srgb, #25d366 14%, var(--surface)); border-color: color-mix(in srgb, #25d366 45%, transparent); color: var(--good); }
 .btn.tint-wa:hover { background: color-mix(in srgb, #25d366 24%, var(--surface)); border-color: #25d366; }
 @media (max-width: 640px) { .qhead > .qacts { margin-left: 0; width: 100%; } .qacts > .btn.primary { flex: 1; justify-content: center; } }
+
+/* v295 · quotations list: the old rows stay (dimmed) while the new ones load */
+#qbody.qbusy { opacity: .55; transition: opacity .15s; pointer-events: none; }
