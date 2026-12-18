@@ -1056,15 +1056,22 @@ ACT.runIngest = (b) => busy(b, async () => {
 VIEWS.audit = async (el) => {
   const page = +(el.dataset.p || 0);
   const tbl = el.dataset.t || "";
-  let q = sb.from("audit_log").select("*", { count: "estimated" }).order("at", { ascending: false }).range(page * 100, page * 100 + 99);
+  // the list needs only a one-line summary (audit_short, migration 200); the full change JSON loads when a row is opened
+  let q = sb.from("audit_log").select("id,at,actor,action,table_name,row_id,audit_short", { count: "estimated" }).order("at", { ascending: false }).range(page * 100, page * 100 + 99);
   if (tbl) q = q.eq("table_name", tbl);
   const { data, count, error } = await q; if (error) throw error;
-  const short = (c) => !c ? "" : Object.entries(c).slice(0, 4).map(([k, v]) => Array.isArray(v) && v.length === 2 ? `${k}: ${JSON.stringify(v[0])} → ${JSON.stringify(v[1])}` : k).join("; ");
   el.innerHTML = `<div class="toolbar"><div class="chips">${["", "leads", "rfqs", "profiles", "quotations", "settings"].map((t) => `<button class="chip ${tbl === t ? "on" : ""}" data-at="${t}">${t || "All"}</button>`).join("")}</div><span class="sp" style="flex:1"></span><span class="mu">${num(count)} entries · 180 din tak rakhe jaate hain</span></div>
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kab</th><th>Kisne</th><th>Action</th><th>Table</th><th>ID</th><th>Changes</th></tr></thead><tbody>
-  ${data.map((a) => `<tr style="cursor:default"><td class="sub" style="white-space:nowrap">${h(dt(a.at))}</td><td>${a.actor ? h(userName(a.actor)) : '<span class="mu">System</span>'}</td><td><span class="badge ${a.action === "delete" ? "bad" : a.action === "insert" ? "good" : ""}">${h(a.action)}</span></td><td>${h(a.table_name)}</td><td class="mono">${h(a.row_id || "")}</td><td class="mono" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${h(JSON.stringify(a.changes || ""))}">${h(short(a.changes))}</td></tr>`).join("")}
+  ${data.map((a) => `<tr data-aid="${a.id}" title="${h(L("Poora badlav dekhne ke liye click karo", "Click to see the full change"))}"><td class="sub" style="white-space:nowrap">${h(dt(a.at))}</td><td>${a.actor ? h(userName(a.actor)) : '<span class="mu">System</span>'}</td><td><span class="badge ${a.action === "delete" ? "bad" : a.action === "insert" ? "good" : ""}">${h(a.action)}</span></td><td>${h(a.table_name)}</td><td class="mono">${h(a.row_id || "")}</td><td class="mono" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(a.audit_short || "")}</td></tr>`).join("")}
   </tbody></table></div><div class="pager"><button class="btn sm" id="ap" ${page ? "" : "disabled"}>‹ Prev</button><span>Page ${page + 1}</span><button class="btn sm" id="an" ${(page + 1) * 100 < count ? "" : "disabled"}>Next ›</button></div></div>`;
   $$("[data-at]", el).forEach((b) => b.onclick = () => { el.dataset.t = b.dataset.at; el.dataset.p = 0; VIEWS.audit(el); });
+  $$("tr[data-aid]", el).forEach((tr) => tr.addEventListener("click", async () => {
+    const a = data.find((x) => String(x.id) === tr.dataset.aid); if (!a) return;
+    const { data: row, error: e2 } = await sb.from("audit_log").select("changes").eq("id", a.id).maybeSingle();
+    if (e2) return toast(friendly(e2), true);
+    modal({ title: `${a.action} · ${a.table_name}${a.row_id ? " #" + a.row_id : ""}`, wide: true,
+      body: `<p class="mu" style="margin:0 0 8px">${h(dt(a.at))} · ${a.actor ? h(userName(a.actor)) : "System"}</p><pre class="mono" style="white-space:pre-wrap;max-height:60vh;overflow:auto;margin:0">${h(JSON.stringify(row?.changes ?? null, null, 2))}</pre>` });
+  }));
   $("#ap", el).onclick = () => { el.dataset.p = page - 1; VIEWS.audit(el); };
   $("#an", el).onclick = () => { el.dataset.p = page + 1; VIEWS.audit(el); };
 };
