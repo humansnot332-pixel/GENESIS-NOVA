@@ -310,6 +310,7 @@ async function start() {
   subscribeRealtime();
   startOutlookAutoSync();
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
+  setTimeout(launchSoon, 2500);                                          // "Introducing PC Builder" once, for those who can open it
   warmPages();
   const hrN = () => import("./hr.js").then((m) => m.hrNudge()).catch(() => {});   // My Documents: documents missing / offer to accept → menu badge
   setTimeout(hrN, 3500); timers.push(setInterval(() => !document.hidden && hrN(), 300e3));
@@ -423,6 +424,7 @@ function canSee(r) {
   return (S.me?.pages || rolePages(S.me?.role)).includes(r);
 }
 const firstPage = () => PAGEABLE.find(canSee) || "dashboard";
+const launchSoon = () => import("./launch.js").then((m) => m.maybeLaunch(canSee)).catch(() => {});
 // a page can sit in the menu more than once (Team: Admin section for Admins, Insights for everyone else) — open if any entry allows it
 const navOk = (r) => { const its = NAV.filter((n) => n[0] === r); return !its.length || its.some((n) => !n[3] || n[3]()); };
 
@@ -461,6 +463,7 @@ async function reloadMe(force = false) {
     if (!changed) return;
     await loadTeam().catch(() => {});
     const nav = $(".nav"); if (nav) { nav.innerHTML = navHtml(); tidyNav(); }
+    launchSoon();                                                        // the Admin just gave a new page → its launch screen
     const rl = $(".side-foot .me small"); if (rl) rl.textContent = S.me.designation || roleLabel(S.me);
     refreshBadges();
     if (!canSee(S.route) || !navOk(S.route)) route(); else softRefresh(200);

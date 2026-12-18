@@ -3103,3 +3103,44 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 @media (max-width: 600px) { .pcr-btns { width: 100%; margin-left: 0; } .pcr-btns select { max-width: 100%; flex: 1 1 100%; } }
 .pcb-main.pcr-wide { grid-template-columns: minmax(0, 1fr); } .pcr-wide .pcb-side { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .pcr-wide .pcb-side { grid-template-columns: minmax(0, 1fr); } }
+/* "Introducing …" launch moment (launch.js) — always dark, whatever the theme */
+.gl-launch { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; overflow: auto; background: #05070d; color: #eef2ff; font-family: "Sora", "Inter", system-ui, sans-serif; opacity: 0; transition: opacity .5s ease; padding: 24px 16px; }
+.gl-launch.on { opacity: 1; } .gl-launch.out { opacity: 0; transition-duration: .4s; }
+.gl-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.gl-orb { position: absolute; width: 52vmax; height: 52vmax; border-radius: 50%; filter: blur(70px); opacity: .55; mix-blend-mode: screen; animation: glFloat 14s ease-in-out infinite alternate; }
+.gl-orb.a { background: radial-gradient(circle, #14b8a6 0, transparent 62%); left: -18vmax; top: -20vmax; }
+.gl-orb.b { background: radial-gradient(circle, #6366f1 0, transparent 62%); right: -20vmax; top: 4vmax; animation-delay: -5s; }
+.gl-orb.c { background: radial-gradient(circle, #a855f7 0, transparent 62%); left: 18vmax; bottom: -30vmax; animation-delay: -9s; opacity: .4; }
+.gl-grid { position: absolute; inset: -50% -50% 0; background-image: linear-gradient(rgba(148,163,255,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,255,.09) 1px, transparent 1px);
+  background-size: 54px 54px; transform: perspective(600px) rotateX(62deg) translateY(30%); transform-origin: 50% 100%; -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 70%); mask-image: linear-gradient(to top, #000 10%, transparent 70%); animation: glGrid 6s linear infinite; }
+@keyframes glFloat { to { transform: translate(6vmax, 4vmax) scale(1.12); } }
+@keyframes glGrid { to { background-position: 0 54px, 0 0; } }
+.gl-x { position: absolute; top: 16px; right: 18px; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #cbd5e1; font-size: 16px; cursor: pointer; }
+.gl-x:hover { background: rgba(255,255,255,.14); color: #fff; }
+.gl-in { position: relative; z-index: 1; width: min(920px, 100%); text-align: center; display: flex; flex-direction: column; align-items: center; }
+.gl-chip { width: 92px; height: 92px; margin-bottom: 18px; filter: drop-shadow(0 0 18px rgba(122,167,255,.55)); }
+.gl-s { fill: none; stroke: url(#glG); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 320; stroke-dashoffset: 320; animation: glDraw 1.4s .25s cubic-bezier(.6,0,.2,1) forwards; }
+.gl-s.d1 { animation-delay: .7s; } .gl-s.d2 { animation-delay: 1s; stroke-dasharray: 340; stroke-dashoffset: 340; }
+@keyframes glDraw { to { stroke-dashoffset: 0; } }
+.gl-eye, .gl-intro, .gl-name, .gl-tag, .gl-pt, .gl-go { opacity: 0; transform: translateY(14px); filter: blur(8px); animation: glUp .9s cubic-bezier(.2,.7,.2,1) forwards; }
+.gl-eye { animation-delay: .5s; font-family: "Inter", system-ui, sans-serif; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: #94a3b8; margin-bottom: 14px; }
+.gl-h { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.02; font-weight: 600; }
+.gl-intro { animation-delay: .8s; font-size: clamp(20px, 3.2vw, 30px); font-weight: 300; color: #cbd5e1; letter-spacing: .01em; }
+.gl-name { animation-delay: 1.05s; font-size: clamp(46px, 9vw, 104px); letter-spacing: -.035em; padding: 4px 6px 10px;
+  background: linear-gradient(100deg, #7cf3d6 0%, #7aa7ff 30%, #c58bff 55%, #7cf3d6 80%, #7aa7ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: glUp .9s 1.05s cubic-bezier(.2,.7,.2,1) forwards, glShine 6s 2s linear infinite; }
+@keyframes glShine { to { background-position: -220% 0; } }
+@keyframes glUp { to { opacity: 1; transform: none; filter: none; } }
+.gl-tag { animation-delay: 1.4s; margin: 10px 0 30px; max-width: 700px; text-wrap: balance; font-family: "Inter", system-ui, sans-serif; font-size: clamp(15px, 2vw, 19px); line-height: 1.55; color: #cbd5e1; }
+.gl-pts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: 100%; margin-bottom: 34px; }
+.gl-pt { animation-delay: calc(1.7s + var(--d) * .12s); text-align: left; padding: 14px 16px; border-radius: 16px; background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.1); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.gl-pt b { display: block; font-size: 14px; font-weight: 600; color: #f1f5f9; margin-bottom: 4px; } .gl-pt small { display: block; font-family: "Inter", system-ui, sans-serif; font-size: 12.5px; line-height: 1.45; color: #94a3b8; }
+.gl-go { animation-delay: 2.3s; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 18px; }
+.gl-btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 28px; border-radius: 99px; font-family: "Inter", system-ui, sans-serif; font-size: 15px; font-weight: 600; color: #05070d; text-decoration: none;
+  background: linear-gradient(100deg, #7cf3d6, #7aa7ff 55%, #c58bff); box-shadow: 0 10px 40px -8px rgba(122,167,255,.65); transition: transform .2s, box-shadow .2s; }
+.gl-btn:hover, .gl-btn:focus-visible { transform: translateY(-2px); box-shadow: 0 16px 50px -8px rgba(122,167,255,.85); outline: none; }
+.gl-btn span { transition: transform .2s; } .gl-btn:hover span { transform: translateX(4px); }
+.gl-later { background: none; border: 0; color: #94a3b8; font: 500 14px "Inter", system-ui, sans-serif; cursor: pointer; padding: 10px; } .gl-later:hover { color: #e2e8f0; }
+@media (max-width: 760px) { .gl-pts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gl-chip { width: 70px; height: 70px; margin-bottom: 10px; } .gl-tag { margin-bottom: 22px; } }
+@media (max-width: 380px) { .gl-pts { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .gl-launch *, .gl-launch { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; } .gl-s { stroke-dashoffset: 0; } }
