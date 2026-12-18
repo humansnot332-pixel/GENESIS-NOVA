@@ -3146,3 +3146,15 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 @media (max-width: 760px) { .gl-pts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gl-chip { width: 70px; height: 70px; margin-bottom: 10px; } .gl-tag { margin-bottom: 22px; } }
 @media (max-width: 380px) { .gl-pts { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .gl-launch *, .gl-launch { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; } .gl-s { stroke-dashoffset: 0; } }
+/* 📥 vendor rates entry (paste / type) */
+.pcr-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+.pcr-in textarea { font-family: inherit; font-size: 13px; }
+.pcr-gst { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 12.5px; margin-bottom: 8px; } .pcr-gst label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.pcr-grid td { vertical-align: top; padding-top: 6px; padding-bottom: 6px; } .pcr-grid td:first-child { min-width: 0; }
+.pcr-pn, .pcr-from { display: block; font-size: 11px; color: var(--mu); overflow-wrap: anywhere; } .pcr-from:empty { display: none; } .pcr-from { font-style: italic; }
+.pcr-alt { display: block; font-style: normal; color: var(--warn); margin-top: 3px; } .pcr-alt label { display: inline-flex; gap: 5px; align-items: center; color: var(--tx); cursor: pointer; margin-left: 4px; }
+.pcr-rate { width: 110px; text-align: right; font-variant-numeric: tabular-nums; } .pcr-rate.got { border-color: var(--good); background: var(--good-soft); }
+.pcr-loose { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--warn-soft, var(--surface-2)); display: grid; gap: 6px; font-size: 12.5px; }
+.pcr-lr { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; } .pcr-lr span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; } .pcr-lr select { width: auto; max-width: 100%; flex: 1 1 200px; padding: 5px 8px; font-size: 12.5px; }
+.pcr-tip { font-size: 11.5px; margin-top: 6px; }
+@media (max-width: 760px) { .pcr-in { grid-template-columns: minmax(0, 1fr); } .pcr-rate { width: 92px; } }

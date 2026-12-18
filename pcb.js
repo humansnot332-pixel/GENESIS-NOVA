@@ -185,15 +185,19 @@ function drawRates(el) {
   box.innerHTML = `<div class="card-h"><h3>🏪 ${L("Vendor rates", "Vendor rates")}</h3>
       <span class="pcr-btns"><select class="input" id="pcbOld" aria-label="${h(L("Purani request", "Older request"))}"><option value="">${L("📂 Purani request…", "📂 Older request…")}</option></select>
       ${a ? `<button class="btn sm" id="pcbRe" title="${h(L("Abhi dobara dekho", "Check now"))}" aria-label="${h(L("Dobara dekho", "Check again"))}">🔄</button><button class="btn sm" id="pcbSend">📤 ${L("Link bhejo", "Send links")}</button>` : ""}
-      <button class="btn sm" id="pcbPaste">📋 ${L("Reply paste karo", "Paste a reply")}</button>
+      <button class="btn sm" id="pcbPaste" title="${h(L("Vendor ne WhatsApp / mail pe bheja ya call pe bataya — paste karo ya likho", "The vendor answered on WhatsApp / mail / a call — paste or type it"))}">📥 ${L("Rate daalo", "Enter rates")}</button>
       <button class="btn sm primary" id="pcbAsk">📲 ${a ? L("Nayi request", "New request") : L("Vendors se rate maango", "Ask vendors for rates")}</button></span></div>
-    <div class="card-b">${!a ? `<div class="mu">${L("Ek click mein 2-6 vendors ko is build ka rate maango — har vendor ko apna link jaata hai, wo rate bharega aur yahan table mein apne aap aa jaayega. Sabse sasta rate khud chun liya jaata hai. Vendor ne WhatsApp pe likh ke bheja? 📋 paste karo.",
-        "Ask 2-6 vendors for this build's rates in one click — each vendor gets their own link, types the rates, and they show up in the table by themselves. The cheapest is picked for you. Vendor replied on WhatsApp? 📋 paste it.")}</div>`
+    <div class="card-b">${!a ? `<div class="mu">${L("Ek click mein 2-6 vendors ko is build ka rate maango — har vendor ko apna link jaata hai, wo rate bharega aur yahan table mein apne aap aa jaayega. Sabse sasta rate khud chun liya jaata hai. Vendor ne WhatsApp / mail pe bheja ya call pe bataya? 📥 “Rate daalo” — paste karo ya seedha likho.",
+        "Ask 2-6 vendors for this build's rates in one click — each vendor gets their own link, types the rates, and they show up in the table by themselves. The cheapest is picked for you. Vendor answered on WhatsApp / mail / a call? 📥 “Enter rates” — paste or type it.")}</div>`
       : `<div class="pcr-head"><b>#${a.id} · ${h(a.title)}</b> <span class="mu">${h(ago(a.created_at))} · ${L(`${got}/${RQ.reps.length} ne rate bheje`, `${got}/${RQ.reps.length} replied`)}</span>${expired() ? ` <span class="badge warn">${L("link expire ho gaya", "links expired")}</span>` : ""}
           <button class="btn ghost sm" id="pcbClose" title="${h(L("Is request ko band karke bina vendor rates ke chalo", "Leave this request"))}">✕</button></div>
         <div class="pcr-chips">${RQ.reps.map((r) => `<span class="pcr-chip ${r.replied_at ? "ok" : ""}">${r.replied_at ? "✅" : "⏳"} ${h(r.vendor_name)} <small>${r.replied_at ? h(ago(r.replied_at)) + (r.via === "paste" ? " · 📋" : "") : r.sent_at ? L("bheja", "sent") : L("abhi bheja nahi", "not sent")}</small>${r.note ? ` <span title="${h(r.note)}">💬</span>` : ""}</span>`).join("") || `<span class="mu">${L("Koi vendor nahi", "No vendors")}</span>`}</div>`}</div>`;
   $("#pcbAsk", box).addEventListener("click", () => askVendors({ title: askTitle(), items: askItems(), qty: ST.qty, build: askBuild() }, (id) => { ST.ask = id; save(); refresh(el, id); }));
-  $("#pcbPaste", box).addEventListener("click", () => pasteRates({ ask: RQ.ask, reps: RQ.reps, build: ST.build, makeAsk }, (id) => refresh(el, id)));
+  $("#pcbPaste", box).addEventListener("click", () => pasteRates({ ask: RQ.ask, reps: RQ.reps, build: ST.build, makeAsk }, (id, swaps) => {
+    // "use this model in the build" (the vendor quoted another model) → the build takes it
+    if (swaps && Object.keys(swaps).length) { Object.assign(ST.build, swaps); save(); drawAll(el); }
+    refresh(el, id);
+  }));
   $("#pcbSend", box)?.addEventListener("click", () => sendPanel(RQ.ask, RQ.reps));
   $("#pcbRe", box)?.addEventListener("click", () => refresh(el, ST.ask));
   $("#pcbClose", box)?.addEventListener("click", () => { ST.ask = null; CATS.forEach(([c]) => { if (ST.cost[c]?.vn) delete ST.cost[c]; }); save(); refresh(el, null); });
