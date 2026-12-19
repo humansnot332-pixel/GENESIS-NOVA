@@ -379,7 +379,7 @@ const NAV = [
   ["obf", "OBF (order booking)", "check"],
   ["orders", "Orders & payments", "rupee"],
   ["purchase", "Vendor POs", "tag"],
-  ["renewals", "Renewals / AMC", "refresh"],
+  ["renewals", "Renewals", "refresh"],
   ["autodesk", "Autodesk health", "pulse"],
   ["support", "Support tickets", "tool"],
   ["products", "Products & prices", "tag"],
