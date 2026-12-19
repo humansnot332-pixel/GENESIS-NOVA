@@ -1534,6 +1534,9 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .tm-pd { font-size: 11.5px; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; font-weight: 600; }
 .tm-pe { font-size: 12.5px; color: var(--mu); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-tbl td { vertical-align: middle; }
+/* name / designation / email start on the same left edge: the designation is its own line, plain accent text (the pill's padding pushed it in) */
+.tm-tbl .tm-pn { flex-direction: column; align-items: flex-start; gap: 1px; }
+.tm-tbl .tm-pd { background: none; padding: 0; border-radius: 0; font-size: 12px; line-height: 1.35; }
 .tm-role { font-weight: 550; }
 .tm-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .tm-tags .badge, .tm-acts .btn, .tm-tbl .lg-chip { display: inline-flex; align-items: center; gap: 5px; }
