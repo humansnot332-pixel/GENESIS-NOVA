@@ -28,6 +28,9 @@ export const snapSave = (uid, route, html) => uid && html && html.length < 90000
 export const snapGet = (uid, route) => kv("readonly", (s) => s.get(`p:${uid}:${route}`));
 export const bootSave = (uid, data) => uid && kv("readwrite", (s) => s.put({ ...data, at: Date.now() }, `b:${uid}`));
 export const bootGet = (uid) => kv("readonly", (s) => s.get(`b:${uid}`));
+// data cache for slow pages (shown at once, refreshed in the background) · same per-user store, cleared on logout
+export const dataSave = (uid, key, data) => uid && kv("readwrite", (s) => s.put({ data, at: Date.now() }, `d:${uid}:${key}`));
+export const dataGet = (uid, key) => uid ? kv("readonly", (s) => s.get(`d:${uid}:${key}`)) : Promise.resolve(null);
 export const wipe = () => kv("readwrite", (s) => s.clear());
 
 export const isNetErr = (e) => /Failed to fetch|NetworkError|Load failed|network|fetch failed|502|503|504|timeout/i.test(String(e?.message || e || ""));

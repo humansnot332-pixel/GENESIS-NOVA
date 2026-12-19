@@ -15,6 +15,7 @@
 import { sb, S, h, inr, inrShort, num, fail, modal, closeModal, busy, isMgr, userName, telHref, ago, ic, toast, toastAction } from "./core.js";
 import { L } from "./i18n.js";
 import { renGroup } from "./biz.js";
+import { dataGet, dataSave } from "./safety.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const DAY = 864e5;
@@ -151,24 +152,43 @@ function analyse(c, p90) {
     upsell: opp.filter((o) => o.i !== "📝" && o.i !== "💤").reduce((s, o) => s + (o.v || 0), 0) };
 }
 
+// adsk_health takes 1.5–4 s when the database is cold (first open of the day) → the page opens from the copy
+// saved on this device (shown at once) and the fresh data comes in the background (Watchtower #5)
+const CKEY = "adsk_health", CMAX = 3 * DAY;
+function apply(rows, env) {
+  ENV = env === "live" ? "live" : "stg";
+  const T = TODAY();
+  const yearly = rows.map((c) => (c.buys || []).filter((b) => b.d > plus(T, -365)).reduce((s, b) => s + +b.v, 0)).filter((v) => v > 0).sort((a, b) => a - b);
+  const p90 = yearly.length ? yearly[Math.floor(yearly.length * 0.9)] : 500000;
+  try { localStorage.setItem(p90Key, String(p90)); } catch { /* fine */ }
+  DATA = rows.map((c) => analyse(c, p90));
+  return DATA;
+}
 async function load(force) {
   if (DATA && !force && Date.now() - LOADED < 5 * 60e3) return DATA;
   const [{ data, error }, { data: st }] = await Promise.all([sb.rpc("adsk_health", {}), sb.from("settings").select("value").eq("key", "autodesk").maybeSingle()]);
   if (error) throw error;
-  ENV = st?.value?.env === "live" ? "live" : "stg";
-  const rows = data || [], T = TODAY();
-  const yearly = rows.map((c) => (c.buys || []).filter((b) => b.d > plus(T, -365)).reduce((s, b) => s + +b.v, 0)).filter((v) => v > 0).sort((a, b) => a - b);
-  const p90 = yearly.length ? yearly[Math.floor(yearly.length * 0.9)] : 500000;
-  try { localStorage.setItem(p90Key, String(p90)); } catch { /* fine */ }
-  DATA = rows.map((c) => analyse(c, p90)); LOADED = Date.now();
+  const rows = data || [], env = st?.value?.env;
+  apply(rows, env); LOADED = Date.now();
+  dataSave(S.me?.id, CKEY, { rows, env })?.catch?.(() => {});
   return DATA;
+}
+// the saved copy (only when nothing is in memory yet) → true when the page could be drawn from it
+async function fromCache() {
+  if (DATA) return true;
+  try {
+    const c = await dataGet(S.me?.id, CKEY);
+    if (!c?.data?.rows || Date.now() - c.at > CMAX) return false;
+    apply(c.data.rows, c.data.env); LOADED = 0; // stale on purpose: load() fetches the fresh data next
+    return true;
+  } catch { return false; }
 }
 const p90Saved = () => { try { return +localStorage.getItem(p90Key) || 500000; } catch { return 500000; } };
 
 // ---------------------------------------------------------------- page
 export async function viewAdsk(el, params = {}) {
   el.innerHTML = `<div class="ad-page"><button class="btn sm ad-back" id="adBack">← ${h(L("Wapas", "Back"))}</button><div class="ad-top"><div><h2 class="ad-h">🅰 ${h(L("Autodesk — customer health", "Autodesk — customer health"))}</h2>
-      <div class="mu ad-sub">${h(L("Autodesk ki subscriptions + CRM ke won quotations, renewals aur payments se — har customer ka score", "From Autodesk subscriptions + won quotations, renewals and payments in the CRM — a score for every customer"))}</div></div>
+      <div class="mu ad-sub">${h(L("Autodesk ki subscriptions + CRM ke won quotations, renewals aur payments se — har customer ka score", "From Autodesk subscriptions + won quotations, renewals and payments in the CRM — a score for every customer"))}<span class="ad-sync" id="adSync" hidden> · ⟳ ${h(L("naya data aa raha hai…", "refreshing…"))}</span></div></div>
       <div class="ad-tools"><input class="input ad-q" id="adQ" placeholder="${h(L("Customer dhundho…", "Find a customer…"))}" value="${h(F.q)}">
       ${isMgr() ? `<select class="input ad-own" id="adOwn"><option value="">${h(L("Sab salespeople", "All salespeople"))}</option>${(S.team || []).filter((u) => u.active).map((u) => `<option value="${u.id}" ${F.owner === u.id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>` : ""}
       ${isMgr() ? `<button class="btn" id="adUse">📊 ${h(L("Usage file", "Usage file"))}</button>` : ""}</div></div>
@@ -178,7 +198,15 @@ export async function viewAdsk(el, params = {}) {
   // Back: a filtered list goes back to both lists first, else to the page you came from (home if opened directly)
   $("#adBack", el).onclick = () => { if (F.band) { F.band = ""; draw(el); } else if (history.length > 1) history.back(); else location.hash = "#/"; };
   if ($("#adUse", el)) $("#adUse", el).onclick = () => usageBox(() => load(true).then(() => draw(el)).catch(fail));
-  try { await load(); } catch (e) { $("#adBody", el).innerHTML = `<div class="empty">${h(e.message || String(e))}</div>`; return; }
+  const fresh = !!DATA && Date.now() - LOADED < 5 * 60e3;
+  if (!fresh && await fromCache()) {
+    // drawn at once from the saved copy; the fresh data replaces it when it comes
+    const sync = $("#adSync", el); if (sync) sync.hidden = false;
+    load(true).then(() => { if (el.isConnected && $("#adBody", el)) draw(el); }).catch(() => {}).finally(() => { const x = $("#adSync", el); if (x) x.hidden = true; });
+  } else {
+    try { await load(); } catch (e) { $("#adBody", el).innerHTML = `<div class="empty">${h(e.message || String(e))}</div>`; return; }
+  }
+  if (!el.isConnected) return;
   if (params.id) { const c = DATA.find((x) => x.id === +params.id); if (c) { F.band = ""; F.q = ""; $("#adQ", el).value = ""; F.open[c.band === "strong" ? "a" : "b"] = c.id; if (c.band === "okay" || c.band === "lapsed") F.band = c.band; } }
   draw(el);
   if (params.id) setTimeout(() => $(`[data-adc="${+params.id}"]`, el)?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);

@@ -2433,6 +2433,7 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .ad-top > div:first-child { flex: 1 1 340px; min-width: 0; }
 .ad-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ad-h { margin: 0; font-size: 19px; } .ad-sub { font-size: 12.5px; margin-top: 2px; }
+.ad-sync { color: var(--accent); font-weight: 600; } .ad-sync[hidden] { display: none; }
 .ad-tools .ad-q { width: 220px; } .ad-tools .ad-own { width: 190px; }
 .ad-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .ad-kpi { display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--tx); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; box-shadow: var(--shadow); }
