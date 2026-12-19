@@ -672,7 +672,8 @@ function paymentForm(i, done) {
 // =====================================================================
 export const quoteUrl = (token) => new URL("quote.html#" + token, location.href.split("#")[0]).href;
 export async function shareQuote(q, channel, extra = {}) {
-  const { data: token, error } = await sb.rpc("share_quote", { p_id: q.id });
+  // a mail: the link is made, but the quotation stays a draft until the mail is confirmed sent (migration 204)
+  const { data: token, error } = await sb.rpc("share_quote", { p_id: q.id, p_mail: channel === "email" });
   if (error) return fail(error);
   const link = quoteUrl(token);
   if (!channel) { try { await navigator.clipboard.writeText(link); toast(L("🔗 Link copy ho gaya — customer ko bhejo", "🔗 Link copied — send it to the customer")); } catch { prompt("Link", link); } return link; }

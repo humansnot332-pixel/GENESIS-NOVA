@@ -896,7 +896,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
     }
     const link = await shareQuote(q, ch, ch === "email" ? { attach: (url) => ({ name: pdfName(q), make: () => quotePdf(q, url) }) } : undefined);
     if (link && !q.share_token) { q.share_token = link.split("#")[1]; const t = $(".qtrack", m); if (t) t.outerHTML = quoteTrackHtml(q); }
-    if (link && !locked && m.isConnected) { locked = true; q.sent_at ||= new Date().toISOString(); lockQuote(); }   // it has left now
+    // WhatsApp / link: it has left now. A mail only once it is confirmed sent ("Send dabaya?" → yes, or the customer opens it)
+    if (link && !locked && ch !== "email" && m.isConnected) { locked = true; q.sent_at ||= new Date().toISOString(); lockQuote(); }
   };
   $("#qlink", m)?.addEventListener("click", (e) => busy(e.target, () => shared(null)));
   // download the same PDF the customer gets by email (ticks + totals that change)
