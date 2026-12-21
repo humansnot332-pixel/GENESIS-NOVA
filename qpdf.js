@@ -10,6 +10,30 @@ const A4W = 794, A4H = 1123;          // CSS px at 96 dpi
 const PAD_Y = 30;                       // top / bottom white space on every page (px)
 const SCALE = 2;                        // sharp text when zoomed / printed
 const BREAK_AT = "tr, p, li, h1, h2, h3, h4, .hd, .hd2, .qlinkbox, .qterms, .rich > *, img";
+// never cut through these (a page break passing beside a list line must not slice the stamp next to it):
+// a signature block counts from its first to its last line (its column may be stretched taller than that)
+const SOLID = "img, svg, canvas, tr, .sign, .t-sg, [data-pdf-keep]";
+const GROUP = ".sign, .t-sg, [data-pdf-keep]";
+function solidBoxes(scope, rel) {
+  return [...scope.querySelectorAll(SOLID)].map((el) => {
+    if (el.matches(GROUP) && el.children.length) {
+      const rs = [...el.children].map(rel).filter((r) => r.height > 0);
+      if (rs.length) return { top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) };
+    }
+    return rel(el);
+  }).filter((b) => b.bottom - b.top > 2);
+}
+// where a page may end: under a row / line / block, or just above a solid thing — never through one
+// a heading never ends a page alone: no cut just under one; it may go just above it (with its section)
+const HEADS = ".bar, h1, h2, h3, h4";
+function cutPoints(scope, rel, lo, hi) {
+  const solid = solidBoxes(scope, rel), heads = [...scope.querySelectorAll(HEADS)].map(rel).filter((r) => r.height > 0);
+  const clear = (y) => !solid.some((b) => b.top < y - 1 && b.bottom > y + 1) && !heads.some((r) => r.top < y - 1 && r.bottom > y + 1);
+  const orphan = (y) => heads.some((r) => r.bottom <= y + 1 && y - r.bottom < 36);
+  const ys = [...scope.querySelectorAll(BREAK_AT)].map((el) => Math.round(rel(el).bottom))
+    .concat(solid.map((b) => Math.floor(b.top) - 2), heads.map((r) => Math.floor(r.top) - 2));
+  return [...new Set(ys)].filter((y) => y > lo && y < hi && clear(y) && !orphan(y)).sort((a, b) => a - b);
+}
 
 let libs = null, formLib = null;
 const loadLibs = () => (libs ||= Promise.all([loadScript("html2canvas.min.js"), loadScript("jspdf.umd.min.js")])
@@ -46,7 +70,7 @@ export async function elementToPdf(root, { title = "Document", linkSel = null, u
     await Promise.all([...root.querySelectorAll("img")].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; })));
     const top0 = root.getBoundingClientRect().top, total = Math.ceil(root.scrollHeight);
     const rel = (el) => { const r = el.getBoundingClientRect(); return { top: r.top - top0, bottom: r.bottom - top0, left: r.left - root.getBoundingClientRect().left, width: r.width, height: r.height }; };
-    const cuts = [...new Set([...root.querySelectorAll(BREAK_AT)].map((el) => Math.round(rel(el).bottom)))].filter((y) => y > 0 && y < total).sort((a, b) => a - b);
+    const cuts = cutPoints(root, rel, 0, total);
     const forced = [...root.querySelectorAll(".qannex, [data-pdf-break]")].map((el) => Math.round(rel(el).top)).filter((y) => y > 0 && y < total);
     const link = linkSel && url ? root.querySelector(linkSel) : null, lr = link ? rel(link) : null;
     const want = markSel ? [...root.querySelectorAll(markSel)].map((el) => ({ key: el.dataset.pi != null ? "it" + el.dataset.pi : el.dataset.pk != null ? "it" + el.dataset.pk : el.dataset.tot, r: rel(el) })) : [];
@@ -97,7 +121,7 @@ async function pagesPdf(root, secs, { W, Hpg, SC, title, rel, link, url, markSel
     const b = rel(el), h = Math.max(1, b.height), fit = Math.min(1, Hpg / h);
     if (fit >= MIN_FIT) return [[b.top, h, fit]];
     const room = Hpg / MIN_FIT, out = [];
-    const cuts = [...el.querySelectorAll(BREAK_AT)].map((x) => Math.round(rel(x).bottom)).filter((y) => y > b.top && y < b.bottom).sort((x, y) => x - y);
+    const cuts = cutPoints(el, rel, b.top, b.bottom);
     let y = b.top;
     while (y < b.bottom - 1) {
       const limit = y + room;
