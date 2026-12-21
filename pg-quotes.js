@@ -914,10 +914,11 @@ async function quoteEditor(q0, { pf = null } = {}) {
     if (tab) { try { tab.document.title = "PDF…"; tab.document.body.innerHTML = `<p style="font:16px system-ui;padding:24px">📄 ${L("PDF ban raha hai…", "Making the PDF…")}</p>`; } catch { /* ignore */ } }
     busy(e.target, async () => {
       try {
-        const { data: token, error } = await sb.rpc("share_quote", { p_id: q.id });
+        // only a print / a look: the quotation stays a draft (still editable) — it is "sent" once it really goes
+        // (mail / WhatsApp / link), or when the customer opens the link printed on the PDF
+        const { data: token, error } = await sb.rpc("share_quote", { p_id: q.id, p_mail: true });
         if (error) throw error;
         if (!q.share_token) { q.share_token = token; const t = $(".qtrack", m); if (t) t.outerHTML = quoteTrackHtml(q); }
-        if (!locked && m.isConnected) { locked = true; q.sent_at ||= new Date().toISOString(); lockQuote(); }
         const a = await quotePdf(q, "#" + token);
         const url = URL.createObjectURL(a.blob);
         if (tab && !tab.closed) { tab.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 10 * 60e3); }
