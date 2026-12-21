@@ -549,7 +549,12 @@ async function paymentReminder(i, channel) {
   if (!i.lead_id) return toast(L("Is invoice se koi company linked nahi", "This invoice isn't linked to a company"), true);
   const lead = await fullLead(i.lead_id); if (!lead) return;
   if (!(await ensureWork("lead", lead))) return;
-  openComposer({ channel, lead, stage: "payment", vars: { invoice_no: i.invoice_no, amount_due: inr(i.balance), due_date: i.due_date ? dOnly(i.due_date) : "" } });
+  // the invoice PDF goes with the reminder (mail: attached · WhatsApp: shared / downloaded to attach); 📎 ✕ in the window leaves it out
+  const make = async () => { const [{ data: full, error }] = await Promise.all([sb.from("invoices").select("*").eq("id", i.id).single(), import("./pg-quotes.js")]);
+    if (error) throw error; return HOOK.invoicePdf(full); };
+  openComposer({ channel, lead, stage: "payment", vars: { invoice_no: i.invoice_no, amount_due: inr(i.balance), due_date: i.due_date ? dOnly(i.due_date) : "" },
+    attach: { name: `Invoice ${i.invoice_no}.pdf`, wa: true, make,
+      line: { en: `📎 Invoice ${i.invoice_no} is attached for your reference.`, hi: `📎 Invoice ${i.invoice_no} ki PDF saath mein hai.` } } });
 }
 export async function orderForm(o, done) {
   const lead = o.lead_id ? (await leadsById([o.lead_id])).get(o.lead_id) : null;

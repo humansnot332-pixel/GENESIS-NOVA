@@ -503,7 +503,7 @@ export async function openComposer(opts) {
       <div class="sigbox-t" id="cSigT">${h(mySignature())}</div>
       <div id="cSigF" hidden><textarea class="input" id="cSigIn" rows="7" maxlength="600"></textarea>
         <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm primary" id="cSigSave">💾 ${L("Profile mein save", "Save to profile")}</button><button type="button" class="btn sm ghost" id="cSigDef">↺ ${L("Default", "Default")}</button><button type="button" class="btn sm ghost" id="cSigX">${L("Cancel", "Cancel")}</button></div></div></div>` : ""}
-    ${isEmail && opts.attach ? `<div class="attrow" id="cAtt" aria-live="polite">📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span></div>` : ""}
+    ${opts.attach && (isEmail || opts.attach.wa) ? `<div class="attrow" id="cAtt" aria-live="polite">📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span></div>` : ""}
     ${isEmail && bannerOn() ? `<div class="sigtip" id="cSendInfo"><img src="${h(bannerUrl())}" alt=""><span>…</span></div>` : ""}
     ${lead && !bulk ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cFu" ${lead.next_follow_up ? "" : "checked"}> 3 din baad follow-up reminder set karo</label>` : ""}
     <div id="cFallback"></div>`,
@@ -542,9 +542,11 @@ export async function openComposer(opts) {
   };
   // the customer's online page (see it, accept it in one click) is always in the mail
   const addLink = () => {
-    if (!isEmail) return;
     const en = isEn() || /^(dear|hello|hi)\b/i.test(body.value.trim());
     const ins = (line) => { const i = body.value.indexOf("\n\n"); body.value = i < 0 ? body.value + "\n\n" + line : body.value.slice(0, i + 2) + line + "\n\n" + body.value.slice(i + 2); };
+    // a PDF with its own line (e.g. the invoice on a payment reminder) — mail and WhatsApp
+    if (opts.attach && typeof opts.attach.line === "object" && (isEmail || opts.attach.wa)) { if (!body.value.includes("📎")) ins(en ? opts.attach.line.en : opts.attach.line.hi); return; }
+    if (!isEmail) return;
     if (opts.attach) {     // the PDF is attached — the mail only says how to confirm (no link)
       if (opts.attach.line === false) return;
       if (!/reply to this (e-?mail|mail)|is mail ka reply/i.test(body.value)) ins(en ? "📎 Please find our quotation attached. To confirm, simply reply to this email — or tell us any change you need and we will send a revised quotation."
@@ -565,7 +567,7 @@ export async function openComposer(opts) {
   applyL(auto);
   if (opts.draft?.body) { body.value = isEmail ? stripSignature(fillTemplate(opts.draft.body, ctx)) : fillTemplate(opts.draft.body, ctx); if (sub && opts.draft.subject) sub.value = fillTemplate(opts.draft.subject, ctx); body.dataset.dirty = ""; }
   // the PDF is made now (a few seconds) so it is ready when Send is pressed
-  let att = null, attOn = !!(isEmail && opts.attach);
+  let att = null, attVal = null, attOn = !!(opts.attach && (isEmail || opts.attach.wa));
   const drawAtt = (a, err) => {
     const box = $("#cAtt", m); if (!box || !m.isConnected) return;
     if (!attOn) { box.innerHTML = `📎 <span class="mu">${L("PDF nahi jayega", "No PDF attached")}</span> <button type="button" class="btn sm" id="cAttOn">${L("PDF wapas lagao", "Attach the PDF again")}</button>`; $("#cAttOn", m).onclick = () => { attOn = true; drawAtt(a, err); }; return; }
@@ -578,9 +580,9 @@ export async function openComposer(opts) {
   };
   let preUp = null;
   function makeAtt() {
-    drawAtt(null, null); preUp = null;
+    drawAtt(null, null); preUp = null; attVal = null;
     att = Promise.resolve().then(() => opts.attach.make());
-    att.then((a) => drawAtt(a, null), (e) => { console.error(e); drawAtt(null, e); });
+    att.then((a) => { attVal = a; drawAtt(a, null); }, (e) => { console.error(e); drawAtt(null, e); });
     att.catch(() => {});
   }
   if (attOn) makeAtt();
@@ -717,12 +719,26 @@ export async function openComposer(opts) {
     const ph = $("#cPh", m)?.value;
     if (!ph) return toast("Number nahi hai", true);
     const text = mdToWhatsApp(fillTemplate(body.value, ctx));
+    const pdfOn = !!(opts.attach?.wa && attOn);
+    if (pdfOn && !attVal) return toast(L("PDF abhi ban raha hai — 2 second ruko, phir dabao", "The PDF is still being made — wait 2 seconds and press again"), true);
+    const logWa = () => { if (lead && canWork(lead)) {
+      sb.from("activities").insert({ lead_id: lead.id, kind: "whatsapp", body: "💬 WhatsApp: " + (pdfOn ? "📎 " + attVal.name + " · " : "") + text.slice(0, 280) }).then(({ error }) => { if (error) fail(error); else HOOK.softRefresh(); });
+    } };
+    // phone: the share sheet sends the PDF itself (choose WhatsApp → the customer); computer: WhatsApp opens + the PDF is downloaded to attach
+    if (pdfOn && btn.dataset.wa === "app" && matchMedia("(pointer: coarse)").matches && navigator.canShare) {
+      const file = new File([attVal.blob], attVal.name, { type: "application/pdf" });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.clipboard?.writeText(text).catch(() => {});
+        navigator.share({ files: [file], text }).catch(() => {});
+        logWa(); toast(L("📎 WhatsApp chuno → customer chuno → Send (message bhi copy hai)", "📎 Pick WhatsApp → the customer → Send (the message is copied too)"), false, 9000);
+        closeModal(); opts.onSent?.(); return;
+      }
+    }
     const url = waUrl(ph, text, btn.dataset.wa === "web");
     if (!openTab(url)) showFallback(url, "WhatsApp");
-    if (lead && canWork(lead)) {
-      sb.from("activities").insert({ lead_id: lead.id, kind: "whatsapp", body: "💬 WhatsApp: " + text.slice(0, 280) }).then(({ error }) => { if (error) fail(error); else HOOK.softRefresh(); });
-    }
-    toast("💬 WhatsApp khul raha hai — wahan Send dabao");
+    logWa();
+    if (pdfOn) { saveBlob(attVal.blob, attVal.name); toast(L(`📎 ${attVal.name} download ho gaya — WhatsApp chat mein attach (📎 ya drag) karke Send karo`, `📎 ${attVal.name} downloaded — attach it in the WhatsApp chat (📎 or drag) and press Send`), false, 10000); }
+    else toast("💬 WhatsApp khul raha hai — wahan Send dabao");
     if (!$("#cFallback", m).innerHTML) closeModal();
     opts.onSent?.();
   }));
