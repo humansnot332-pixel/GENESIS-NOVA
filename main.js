@@ -2251,7 +2251,12 @@ VIEWS.tasks = async (el) => {
   const QC = "id, quote_no, to_party, grand_total, sent_at, view_count, customer_response, owner_id, lead_id, items_text, import_batch, leads(company, owner_id, next_follow_up)";
   const qSince = new Date(Date.now() - 60 * 864e5).toISOString();
   const sentQ = (cols) => sb.from("quotations").select(cols).eq("status", "sent").eq("ren_draft", false).gte("sent_at", qSince).order("sent_at", { ascending: false }).limit(300);
-  const [{ data: tasks, error }, { data: fus }, ...qr] = await Promise.all([q,
+  // ✅ done today: tasks ticked today + calls / mails / WhatsApp / status changes made today on leads
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  let dq = sb.from("tasks").select("id, title, lead_id, assignee_id, done_at, leads(company)").eq("done", true).gte("done_at", day0.toISOString()).order("done_at", { ascending: false }).limit(200);
+  let aq = sb.from("activities").select("id, lead_id, user_id, kind, body, created_at, leads(company)").in("kind", DONE_KINDS).gte("created_at", day0.toISOString()).order("created_at", { ascending: false }).limit(300);
+  if (!all) { dq = dq.eq("assignee_id", S.me.id); aq = aq.eq("user_id", S.me.id); }
+  const [{ data: tasks, error }, { data: dTasks }, { data: dActs }, { data: fus }, ...qr] = await Promise.all([q, dq, aq,
     sb.from("leads").select("id, company, next_follow_up, owner_id, status").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
       .lte("next_follow_up", new Date(Date.now() + 7 * 864e5).toISOString()).or(all ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${S.me.id}`).order("next_follow_up").limit(300),
     ...(all ? [sentQ(QC)] : [sentQ(QC).eq("owner_id", S.me.id), sentQ(QC.replace("leads(", "leads!inner(")).is("owner_id", null).eq("leads.owner_id", S.me.id)])]);
@@ -2284,6 +2289,15 @@ VIEWS.tasks = async (el) => {
         <div style="flex:1;min-width:0"><a href="#" class="mono" data-act="quote" data-id="${x.id}"><b>${h(x.quote_no)}</b></a> ${x.lead_id ? `<a href="#" data-act="lead" data-id="${x.lead_id}">${h(qCo(x))}</a>` : h(qCo(x))}${resp}
           <div class="mu" style="font-size:12px">${h(inr(x.grand_total))} · ${L("bheji", "sent")} ${h(ago(x.sent_at))} · ${h(seenTxt)}${all && qWho(x) ? ` · ${h(qWho(x))}` : ""}</div></div>${fu}</div>`;
   };
+  const doneItems = [
+    ...(dTasks || []).map((t) => ({ k: "t", id: t.id, at: t.done_at, title: t.title, sub: t.leads?.company, lead: t.lead_id, who: t.assignee_id })),
+    ...(dActs || []).filter((a) => !(a.kind === "email" && /^📩/u.test(a.body || ""))).map((a) => ({ k: "a", kind: a.kind, id: a.id, at: a.created_at, title: actTitle(a), sub: a.leads?.company, lead: a.lead_id, who: a.user_id })),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+  const doneRow = (i) => `
+      <div class="row" style="padding:9px 16px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
+        ${i.k === "t" ? `<input type="checkbox" checked data-tundo="${i.id}" title="${h(L("Galti se tick hua? Hatao — task wapas aa jayega", "Ticked by mistake? Untick — the task comes back"))}" aria-label="Undo" style="width:16px;height:16px;accent-color:var(--accent)">` : `<span>${DONE_IC[i.kind] || "•"}</span>`}
+        <div style="flex:1;min-width:0"><span style="${i.k === "t" ? "text-decoration:line-through;color:var(--mu)" : ""}">${h(i.title)}</span> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${all && i.who ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>
+        <span class="mu" style="font-size:12px;white-space:nowrap">${h(new Date(i.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}</span></div>`;
   const draw = (s) => {
     el.dataset.tkq = s;
     const its = srchFilter(items, s, (i) => [i.title, i.sub, all ? userName(i.who) : ""]);
@@ -2291,17 +2305,33 @@ VIEWS.tasks = async (el) => {
     const grp = { "🔴 Overdue": [], "🟡 Aaj": [], "📅 Aage": [] };
     its.forEach((i) => { const t = new Date(i.at); (t < now ? grp["🔴 Overdue"] : t <= end ? grp["🟡 Aaj"] : grp["📅 Aage"]).push(i); });
     const empty = '<div class="empty" style="padding:18px">—</div>';
+    const dn = srchFilter(doneItems, s, (i) => [i.title, i.sub, all ? userName(i.who) : ""]);
+    const cnt = (f) => dn.filter(f).length, nT = cnt((i) => i.k === "t"), nC = cnt((i) => i.kind === "call"), nM = cnt((i) => i.kind === "email"), nW = cnt((i) => i.kind === "whatsapp");
+    const sum = [nT && `${nT} task`, nC && `${nC} call`, nM && `${nM} mail`, nW && `${nW} WhatsApp`].filter(Boolean).join(" · ");
+    const doneSec = `<div class="sec-t" style="margin-top:16px">✅ ${L("Aaj ho gaya", "Done today")} (${dn.length})${sum ? ` <span class="mu" style="font-weight:500;text-transform:none;letter-spacing:0">— ${h(sum)}</span>` : ""}</div>
+      <div class="card">${dn.map(doneRow).join("") || `<div class="empty" style="padding:18px">${L("Aaj abhi kuch complete nahi hua — task tick karo, ya call / mail / WhatsApp karo, yahan dikhega", "Nothing done yet today — tick a task, or call / mail / WhatsApp, and it shows here")}</div>`}</div>`;
     el.innerHTML = `<div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${all ? "" : "on"}" data-ta="0">Mere</button><button class="chip ${all ? "on" : ""}" data-ta="1">Team</button></div>` : ""}${srchBox("tkq", s, L("Search — company, task, quotation no., product…", "Search — company, task, quotation no., product…"))}<button class="btn primary" data-act="newTask">${ic("plus")} Task</button></div>
-    ${Object.entries(grp).map(([g, list]) => `<div class="sec-t" style="margin-top:16px">${g} (${list.length})</div><div class="card">${list.map(row).join("") || empty}</div>`).join("")}
+    ${Object.entries(grp).map(([g, list]) => `<div class="sec-t" style="margin-top:16px">${g} (${list.length})</div><div class="card">${list.map(row).join("") || empty}</div>${g === "🟡 Aaj" ? doneSec : ""}`).join("")}
     <div class="sec-t" style="margin-top:16px">📨 ${L("Quotation bheji — follow-up karo", "Quotations sent — follow up")} (${qs.length})</div>
     <div class="mu" style="font-size:12px;margin:-4px 0 8px">${L("Pichle 60 din mein bheji gayi quotations jo abhi Won / Lost nahi hui. Company pe tap karo → call karo → agla follow-up set karo.", "Quotations sent in the last 60 days that are not won / lost yet. Tap the company → call → set the next follow-up.")}</div>
     <div class="card">${qs.map(qRow).join("") || empty}</div>`;
     $$("[data-ta]", el).forEach((b) => b.onclick = () => { el.dataset.all = b.dataset.ta; VIEWS.tasks(el); });
-    $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); toast("Done ✔"); VIEWS.tasks(el); });
+    $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); if (e1) return fail(e1); toast("Done ✔"); VIEWS.tasks(el); });
+    $$("[data-tundo]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: false, done_at: null }).eq("id", c.dataset.tundo); if (e1) return fail(e1); toast(L("↩ Task wapas list mein", "↩ Task back on the list")); VIEWS.tasks(el); });
     wireSrch(el, "tkq", draw);
   };
   draw(el.dataset.tkq || "");
 };
+// the lead work that counts as "done today" on the Tasks page
+const DONE_KINDS = ["call", "email", "whatsapp", "status", "note", "meeting"];
+const DONE_IC = { call: "📞", email: "✉️", whatsapp: "💬", status: "🔀", note: "📝", meeting: "🤝" };
+function actTitle(a) {
+  const b = String(a.body || "").replace(/\s+/g, " ").trim();
+  if (a.kind === "email") { const sub = b.replace(/^✉️\s*Email bheja\s*→\s*[^·]*·?\s*/u, ""); return L("Mail bheja", "Mail sent") + (sub && sub !== b ? " — " + sub.slice(0, 80) : ""); }
+  if (a.kind === "whatsapp") return L("WhatsApp kiya", "WhatsApp sent");
+  if (a.kind === "call") return L("Call kiya", "Called") + (b ? " — " + b.replace(/^📞\s*/, "").slice(0, 80) : "");
+  return b.slice(0, 100) || a.kind;
+}
 function renLine(r) {
   const d = Math.round((new Date(r.end_date + "T00:00:00") - new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00")) / 864e5);
   return `<div class="mu" style="font-size:12px;margin-top:2px">📅 ${L("Renewal khatam", "Renewal ends")} ${h(dOnly(r.end_date))} · <b style="color:${d < 0 ? "var(--bad,#dc2626)" : d <= 7 ? "var(--warn,#d97706)" : "inherit"}">${d < 0 ? L(`${-d} din pehle khatam`, `ended ${-d} days ago`) : d === 0 ? L("aaj", "today") : L(`${d} din baaki`, `${d} days left`)}</b> — ${L("customer ko call karke renew karwao, phir ✔ tick karo", "call the customer to renew, then tick ✔")}</div>`;
