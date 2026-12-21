@@ -225,7 +225,7 @@ function lastLine(c) {
   const who = l.user_id === me() ? L("Aap: ", "You: ") : c.kind !== "dm" ? first(l.user_id) + ": " : "";
   if (l.deleted) return who + L("🚫 message hata diya", "🚫 message deleted");
   if (l.kind === "poll") return who + "📊 " + (l.q || "");
-  return who + (l.body || (l.files ? "📎 " + (l.fnames || "file") : l.card ? (REC_IC[l.card] || "📎") + " card" : ""));
+  return who + (fwdLine(l.body) || (l.files ? "📎 " + (l.fnames || "file") : l.card ? (REC_IC[l.card] || "📎") + " card" : ""));
 }
 function rowHtml(c, v) {
   const o = others(c);
@@ -494,14 +494,14 @@ function makeView(root, opt = {}) {
         <div class="ch-bub">${!mine && many && runStart(i) ? `<div class="nm">${h(full(m.user_id))}</div>` : ""}
           ${q ? `<button class="ch-q" data-goto="${q.id}"><b>${h(q.user_id === me() ? L("Aap", "You") : first(q.user_id))}:</b> ${h(q.deleted_at ? L("🚫 hata diya", "🚫 deleted") : (q.body || (q.files?.length ? "📎 " + q.files[0].name : q.card?.t === "poll" ? "📊 " + q.card.q : "…")).slice(0, 90))}</button>` : ""}
           ${m.deleted_at ? `<div class="tx del">🚫 ${h(L("Ye message hata diya gaya", "This message was deleted"))}</div>` : `
-            ${m.urgent ? `<span class="badge bad">🔴 Urgent</span>` : ""}${m.body ? `<div class="tx">${textHtml(m.body, m)}</div>` : ""}
+            ${m.urgent ? `<span class="badge bad">🔴 Urgent</span>` : ""}${fwdHtml(m)}${fwdBody(m.body) ? `<div class="tx">${textHtml(fwdBody(m.body), m)}</div>` : ""}
             ${cardHtml(m)}${filesHtml(m)}
             ${m.task_id ? `<a class="ch-task" href="#/tasks">✅ ${h(L("Task bana", "Task made"))} #${m.task_id}</a>` : ""}
             ${!m.sent ? `<div class="ch-later">⏰ ${h(L("Jayega", "Goes out"))} ${h(dayLabel(m.at))} ${h(tm(m.at))}</div>` : ""}
             ${Object.keys(grp).length ? `<div class="ch-reacts">${Object.entries(grp).map(([e, by]) => `<button class="${by.includes(me()) ? "mine" : ""}" data-react="${m.id}" data-e="${h(e)}" title="${h(by.map(first).join(", "))}">${h(e)} ${by.length}</button>`).join("")}</div>` : ""}`}
           <div class="meta">${m.edited_at && !m.deleted_at ? `<span>${h(L("edit kiya", "edited"))}</span>` : ""}<span>${h(tm(m.at))}</span>${ticksHtml(m)}</div>
           ${m.deleted_at || !m.sent ? (mine && !m.sent && !m.deleted_at ? `<div class="ch-acts"><button data-a="del" title="${h(L("Cancel karo", "Cancel"))}">🗑</button></div>` : "") : `<div class="ch-acts">
-            <button data-a="reply" title="Reply">↩</button><button data-a="react" title="React">😊</button><button data-a="task" title="${h(L("Task banao", "Make a task"))}">✅</button>
+            <button data-a="reply" title="Reply">↩</button><button data-a="react" title="React">😊</button>${m.kind !== "poll" ? `<button data-a="fwd" title="${h(L("Forward karo", "Forward"))}">↪</button>` : ""}<button data-a="task" title="${h(L("Task banao", "Make a task"))}">✅</button>
             ${c.kind !== "announce" || isAdmin() ? `<button data-a="pin" title="Pin">📌</button>` : ""}
             ${mine && m.kind === "text" ? `<button data-a="edit" title="Edit">✏️</button>` : ""}${mine || isAdmin() ? `<button data-a="del" title="Delete">🗑</button>` : ""}</div>`}
         </div></div>`;
@@ -573,6 +573,7 @@ function makeView(root, opt = {}) {
     }
     if (a === "pin") { if (await rpc("chat_pin", { p_chat: v.chat.id, p_msg: id })) toast(L("📌 Upar pin ho gaya", "📌 Pinned to the top")); }
     if (a === "task") taskBox(m);
+    if (a === "fwd") forwardBox(m, (id) => { if (opt.page) { const el = opt.page.closest(".page") || document; openIn(el, v, id); } else v.open(id); });
   }
 
   // ------------------------------------------------ dialogs
@@ -1064,6 +1065,83 @@ function pickPeople({ title, skip = [], group = false, ok }, done) {
   $1("#ppQ", w).oninput = (e) => { const q = e.target.value.toLowerCase(); $$1("[data-n]", w).forEach((r) => { r.hidden = !r.dataset.n.includes(q); }); };
   $$1("[data-role]", w).forEach((b) => b.onclick = () => { people.filter((u) => u.role === b.dataset.role).forEach((u) => { const c = $1(`#ppL input[value="${u.id}"]`, w); if (c) c.checked = true; }); upd(); });
   $1("#ppGo", w).onclick = () => { const ids = sel(); const name = $1("#ppName", w)?.value.trim(); w.close(); done(ids, name); };
+}
+
+// ---------------------------------------------------------------- forward a message (like WhatsApp) to chats and / or people
+// the forwarded copy starts with "↪ Forwarded · <first sender>" (shown as a small label); files are copied into the
+// new chat's own folder, so its members can open them (a chat's files are readable only by that chat's members)
+const FWD_RE = /^↪ Forwarded(?: · ([^\n]{1,80}))?\n?/;
+const FWD_MAX = 5;
+function fwdBody(body) { return String(body || "").replace(FWD_RE, ""); }
+function fwdLine(body) { const b = String(body || ""); const x = FWD_RE.exec(b); return x ? "↪ " + (b.slice(x[0].length) || L("Forward kiya", "Forwarded")) : b; }
+function fwdHtml(m) {
+  const x = m.body && FWD_RE.exec(m.body);
+  return x ? `<div class="ch-fwd">↪ ${h(L("Forward kiya", "Forwarded"))}${x[1] ? ` · ${h(L("pehle bheja", "first sent by"))} ${h(x[1])}` : ""}</div>` : "";
+}
+function forwardBox(m, openChat) {
+  const chats = ST.list.filter((c) => c.kind !== "announce" || isAdmin());
+  const dmWith = new Set(chats.filter((c) => c.kind === "dm").map((c) => others(c)[0]));
+  const people = (S.team || []).filter((u) => u.active && u.id !== me() && !dmWith.has(u.id));
+  const pic = (c) => c.kind === "dm" ? avatar(person(others(c)[0]) || { id: others(c)[0] }, 30)
+    : `<span class="ch-ic sm">${c.kind === "announce" ? "📢" : c.kind === "record" ? (REC_IC[c.rec_type] || "📄") : "👥"}</span>`;
+  const row = (val, p, name, sub) => `<label class="ch-pp" data-n="${h(String(name || "").toLowerCase())}"><input type="checkbox" value="${h(val)}">${p}<span><b>${h(name)}</b>${sub ? `<br><small class="mu">${h(sub)}</small>` : ""}</span></label>`;
+  const files = m.files || [], text = fwdBody(m.body);
+  const prev = [text ? h(text.length > 140 ? text.slice(0, 140) + "…" : text) : "", files.length ? `📎 ${h(files.map((f) => f.name).join(", "))}` : "", m.card ? `${REC_IC[m.card.t] || "📎"} card` : ""].filter(Boolean).join("<br>");
+  const w = layer(L("Forward karo", "Forward"), `
+    <div class="ch-fwdprev"><small class="mu">${h(L("Ye message jayega:", "This message goes:"))}</small><div>${prev || "—"}</div></div>
+    <input class="input" id="fwQ" placeholder="${h(L("Chat ya naam dhundo…", "Search a chat or a name…"))}">
+    <div class="ch-ppl" id="fwL">
+      ${chats.length ? `<div class="ch-sec">${h(L("Chats", "Chats"))}</div>${chats.map((c) => row("c:" + c.id, pic(c), titleOf(c), c.kind === "record" ? L("Record chat", "Record chat") : c.kind === "group" ? L("Group", "Group") : "")).join("")}` : ""}
+      ${people.length ? `<div class="ch-sec">${h(L("Log", "People"))}</div>${people.map((u) => row("u:" + u.id, avatar(u, 30), u.full_name, u.designation || u.role)).join("")}` : ""}
+    </div>`,
+    `<span class="mu" id="fwN"></span><span class="sp" style="flex:1"></span><button class="btn" data-cancel>Cancel</button><button class="btn primary" id="fwGo" disabled>↪ ${h(L("Bhejo", "Send"))}</button>`);
+  paintAvatars(w);
+  const sel = () => $$1("#fwL input:checked", w).map((x) => x.value);
+  $1("#fwL", w).onchange = (e) => {
+    if (sel().length > FWD_MAX) { e.target.checked = false; toast(L(`Ek baar mein ${FWD_MAX} tak`, `Up to ${FWD_MAX} at a time`), true); }
+    const n = sel().length; $1("#fwGo", w).disabled = !n; $1("#fwN", w).textContent = n ? `${n} ${L("chune", "picked")}` : "";
+  };
+  $1("#fwQ", w).oninput = (e) => { const q = e.target.value.toLowerCase(); $$1("[data-n]", w).forEach((r) => { r.hidden = !r.dataset.n.includes(q); }); };
+  $1("#fwGo", w).onclick = async (e) => {
+    const keys = sel(); if (!keys.length) return;
+    const b = e.currentTarget; b.disabled = true; b.textContent = "…";
+    try {
+      const done = await forwardTo(m, keys);
+      if (!done.length) { b.disabled = false; b.textContent = "↪ " + L("Bhejo", "Send"); return; }
+      w.close();
+      await loadList(true); ST.views.forEach((x) => x.drawList?.());
+      if (done.length === 1) toastAction(L("↪ Forward ho gaya", "↪ Forwarded"), L("Chat kholo", "Open chat"), () => openChat(done[0]));
+      else toast(L(`↪ ${done.length} chats mein forward ho gaya`, `↪ Forwarded to ${done.length} chats`));
+    } catch (err) { fail(err); b.disabled = false; b.textContent = "↪ " + L("Bhejo", "Send"); }
+  };
+}
+async function forwardTo(m, keys) {
+  const x = m.body && FWD_RE.exec(m.body);
+  const who = x?.[1] || (m.user_id === me() ? "" : full(m.user_id));        // a forward of a forward keeps the first sender
+  const body = (`↪ Forwarded${who ? " · " + who : ""}\n` + fwdBody(m.body)).trim().slice(0, 4000);
+  const card = m.card && m.card.t !== "poll" ? { t: m.card.t, id: m.card.id } : null;
+  const done = [];
+  for (const k of keys) {
+    let cid = k.startsWith("c:") ? +k.slice(2) : null;
+    if (!cid) { const { data, error } = await sb.rpc("chat_open", { p_users: [k.slice(2)] }); if (error) { fail(error); continue; } cid = data; }
+    const up = [];
+    for (const f of m.files || []) {
+      const path = `chat/${cid}/${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}/${String(f.path).split("/").pop()}`;
+      let { error } = await sb.storage.from(BUCKET).copy(f.path, path);
+      if (error) {                // no copy right on this server → bring it down and put it up again
+        const d = await sb.storage.from(BUCKET).download(f.path);
+        if (d.error) { toast(`${f.name}: ${d.error.message}`, true); continue; }
+        ({ error } = await sb.storage.from(BUCKET).upload(path, d.data, { contentType: f.mime || "application/octet-stream", upsert: false }));
+        if (error) { toast(`${f.name}: ${error.message}`, true); continue; }
+      }
+      up.push({ path, name: f.name, size: f.size, mime: f.mime, w: f.w || null, h: f.h || null, conv: f.conv || null, voice: !!f.voice });
+    }
+    if ((m.files || []).length && !up.length && !fwdBody(m.body) && !card) continue;     // nothing of it could go
+    const { error } = await sb.rpc("chat_send", { p_chat: cid, p_body: body, p_card: card, p_files: up });
+    if (error) { fail(error); continue; }
+    done.push(cid);
+  }
+  return done;
 }
 
 // ---------------------------------------------------------------- small helpers
