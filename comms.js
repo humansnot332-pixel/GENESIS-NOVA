@@ -721,8 +721,13 @@ export async function openComposer(opts) {
     const text = mdToWhatsApp(fillTemplate(body.value, ctx));
     const pdfOn = !!(opts.attach?.wa && attOn);
     if (pdfOn && !attVal) return toast(L("PDF abhi ban raha hai — 2 second ruko, phir dabao", "The PDF is still being made — wait 2 seconds and press again"), true);
+    const fu = !!$("#cFu", m)?.checked;
     const logWa = () => { if (lead && canWork(lead)) {
       sb.from("activities").insert({ lead_id: lead.id, kind: "whatsapp", body: "💬 WhatsApp: " + (pdfOn ? "📎 " + attVal.name + " · " : "") + text.slice(0, 280) }).then(({ error }) => { if (error) fail(error); else HOOK.softRefresh(); });
+      // same rule as a sent mail: 3 days on, unless the lead already has a follow-up still to come
+      if (fu) { const now = new Date().toISOString();
+        sb.from("leads").update({ next_follow_up: new Date(Date.now() + 3 * 864e5).toISOString() }).eq("id", lead.id).or(`next_follow_up.is.null,next_follow_up.lt.${now}`)
+          .then(({ error }) => { if (error) fail(error); else HOOK.softRefresh(); }); }
     } };
     // phone: the share sheet sends the PDF itself (choose WhatsApp → the customer); computer: WhatsApp opens + the PDF is downloaded to attach
     if (pdfOn && btn.dataset.wa === "app" && matchMedia("(pointer: coarse)").matches && navigator.canShare) {
