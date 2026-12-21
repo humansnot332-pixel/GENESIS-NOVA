@@ -6,7 +6,7 @@
 // =====================================================================
 import {
   sb, S, h, ic, inr, inrShort, num, dt, dOnly, ago, toast, fail, modal, closeModal, confirmBox, busy, formData,
-  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchFilter, srchBox, wireSrch,
+  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchFilter, srchBox, wireSrch, openTab,
 } from "./core.js";
 import { openComposer, ensureWork } from "./comms.js";
 import { L, isEn } from "./i18n.js";
@@ -523,7 +523,7 @@ export async function viewOrders(el) {
       : (() => { const rows = tab === "due" ? sInv(live).sort((a, b) => (a.due_date || "9") < (b.due_date || "9") ? -1 : 1) : sInv(inv);
         return !rows.length ? oq ? empty("Is search se kuch nahi mila", "Nothing matches this search") : empty(tab === "due" ? "Koi payment baaki nahi 🎉" : "Abhi koi invoice nahi", tab === "due" ? "Nothing outstanding 🎉" : "No invoices yet") : `<table class="tbl"><thead><tr><th>Invoice</th><th>${L("Company", "Company")}</th><th>${L("Date", "Date")}</th><th>Due</th><th class="num">${L("Amount", "Amount")}</th><th class="num">${L("Mila", "Received")}</th><th class="num">${L("Baaki", "Balance")}</th><th>Status</th><th></th></tr></thead><tbody>
         ${rows.map((i) => `<tr data-iid="${i.id}"><td class="mono">${h(i.invoice_no)}${i.source === "tally" ? ` <span class="badge">Tally</span>` : ""}</td><td class="co">${h(name(i))}</td><td class="sub">${h(dOnly(i.invoice_date))}</td><td class="sub">${i.due_date ? h(dOnly(i.due_date)) + (i.pay_status === "overdue" ? `<div style="color:var(--bad)">${age(i)} ${L("din late", "days late")}</div>` : "") : "—"}</td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td class="num"><b>${inr(Math.max(0, i.balance))}</b></td><td><span class="badge ${PAYB[i.pay_status]}">${h(i.pay_status)}</span></td>
-          <td style="white-space:nowrap">${i.pay_status !== "paid" && !i.cancelled ? `<button class="btn sm primary" data-pay="${i.id}">₹ ${L("Payment", "Payment")}</button> <button class="btn sm" data-iwa="${i.id}" title="WhatsApp reminder">${ic("wa")}</button> <button class="btn sm" data-imail="${i.id}" title="Email reminder">${ic("mail")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`; })()}
+          <td style="white-space:nowrap"><button class="btn sm" data-iview="${i.id}" title="${h(L("Invoice preview (PDF)", "Invoice preview (PDF)"))}">👁</button> ${i.pay_status !== "paid" && !i.cancelled ? `<button class="btn sm primary" data-pay="${i.id}">₹ ${L("Payment", "Payment")}</button> <button class="btn sm" data-iwa="${i.id}" title="WhatsApp reminder">${ic("wa")}</button> <button class="btn sm" data-imail="${i.id}" title="Email reminder">${ic("mail")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`; })()}
     </div></div>
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Invoice Tally mein banate ho toh “Invoice” mein Tally ka number daal do — CRM sirf payment track karega. Warna CRM khud INV number dega. Due date nikalte hi owner ko 💰 notification jata hai.", "If you raise invoices in Tally, enter the Tally number in “Invoice” — the CRM only tracks payment. Otherwise the CRM assigns its own INV number. Owners get a 💰 notification the day after the due date."))}</p>`;
   $$("[data-tab]", el).forEach((b) => b.onclick = () => { el.dataset.otab = b.dataset.tab; viewOrders(el); });
@@ -536,6 +536,7 @@ export async function viewOrders(el) {
   $("#oexp", el).onclick = (e) => { const b = e.currentTarget;
     busy(b, () => import("./oxl.js").then((m) => m.exportOrders(b, { dated: (q, col, ts) => applyDates(q, col, ORD_D, ts), q: oq, label: drOn ? dr.label : "All time" }))); };
   el.onclick = (e) => {
+    const v = e.target.closest("[data-iview]"); if (v) { e.stopPropagation(); return invoicePreview(v, +v.dataset.iview); }
     const b = e.target.closest("[data-pay],[data-iwa],[data-imail]");
     if (b) { e.stopPropagation(); const i = inv.find((x) => x.id === +(b.dataset.pay || b.dataset.iwa || b.dataset.imail));
       if (b.dataset.pay) return paymentForm(i, reload);
@@ -617,6 +618,16 @@ export async function invoiceForm(i, done) {
     toast(L(`Invoice ${res.data.invoice_no} saved ✔`, `Invoice ${res.data.invoice_no} saved ✔`)); closeModal(); done?.();
   });
 }
+// 👁 the invoice as a PDF (same layout as the quotation), in a new tab
+function invoicePreview(b, id, full = null) {
+  return busy(b, async () => {
+    if (!full) { const { data, error } = await sb.from("invoices").select("*").eq("id", id).single(); if (error) throw error; full = data; }
+    const [{ saveBlob }] = await Promise.all([import("./qpdf.js"), import("./pg-quotes.js")]);
+    const a = await HOOK.invoicePdf(full), u = URL.createObjectURL(a.blob);
+    if (!openTab(u)) saveBlob(a.blob, a.name);
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+  });
+}
 async function invoiceView(id, done) {
   const [{ data: i, error }, { data: pays }] = await Promise.all([
     sb.from("invoice_balances").select("*").eq("id", id).single(), sb.from("payments").select("*").eq("invoice_id", id).order("paid_on"),
@@ -631,10 +642,11 @@ async function invoiceView(id, done) {
       <dt>${L("Amount", "Amount")}</dt><dd><b>${inr(i.amount)}</b></dd><dt>${L("Mila", "Received")}</dt><dd>${inr(i.paid)}</dd><dt>${L("Baaki", "Balance")}</dt><dd><b>${inr(Math.max(0, i.balance))}</b> <span class="badge ${PAYB[i.pay_status]}">${h(i.pay_status)}</span></dd>
       ${full?.notes ? `<dt>Notes</dt><dd>${h(full.notes)}</dd>` : ""}</dl>
       <div class="sec-t">${L("Payments", "Payments")}</div>${(pays || []).map((p) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${inr(p.amount)}</b><span>${h(p.mode)}</span><span class="mu">${h(dOnly(p.paid_on))}${p.reference ? " · " + h(p.reference) : ""}</span><span class="mu right">${h(userName(p.created_by))}</span>${isMgr() ? `<button class="btn ghost icon sm" data-pdel="${p.id}" aria-label="Delete">${ic("x")}</button>` : ""}</div>`).join("") || `<div class="mu">${L("Abhi koi payment nahi", "No payments yet")}</div>`}`,
-    foot: `${isAdmin() ? `<button class="btn danger" id="idel" title="${h(L("Admin: invoice aur uske payments hamesha ke liye hatao", "Admin: delete the invoice and its payments for good"))}">${ic("trash")}</button>` : ""}${isMgr() ? `<button class="btn danger" id="icancel">${i.cancelled ? L("Un-cancel", "Restore") : L("Cancel invoice", "Cancel invoice")}</button>` : ""}<button class="btn" id="iedit">Edit</button><span style="flex:1"></span>${!i.cancelled && i.pay_status !== "paid" ? `<button class="btn primary" id="ipay">₹ ${L("Payment mila", "Record payment")}</button>` : `<button class="btn" data-close>OK</button>`}`,
+    foot: `${isAdmin() ? `<button class="btn danger" id="idel" title="${h(L("Admin: invoice aur uske payments hamesha ke liye hatao", "Admin: delete the invoice and its payments for good"))}">${ic("trash")}</button>` : ""}${isMgr() ? `<button class="btn danger" id="icancel">${i.cancelled ? L("Un-cancel", "Restore") : L("Cancel invoice", "Cancel invoice")}</button>` : ""}<button class="btn" id="iedit">Edit</button><button class="btn" id="iview">👁 ${L("Preview", "Preview")}</button><span style="flex:1"></span>${!i.cancelled && i.pay_status !== "paid" ? `<button class="btn primary" id="ipay">₹ ${L("Payment mila", "Record payment")}</button>` : `<button class="btn" data-close>OK</button>`}`,
   });
   $("#ipay", m)?.addEventListener("click", () => paymentForm(i, done));
   $("#iedit", m).onclick = () => invoiceForm(full, done);
+  $("#iview", m).onclick = (e) => invoicePreview(e.currentTarget, id, full);
   $("#idel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(L(`Invoice ${i.invoice_no} permanently delete karni hai? Iske ${(pays || []).length} payment bhi hat jaayenge. Ye wapas nahi aayegi. (Sirf band karna ho toh "Cancel invoice" dabao.)`,
       `Delete invoice ${i.invoice_no} permanently? Its ${(pays || []).length} payment(s) go too. This cannot be undone. (To just void it, use "Cancel invoice".)`), L("Haan, delete karo", "Yes, delete")))) return;

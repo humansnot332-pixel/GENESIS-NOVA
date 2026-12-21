@@ -1118,13 +1118,13 @@ function pubDoc(q, rep) {
     round_off: q.round_off, show_optional: q.show_optional, items: (q.items || []).map((it, i) => ({ ...it, i })),
     to: { name: tp.name, contact: tp.contact, address: tp.address, state: tp.state, gstin: tp.gstin }, company: S.settings.company || {}, rep: rep || {} };
 }
-async function tplPdf(q, L, { rep, title = "QUOTATION", noLabel, ref = "", pdfTitle }) {
+async function tplPdf(q, L, { rep, title = "QUOTATION", noLabel, ref = "", pdfTitle, due = null }) {
   const doc = pubDoc(q, rep);
   const W = 1040, stage = document.createElement("div"), box = document.createElement("div");
   stage.className = "pdf-stage"; stage.style.width = W + "px"; stage.setAttribute("aria-hidden", "true"); box.style.width = W + "px";
   stage.append(box); document.body.append(stage);
   try {
-    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref, pages: true }).html;
+    box.innerHTML = tplDoc(doc, L, { title, noLabel, ref, pages: true, due }).html;
     tplFill(box, doc);
     return await elementToPdf(box, { width: W, title: pdfTitle });
   } finally { stage.remove(); }
@@ -1149,6 +1149,27 @@ HOOK.proformaPdf = async (pi, q, { mailAt = null } = {}) => {
   const r = L ? await tplPdf(doc, L, { rep, ref, title: "PROFORMA INVOICE", noLabel: "Proforma No.", pdfTitle: "Proforma Invoice " + (doc.quote_no || "") })
     : await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });
   return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q).replace(/^Quotation/i, "Proforma Invoice") };
+};
+// ---- Invoice preview (Orders & payments): the invoice's own lines, number, date and due date — layout/rep from its quotation (if any)
+HOOK.invoicePdf = async (inv) => {
+  let q = null, ord = null;
+  if (inv.order_id) { const { data } = await sb.from("orders").select("order_no, po_number, po_date, quotation_id").eq("id", inv.order_id).maybeSingle(); ord = data; }
+  if (ord?.quotation_id) { const { data } = await sb.from("quotations").select("*").eq("id", ord.quotation_id).maybeSingle(); q = data; }
+  let items = (inv.items || []).filter((it) => !it.opt).map(({ sr, ...it }) => ({ ...it, opt: false }));
+  const sub = +inv.subtotal || 0, tax = +inv.tax_total || 0, amt = +inv.amount || 0;
+  // no lines (Tally / manual entry): one line with the amount, so the totals still match
+  if (!items.length) items = [{ desc: inv.source === "tally" ? "As per Tally invoice " + (inv.invoice_no || "") : "Invoice amount", qty: 1, unit: "Lot",
+    price: sub || amt, tax: sub && tax ? Math.round(tax / sub * 10000) / 100 : 0 }];
+  const doc = { ...(q || {}), owner_id: q?.owner_id || inv.owner_id, quote_no: inv.invoice_no, quote_date: inv.invoice_date, created_at: inv.invoice_date,
+    to_party: inv.to_party?.name ? inv.to_party : q?.to_party || inv.to_party || {}, items, show_optional: false, terms_html: "", annexure_html: "",
+    note_customer: inv.notes || "", ref: "", amc: null, validity_days: null };
+  const bits = [ord?.po_number ? `Your PO No. <b>${h(ord.po_number)}</b>${ord.po_date ? " dated " + h(niceDay(String(ord.po_date).slice(0, 10))) : ""}` : "",
+    ord?.order_no ? `Order No. <b>${h(ord.order_no)}</b>` : "", q?.quote_no ? `Quotation No. <b>${h(q.quote_no)}</b>` : ""].filter(Boolean);
+  const ref = bits.length ? "Against " + bits.join(" · ") + "." : "";
+  const rep = await quoteRep(doc), L = officeLayout(), t = "Invoice " + (inv.invoice_no || "");
+  const r = L ? await tplPdf(doc, L, { rep, ref, title: "INVOICE", noLabel: "Invoice No.", pdfTitle: t, due: inv.due_date || "" })
+    : await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref: ref + (inv.due_date ? ` Due date: <b>${h(niceDay(String(inv.due_date).slice(0, 10)))}</b>.` : ""), title: "INVOICE" }), { title: t });
+  return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: (t.replace(/[^\w.-]+/g, "_") || "Invoice") + ".pdf" };
 };
 // the quotation document (Print / PDF): fills `pr`
 function quoteDoc(q, pr, { link = null, pick = null, rep = null, title = "QUOTATION", ref = "" } = {}) {

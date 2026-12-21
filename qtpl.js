@@ -26,7 +26,7 @@ function termRows(q) {
 }
 
 export const TPL = { d: "Signature", f: "Letterhead", a: "Corporate" };
-export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotation No.", ref = "", pages = false } = {}) {
+export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotation No.", ref = "", pages = false, due = null } = {}) {
   const kind = h(String(title).toLowerCase());
   const refBox = ref ? `<div class="t-ref">${ref}</div>` : "";
   const co = q.company || {}, to = q.to || {}, rep = q.rep || {};
@@ -38,7 +38,12 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
   const pan = (g) => /^\d{2}[A-Z]{5}\d{4}[A-Z]/i.test(g || "") ? String(g).slice(2, 12).toUpperCase() : "N/A";
   const addr = [to.address, to.state].filter(Boolean).join(", ");
   const ship = q.site?.address ? q.site.address : addr;
-  const day = niceDay(q.date), valid = q.date ? niceDay(plusDays(q.date, +q.validity_days || 7)) : "";
+  const day = niceDay(q.date);
+  let valid = q.date ? niceDay(plusDays(q.date, +q.validity_days || 7)) : "";
+  // an INVOICE shows its due date where a quotation shows "Valid till"
+  const vLbl = due != null ? "Due date" : "Valid till", info = due != null ? "Invoice info" : "Quotation info";
+  const vRow = due != null ? [vLbl, due ? niceDay(String(due).slice(0, 10)) : ""] : ["Valid till", `${valid} (${+q.validity_days || 7} days)`];
+  if (due != null) valid = due ? niceDay(String(due).slice(0, 10)) : "—";
   const more = termRows(q).filter(([k]) => k !== "Valid till");          // payment terms, delivery, reference, AMC
   const contact = rep.name ? rep.name + (rep.designation ? ` (${rep.designation})` : "") : co.contact || co.name || "";
   const reach = [rep.phone || co.mobile, rep.email || co.email].filter(Boolean).join(" · ");
@@ -75,7 +80,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
   let body = "";
   if (L === "d") body = `<div class="${cls} tq tD">
     <div class="t-hd">${logo}<div class="t-qt"><h1>${h(title)}</h1><div class="t-u"></div><div># <b>${h(q.quote_no)}</b></div></div></div>
-    <div class="t-strip"><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Reference</span><b>${h(q.ref || "—")}</b></div><div><span>Your contact</span><b>${h(contact)}</b></div></div>
+    <div class="t-strip"><div><span>Date</span><b>${h(day)}</b></div><div><span>${h(vLbl)}</span><b>${h(valid)}</b></div><div><span>Reference</span><b>${h(q.ref || "—")}</b></div><div><span>Your contact</span><b>${h(contact)}</b></div></div>
     <div class="t-body">
       <div class="t-pp"><div><h4>From</h4><div class="t-n">${h(co.name || "")}</div>${h(co.address || "")}</div>
         <div><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Attn: <b>${h(to.contact)}</b>` : ""}</div>
@@ -90,7 +95,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     <div class="t-lh">${logo}<div class="t-ad"><b>${h(co.name || "")}</b><br>${h(co.address || "")}<br>${co.gstin ? "GSTIN " + h(co.gstin) : ""}${co.website ? " · " + h(co.website) : ""}</div></div>
     <div class="t-rule"></div><div class="t-tt"><h1>${h(title)}</h1></div>
     <div class="t-box"><div><h4>To</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Kind Attn: <b>${h(to.contact)}</b>` : ""}</div><div><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div></div>
-    <div class="t-meta"><div><span>${h(noLabel)}</span><b>${h(q.quote_no)}</b></div><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Prepared by</span><b>${h(contact)}</b></div></div>
+    <div class="t-meta"><div><span>${h(noLabel)}</span><b>${h(q.quote_no)}</b></div><div><span>Date</span><b>${h(day)}</b></div><div><span>${h(vLbl)}</span><b>${h(valid)}</b></div><div><span>Prepared by</span><b>${h(contact)}</b></div></div>
     ${more.length ? `<div class="t-meta t-meta2">${more.map(([k, v]) => `<div><span>${h(k)}</span><b>${h(v)}</b></div>`).join("")}</div>` : ""}
     ${refBox}${table(incl)}
     <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
@@ -101,7 +106,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     <div class="t-hd"><div>${logo}<div class="t-from">${h(co.address || "")}</div></div><div class="t-ttl"><h1>${h(title)}</h1><div># <b>${h(q.quote_no)}</b></div><div>Date: <b>${h(day)}</b></div></div></div>
     <div class="t-cards"><div class="t-cd"><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Contact: <b>${h(to.contact)}</b>` : ""}</div>
       <div class="t-cd"><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div>
-      <div class="t-cd"><h4>Quotation info</h4>${kv([["Valid till", `${valid} (${+q.validity_days || 7} days)`], ...more, ["Your contact", contact], ["Phone", rep.phone || co.mobile], ["Email", rep.email || co.email]])}</div></div>
+      <div class="t-cd"><h4>${h(info)}</h4>${kv([vRow, ...more, ["Your contact", contact], ["Phone", rep.phone || co.mobile], ["Email", rep.email || co.email]])}</div></div>
     ${refBox}${table(incl)}
     <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
     ${optBlock}${note}
@@ -122,7 +127,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     let p1 = "", p2 = "";
     if (L === "d") {
       p1 = `<div class="t-hd">${logo}<div class="t-qt"><h1>${h(title)}</h1><div class="t-u"></div><div># <b>${h(q.quote_no)}</b></div></div></div>
-        <div class="t-strip"><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Reference</span><b>${h(q.ref || "—")}</b></div><div><span>Your contact</span><b>${h(contact)}</b></div></div>
+        <div class="t-strip"><div><span>Date</span><b>${h(day)}</b></div><div><span>${h(vLbl)}</span><b>${h(valid)}</b></div><div><span>Reference</span><b>${h(q.ref || "—")}</b></div><div><span>Your contact</span><b>${h(contact)}</b></div></div>
         <div class="t-body">
           <div class="t-pp"><div><h4>From</h4><div class="t-n">${h(co.name || "")}</div>${h(co.address || "")}</div>
             <div><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Attn: <b>${h(to.contact)}</b>` : ""}</div>
@@ -140,7 +145,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
       p1 = `<div class="t-lh">${logo}<div class="t-ad"><b>${h(co.name || "")}</b><br>${h(co.address || "")}<br>${co.gstin ? "GSTIN " + h(co.gstin) : ""}${co.website ? " · " + h(co.website) : ""}</div></div>
         <div class="t-rule"></div><div class="t-tt"><h1>${h(title)}</h1></div>
         <div class="t-box"><div><h4>To</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Kind Attn: <b>${h(to.contact)}</b>` : ""}</div><div><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div></div>
-        <div class="t-meta"><div><span>${h(noLabel)}</span><b>${h(q.quote_no)}</b></div><div><span>Date</span><b>${h(day)}</b></div><div><span>Valid till</span><b>${h(valid)}</b></div><div><span>Prepared by</span><b>${h(contact)}</b></div></div>
+        <div class="t-meta"><div><span>${h(noLabel)}</span><b>${h(q.quote_no)}</b></div><div><span>Date</span><b>${h(day)}</b></div><div><span>${h(vLbl)}</span><b>${h(valid)}</b></div><div><span>Prepared by</span><b>${h(contact)}</b></div></div>
         ${more.length ? `<div class="t-meta t-meta2">${more.map(([k, v]) => `<div><span>${h(k)}</span><b>${h(v)}</b></div>`).join("")}</div>` : ""}
         ${refBox}${table(incl)}
         <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
@@ -153,7 +158,7 @@ export function tplDoc(q, L, { cls = "", title = "QUOTATION", noLabel = "Quotati
     p1 = `<div class="t-hd"><div>${logo}<div class="t-from">${h(co.address || "")}</div></div><div class="t-ttl"><h1>${h(title)}</h1><div># <b>${h(q.quote_no)}</b></div><div>Date: <b>${h(day)}</b></div></div></div>
       <div class="t-cards"><div class="t-cd"><h4>Bill to</h4><div class="t-n">${h(to.name || "")}</div>${h(addr)}${to.contact ? `<br>Contact: <b>${h(to.contact)}</b>` : ""}</div>
         <div class="t-cd"><h4>Ship to</h4><div class="t-n">${h(to.name || "")}</div>${h(ship)}</div>
-        <div class="t-cd"><h4>Quotation info</h4>${kv([["Valid till", `${valid} (${+q.validity_days || 7} days)`], ...more, ["Your contact", contact], ["Phone", rep.phone || co.mobile], ["Email", rep.email || co.email]])}</div></div>
+        <div class="t-cd"><h4>${h(info)}</h4>${kv([vRow, ...more, ["Your contact", contact], ["Phone", rep.phone || co.mobile], ["Email", rep.email || co.email]])}</div></div>
       ${refBox}${table(incl)}
       <div class="t-sum"><div class="t-words">${words}</div><table class="t-tot"><tbody>${totRows}</tbody></table></div>
       ${optBlock}${note}`;
