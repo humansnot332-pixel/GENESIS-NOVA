@@ -1,12 +1,12 @@
 // =====================================================================
 //  pg-quotes.js · Quotations: list, editor, PDF, print (from main.js, loaded on first use)
 // =====================================================================
-import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, openTab, confirmBox, closeModal, modal, dt, friendly, srchOr } from "./core.js";
+import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, confirmBox, closeModal, modal, dt, friendly, srchOr } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
 import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote } from "./biz.js";
-import { saveBlob, elementToPdf, htmlToPdf } from "./qpdf.js";
+import { saveBlob, elementToPdf, htmlToPdf, pdfTab, showPdf } from "./qpdf.js";
 import { ensureWork, openComposer } from "./comms.js";
 import * as FX from "./fx.js";
 import { STATE_NAMES, phoneOk, cleanPhone, canonState, gstinInfo, checkQuote } from "./qcheck.js";
@@ -364,10 +364,9 @@ async function loadProformas(el, seq) {
   $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahe hain · bhejte hi quotation apne aap Won`, `Showing ${num(data.length)} of ${num(total)} · sending one marks its quotation Won`)}</span></div>` : "";
   const pf = (id) => data.find((x) => x.id === +id);
   const quoteOf = async (p) => { const { data: qq, error: e } = await sb.from("quotations").select("*").eq("id", p.quotation_id).single(); if (e) throw e; return qq; };
-  const pfView = (b, id) => busy(b, async () => {
-    const p = pf(id), a = await HOOK.proformaPdf(p, await quoteOf(p));
-    const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000);
-  });
+  const pfView = (b, id) => { const tab = pdfTab(); return busy(b, async () => {     // the viewer tab opens at the click
+    try { const p = pf(id), a = await HOOK.proformaPdf(p, await quoteOf(p)); tab.show(a.blob, a.name); } catch (err) { tab.close(); throw err; }
+  }); };
   // the row opens the editor as a PROFORMA (its PDF button makes the proforma); 👁 = the proforma PDF straight away
   $$("[data-pfv]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); pfView(b, b.dataset.pfv); });
   $$("[data-pfm]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
@@ -904,14 +903,12 @@ async function quoteEditor(q0, { pf = null } = {}) {
   // Print / PDF = the customer's PDF with tick boxes (totals change when items are ticked); it opens in a new tab,
   // where it can be printed or saved — if the browser blocks the tab, it is downloaded instead
   $("#qp", m)?.addEventListener("click", (e) => {
-    if (pf) return busy(e.target, async () => {     // opened from the Proforma tab → the proforma's PDF (PROFORMA INVOICE), not the quotation's
-      const a = await HOOK.proformaPdf(pf, q0), u = URL.createObjectURL(a.blob);
-      if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000);
-    });
+    if (pf) { const tab = pdfTab(); return busy(e.target, async () => {     // opened from the Proforma tab → the proforma's PDF (PROFORMA INVOICE), not the quotation's
+      try { const a = await HOOK.proformaPdf(pf, q0); tab.show(a.blob, a.name); } catch (err) { tab.close(); throw err; }
+    }); }
     syncAll();
     if (!locked && savedSig != null && saveSig() !== savedSig) return toast(L("Pehle Save dabao — PDF saved quotation ka banta hai", "Press Save first — the PDF is made from the saved quotation"), true);
-    const tab = window.open("", "_blank");          // opened now (while it is still a click), filled when the PDF is ready
-    if (tab) { try { tab.document.title = "PDF…"; tab.document.body.innerHTML = `<p style="font:16px system-ui;padding:24px">📄 ${L("PDF ban raha hai…", "Making the PDF…")}</p>`; } catch { /* ignore */ } }
+    const tab = pdfTab();          // the viewer tab opens now (while it is still a click); the PDF goes to it when ready
     busy(e.target, async () => {
       try {
         // only a print / a look: the quotation stays a draft (still editable) — it is "sent" once it really goes
@@ -920,11 +917,9 @@ async function quoteEditor(q0, { pf = null } = {}) {
         if (error) throw error;
         if (!q.share_token) { q.share_token = token; const t = $(".qtrack", m); if (t) t.outerHTML = quoteTrackHtml(q); }
         const a = await quotePdf(q, "#" + token);
-        const url = URL.createObjectURL(a.blob);
-        if (tab && !tab.closed) { tab.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 10 * 60e3); }
-        else { saveBlob(a.blob, a.name); URL.revokeObjectURL(url); }
-        toast(L("📄 PDF khul gaya — wahan se Print / Save karo.", "📄 PDF opened — print or save it from there."), false, 5000);
-      } catch (err) { if (tab && !tab.closed) tab.close(); throw err; }
+        tab.show(a.blob, a.name);
+        toast(L("📄 PDF naye tab mein khula — wahan Download / Print hai.", "📄 PDF opened in a new tab — Download / Print are there."), false, 5000);
+      } catch (err) { tab.close(); throw err; }
     });
   });
   $("#qmail", m)?.addEventListener("click", (e) => busy(e.target, () => shared("email")));
@@ -1093,9 +1088,8 @@ async function quotePdf(q, link) {
 HOOK.quotePdfView = async (id) => {
   const { data: q, error } = await sb.from("quotations").select("*").eq("id", id).single();
   if (error) throw error;
-  const a = await quotePdfPrint(q), u = URL.createObjectURL(a.blob);
-  if (!openTab(u)) saveBlob(a.blob, a.name);
-  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  const a = await quotePdfPrint(q);
+  showPdf(a.blob, a.name);
 };
 // Inbox: "🧾 Proforma" on a quotation that has one — its latest proforma (same number as the quotation, so it must not open the quotation)
 HOOK.proformaView = async (qid) => {
@@ -1104,9 +1098,8 @@ HOOK.proformaView = async (qid) => {
     sb.from("quotations").select("*").eq("id", qid).single()]);
   if (e1 || e2) throw e1 || e2;
   if (!p) throw new Error(L("Is quotation ka proforma nahi mila", "No proforma for this quotation"));
-  const a = await HOOK.proformaPdf(p, q), u = URL.createObjectURL(a.blob);
-  if (!openTab(u)) saveBlob(a.blob, a.name);
-  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  const a = await HOOK.proformaPdf(p, q);
+  showPdf(a.blob, a.name);
 };
 // ---- the office's design (Admin: Company settings → Quotation design) drawn right here in the CRM —
 //      the proforma and the no-link / inbox PDF look exactly like the quotation the customer got

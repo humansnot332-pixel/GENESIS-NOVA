@@ -5,7 +5,7 @@
 //  with the PDF attached, ready to send. Nothing is typed again, nothing can be priced differently.
 // =====================================================================
 import { sb, h, inr, toast, fail, busy, HOOK, openTab, modal, closeModal } from "./core.js";
-import { saveBlob } from "./qpdf.js";
+import { saveBlob, pdfTab } from "./qpdf.js";
 import { L } from "./i18n.js";
 import { isHinglishText } from "./lprod.js";
 
@@ -188,7 +188,8 @@ export async function drawDeal(box, ctx) {
     $("#dlQ", box)?.addEventListener("change", (e) => { q = ranked.find((x) => x.id === +e.target.value) || q; P = pickOf(q); sel = new Set(P.pick); draw(); });
     $$("[data-dl]", box).forEach((c) => c.onchange = () => { c.checked ? sel.add(+c.dataset.dl) : sel.delete(+c.dataset.dl); draw(); });
     const pickNow = () => [...sel].sort((a, b) => a - b);
-    const show = async (pi) => { const a = await HOOK.proformaPdf(pi, q, { mailAt: r?.created_at || null }); const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+    const show = async (pi) => { const tab = pdfTab();     // the viewer tab opens at the click (before any await)
+      try { const a = await HOOK.proformaPdf(pi, q, { mailAt: r?.created_at || null }); tab.show(a.blob, a.name); } catch (err) { tab.close(); throw err; } };
     $("#dlView", box).onclick = (e) => busy(e.target, async () => {     // a preview: nothing is saved, no number is used
       const inc2 = mainItems(q), pk = pickNow(), T2 = totals(q, pk);
       await show({ pi_no: q.quote_no, picked: pk, items: pk.map((i) => ({ ...inc2[i - 1], sr: i })), grand_total: T2.grand, created_at: new Date().toISOString() });

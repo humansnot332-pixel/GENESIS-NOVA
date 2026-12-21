@@ -146,6 +146,37 @@ export function saveBlob(blob, name) {
 }
 
 /**
+ * A PDF to look at: our own viewer page (pdfview.html) — it shows the PDF with Download + Print, and Download
+ * always works even when a browser will not show a PDF inline. A blob PDF opened straight in a new tab can stay
+ * blank (newer Chrome, phones, a "download PDFs" setting), so a PDF never goes there directly any more.
+ * Call pdfTab() AT THE CLICK, before any await (else the popup blocker may stop the tab); .show() once the PDF is made.
+ * No tab (blocked) → the PDF is downloaded instead.
+ */
+export function pdfTab() {
+  let w = null;
+  try { w = window.open(new URL("pdfview.html", location.href.split("#")[0]).href, "_blank"); } catch { /* blocked */ }
+  return {
+    show(blob, name) {
+      if (!w || w.closed) { saveBlob(blob, name); return; }
+      blob.arrayBuffer().then((buf) => {
+        const t0 = Date.now();
+        const tick = () => {
+          if (w.closed) return;
+          let ready = false; try { ready = !!w.__pdfViewReady; } catch { /* not loaded yet */ }
+          if (ready) { w.postMessage({ type: "gn-pdf", name, buf }, location.origin, [buf]); return; }
+          if (Date.now() - t0 > 20000) { saveBlob(blob, name); return; }   // the viewer never loaded → the file itself
+          setTimeout(tick, 120);
+        };
+        tick();
+      });
+    },
+    close() { try { if (w && !w.closed) w.close(); } catch { /* ignore */ } },
+  };
+}
+/** a PDF made after some waiting (no tab opened at the click): the viewer if the browser allows it, else a download */
+export function showPdf(blob, name) { pdfTab().show(blob, name); }
+
+/**
  * Turns marks into PDF form fields: "itN" → a tick box (ticked when checked[N]); anything else → a read-only
  * text box laid over the printed value (white background), named "t_<key>". Ticking a box runs `script`
  * (PDF JavaScript), which fills the text boxes again.

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; frame-src 'self' blob:; object-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>PDF…</title>
+<style>
+  :root { --bg:#e9edf3; --bar:#1f2937; --ink:#f8fafc; --mu:#cbd5e1; --acc:#0d9488; --card:#fff; --tx:#0f172a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0b1020; --card:#121a2e; --tx:#e5e9f2; } }
+  * { box-sizing:border-box } html, body { height:100% } body { margin:0; display:flex; flex-direction:column; background:var(--bg); font:14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tx) }
+  header { display:flex; align-items:center; gap:10px; padding:8px 14px; background:var(--bar); color:var(--ink); flex-wrap:wrap }
+  header .nm { font-weight:600; flex:1; min-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  header .mu { color:var(--mu); font-size:12.5px }
+  .btn { font:inherit; font-weight:600; border-radius:8px; padding:7px 14px; border:1px solid #475569; background:#334155; color:var(--ink); cursor:pointer; text-decoration:none; white-space:nowrap }
+  .btn.pri { background:var(--acc); border-color:var(--acc) } .btn:hover { filter:brightness(1.12) } .btn[hidden] { display:none }
+  main { flex:1; position:relative } iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#525659 }
+  .msg { max-width:520px; margin:12vh auto 0; padding:28px; background:var(--card); border-radius:14px; text-align:center; box-shadow:0 4px 24px rgba(0,0,0,.12) }
+  .msg h1 { margin:0 0 8px; font-size:19px } .msg p { margin:6px 0 }
+  .spin { width:34px; height:34px; margin:0 auto 14px; border:3px solid #cbd5e1; border-top-color:var(--acc); border-radius:50%; animation:r .8s linear infinite }
+  @keyframes r { to { transform:rotate(360deg) } }
+</style>
+</head>
+<body>
+<header>
+  <span class="nm" id="nm">PDF</span>
+  <span class="mu" id="hint" hidden></span>
+  <a class="btn pri" id="dl" hidden>⬇ Download</a>
+  <button class="btn" id="pr" type="button" hidden>🖨 Print</button>
+  <a class="btn" id="raw" target="_self" hidden>↗ Full</a>
+</header>
+<main id="main"><div class="msg" id="wait"><div class="spin"></div><h1 id="wt">PDF is being made…</h1><p class="mu" id="ws">A few seconds.</p></div></main>
+<script src="pdfview.js"></script>
+</body>
+</html>

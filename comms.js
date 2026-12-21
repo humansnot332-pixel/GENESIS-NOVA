@@ -11,7 +11,7 @@ import {
 import { L, isEn, getLang } from "./i18n.js";
 import { CONFIG } from "./config.js";
 import { filesHtml, wireFiles, loadFiles } from "./files.js";
-import { blobB64, saveBlob, pdfWarm } from "./qpdf.js";
+import { blobB64, saveBlob, pdfWarm, showPdf } from "./qpdf.js";
 import { loadCatalog, productMessage, templateFit, productPicker, detectItems, replyDrafts } from "./lprod.js";
 import { avatar } from "./avatars.js";
 
@@ -575,7 +575,7 @@ export async function openComposer(opts) {
     if (!a) { box.innerHTML = `📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span>`; return; }
     box.innerHTML = `📎 <b class="att-name">${h(a.name)}</b> <span class="mu">· ${a.pages} ${a.pages > 1 ? "pages" : "page"} · ${kb(a.bytes)}</span>
       <button type="button" class="btn sm" id="cAttView">👁 ${L("Dekho", "View")}</button><button type="button" class="btn sm ghost" id="cAttOff" title="${h(L("Is mail mein PDF mat bhejo", "Don't attach the PDF to this mail"))}" aria-label="${h(L("PDF hatao", "Remove PDF"))}">✕</button>`;
-    $("#cAttView", m).onclick = () => { const u = URL.createObjectURL(a.blob); if (!openTab(u)) saveBlob(a.blob, a.name); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+    $("#cAttView", m).onclick = () => showPdf(a.blob, a.name);
     $("#cAttOff", m).onclick = () => { attOn = false; drawAtt(a, err); };
   };
   let preUp = null;

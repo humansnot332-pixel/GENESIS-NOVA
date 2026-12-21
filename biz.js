@@ -8,6 +8,7 @@ import {
   sb, S, h, ic, inr, inrShort, num, dt, dOnly, ago, toast, fail, modal, closeModal, confirmBox, busy, formData,
   isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchFilter, srchBox, wireSrch, openTab,
 } from "./core.js";
+import { pdfTab } from "./qpdf.js";
 import { openComposer, ensureWork } from "./comms.js";
 import { L, isEn } from "./i18n.js";
 import { filesHtml, wireFiles, loadFiles, uploadTicketFiles } from "./files.js";
@@ -625,12 +626,14 @@ export async function invoiceForm(i, done) {
 }
 // 👁 the invoice as a PDF (same layout as the quotation), in a new tab
 function invoicePreview(b, id, full = null) {
+  const tab = pdfTab();          // the viewer tab opens at the click; the PDF goes to it when made
   return busy(b, async () => {
-    if (!full) { const { data, error } = await sb.from("invoices").select("*").eq("id", id).single(); if (error) throw error; full = data; }
-    const [{ saveBlob }] = await Promise.all([import("./qpdf.js"), import("./pg-quotes.js")]);
-    const a = await HOOK.invoicePdf(full), u = URL.createObjectURL(a.blob);
-    if (!openTab(u)) saveBlob(a.blob, a.name);
-    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    try {
+      if (!full) { const { data, error } = await sb.from("invoices").select("*").eq("id", id).single(); if (error) throw error; full = data; }
+      await import("./pg-quotes.js");
+      const a = await HOOK.invoicePdf(full);
+      tab.show(a.blob, a.name);
+    } catch (err) { tab.close(); throw err; }
   });
 }
 async function invoiceView(id, done) {
