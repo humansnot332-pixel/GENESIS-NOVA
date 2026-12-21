@@ -587,7 +587,7 @@ export function sigHtml(head, lines, style = "simple") {
   const coRows = (css) => co.map((x) => row(h(x), css)).join("");
   // contacts as "M:-  +91 …" lines, the letter in brand red — a two-cell table, not an inline-block span:
   // Outlook (web + desktop) drops inline-block, which put the letter on its own line above the number
-  const labelled = (pad = "padding-top:2px") => contacts.map((x) => row(T(`<tr><td width="40" style="width:40px;min-width:40px;padding:0;font-family:${MAIL_FONT};font-size:12pt;line-height:1.45;color:#d71920;font-weight:700;vertical-align:top;white-space:nowrap">${kind(x)}:-</td><td style="padding:0;font-family:${MAIL_FONT};font-size:12pt;line-height:1.45;vertical-align:top;white-space:nowrap">${link(x, "#1f2937")}</td></tr>`), pad)).join("");
+  const labelled = (pad = "padding-top:2px") => contacts.map((x) => row(T(`<tr><td width="30" style="width:30px;min-width:30px;padding:0;font-family:${MAIL_FONT};font-size:12pt;line-height:1.45;color:#d71920;font-weight:700;vertical-align:top;white-space:nowrap">${kind(x)}:-</td><td style="padding:0;font-family:${MAIL_FONT};font-size:12pt;line-height:1.45;vertical-align:top;white-space:nowrap">${link(x, "#1f2937")}</td></tr>`), pad)).join("");
 
   if (style === "exec") {
     return hd + T(`<tr>
