@@ -4,7 +4,7 @@
 import {
   sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
-import { srchOr } from "./core.js";
+import { srchOr, srchBox, wireSrch, srchFilter } from "./core.js";
 
 import * as FX from "./fx.js";
 import { applyFestUi, festUiNow, festHeroHtml, wireFestHero, festLoginHtml, wireFestLogin } from "./festui.js";
@@ -2247,10 +2247,18 @@ VIEWS.tasks = async (el) => {
   let q = sb.from("tasks").select("*, leads(company)").eq("done", false).order("due_at").limit(300);
   if (!all) q = q.eq("assignee_id", S.me.id);
   const now = new Date(), end = new Date(); end.setHours(23, 59, 59, 999);
-  const [{ data: tasks, error }, { data: fus }] = await Promise.all([q,
+  // 📨 quotations that went out in the last 60 days and are still open (not won / lost) — "Mere" = made by me, or (no maker) my lead's
+  const QC = "id, quote_no, to_party, grand_total, sent_at, view_count, customer_response, owner_id, lead_id, items_text, import_batch, leads(company, owner_id, next_follow_up)";
+  const qSince = new Date(Date.now() - 60 * 864e5).toISOString();
+  const sentQ = (cols) => sb.from("quotations").select(cols).eq("status", "sent").eq("ren_draft", false).gte("sent_at", qSince).order("sent_at", { ascending: false }).limit(300);
+  const [{ data: tasks, error }, { data: fus }, ...qr] = await Promise.all([q,
     sb.from("leads").select("id, company, next_follow_up, owner_id, status").in("status", OPEN_STATUSES).not("next_follow_up", "is", null)
-      .lte("next_follow_up", new Date(Date.now() + 7 * 864e5).toISOString()).or(all ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${S.me.id}`).order("next_follow_up").limit(300)]);
+      .lte("next_follow_up", new Date(Date.now() + 7 * 864e5).toISOString()).or(all ? "owner_id.not.is.null,owner_id.is.null" : `owner_id.eq.${S.me.id}`).order("next_follow_up").limit(300),
+    ...(all ? [sentQ(QC)] : [sentQ(QC).eq("owner_id", S.me.id), sentQ(QC.replace("leads(", "leads!inner(")).is("owner_id", null).eq("leads.owner_id", S.me.id)])]);
   if (error) throw error;
+  const qerr = qr.find((r) => r.error)?.error; if (qerr) fail(qerr);
+  const seen = new Set(), quotes = qr.flatMap((r) => r.data || []).filter((x) => !seen.has(x.id) && seen.add(x.id))
+    .sort((a, b) => (a.sent_at < b.sent_at ? 1 : -1));
   // "🔁 Renewal: product — company" call tasks: show when that renewal actually ends (the task's own "Overdue" = the call is pending)
   const rIds = [...new Set((tasks || []).filter((t) => t.lead_id && t.title?.startsWith("🔁 Renewal:")).map((t) => t.lead_id))];
   const { data: rens } = rIds.length ? await sb.from("renewals").select("lead_id, product, end_date").in("lead_id", rIds).in("status", ["active", "unconfirmed"]) : { data: [] };
@@ -2259,15 +2267,40 @@ VIEWS.tasks = async (el) => {
     ...(tasks || []).map((t) => ({ k: "t", id: t.id, at: t.due_at, title: t.title, sub: t.leads?.company, lead: t.lead_id, who: t.assignee_id, ren: renOf(t) || null })),
     ...(fus || []).map((l) => ({ k: "f", id: l.id, at: l.next_follow_up, title: "Follow-up call", sub: l.company, lead: l.id, who: l.owner_id })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
-  const grp = { "🔴 Overdue": [], "🟡 Aaj": [], "📅 Aage": [] };
-  items.forEach((i) => { const t = new Date(i.at); (t < now ? grp["🔴 Overdue"] : t <= end ? grp["🟡 Aaj"] : grp["📅 Aage"]).push(i); });
-  el.innerHTML = `<div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${all ? "" : "on"}" data-ta="0">Mere</button><button class="chip ${all ? "on" : ""}" data-ta="1">Team</button></div>` : ""}<span class="sp" style="flex:1"></span><button class="btn primary" data-act="newTask">${ic("plus")} Task</button></div>
-    ${Object.entries(grp).map(([g, list]) => `<div class="sec-t" style="margin-top:16px">${g} (${list.length})</div><div class="card">${list.map((i) => `
+  const qCo = (x) => x.leads?.company || x.to_party?.name || "";
+  const qWho = (x) => (x.owner_id ? userName(x.owner_id) : x.leads?.owner_id ? userName(x.leads.owner_id) : "");
+  const row = (i) => `
       <div class="row" style="padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
         ${i.k === "t" ? `<input type="checkbox" data-tdone="${i.id}" aria-label="Done" style="width:16px;height:16px;accent-color:var(--accent)">` : `<span>📞</span>`}
-        <div style="flex:1;min-width:0"><b>${h(i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${i.ren && new Date(i.at) < now ? `<span class="badge warn" title="${h(L("Renewal ki call abhi tak nahi hui (task done nahi kiya)", "The renewal call isn't done yet (task not ticked)"))}">📞 ${L("Call baaki", "Call pending")} · ${h(ago(i.at))}</span>` : followBadge(i.at)}</div>`).join("") || '<div class="empty" style="padding:18px">—</div>'}</div>`).join("")}`;
-  $$("[data-ta]", el).forEach((b) => b.onclick = () => { el.dataset.all = b.dataset.ta; VIEWS.tasks(el); });
-  $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); toast("Done ✔"); VIEWS.tasks(el); });
+        <div style="flex:1;min-width:0"><b>${h(i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${i.ren && new Date(i.at) < now ? `<span class="badge warn" title="${h(L("Renewal ki call abhi tak nahi hui (task done nahi kiya)", "The renewal call isn't done yet (task not ticked)"))}">📞 ${L("Call baaki", "Call pending")} · ${h(ago(i.at))}</span>` : followBadge(i.at)}</div>`;
+  const qRow = (x) => {
+    const seenTxt = x.view_count ? `👁 ${L(`${x.view_count} baar dekhi`, `viewed ${x.view_count}×`)}` : L("abhi dekhi nahi", "not opened yet");
+    const resp = x.customer_response === "accepted" ? ` <span class="badge good">✅ ${L("Accept ki", "Accepted")}</span>` : x.customer_response === "changes" ? ` <span class="badge warn">✏️ ${L("Changes maange", "Wants changes")}</span>` : "";
+    const fu = x.lead_id && x.leads?.next_follow_up ? followBadge(x.leads.next_follow_up)
+      : `<span class="badge warn" title="${h(L("Is customer ka agla follow-up set nahi hai — customer kholo aur set karo", "No next follow-up is set for this customer — open it and set one"))}">⚠ ${L("Follow-up nahi laga", "No follow-up set")}</span>`;
+    return `
+      <div class="row" style="padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
+        <span>📨</span>
+        <div style="flex:1;min-width:0"><a href="#" class="mono" data-act="quote" data-id="${x.id}"><b>${h(x.quote_no)}</b></a> ${x.lead_id ? `<a href="#" data-act="lead" data-id="${x.lead_id}">${h(qCo(x))}</a>` : h(qCo(x))}${resp}
+          <div class="mu" style="font-size:12px">${h(inr(x.grand_total))} · ${L("bheji", "sent")} ${h(ago(x.sent_at))} · ${h(seenTxt)}${all && qWho(x) ? ` · ${h(qWho(x))}` : ""}</div></div>${fu}</div>`;
+  };
+  const draw = (s) => {
+    el.dataset.tkq = s;
+    const its = srchFilter(items, s, (i) => [i.title, i.sub, all ? userName(i.who) : ""]);
+    const qs = srchFilter(quotes, s, (x) => [x.quote_no, qCo(x), x.to_party?.contact, x.items_text, all ? qWho(x) : ""]);
+    const grp = { "🔴 Overdue": [], "🟡 Aaj": [], "📅 Aage": [] };
+    its.forEach((i) => { const t = new Date(i.at); (t < now ? grp["🔴 Overdue"] : t <= end ? grp["🟡 Aaj"] : grp["📅 Aage"]).push(i); });
+    const empty = '<div class="empty" style="padding:18px">—</div>';
+    el.innerHTML = `<div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${all ? "" : "on"}" data-ta="0">Mere</button><button class="chip ${all ? "on" : ""}" data-ta="1">Team</button></div>` : ""}${srchBox("tkq", s, L("Search — company, task, quotation no., product…", "Search — company, task, quotation no., product…"))}<button class="btn primary" data-act="newTask">${ic("plus")} Task</button></div>
+    ${Object.entries(grp).map(([g, list]) => `<div class="sec-t" style="margin-top:16px">${g} (${list.length})</div><div class="card">${list.map(row).join("") || empty}</div>`).join("")}
+    <div class="sec-t" style="margin-top:16px">📨 ${L("Quotation bheji — follow-up karo", "Quotations sent — follow up")} (${qs.length})</div>
+    <div class="mu" style="font-size:12px;margin:-4px 0 8px">${L("Pichle 60 din mein bheji gayi quotations jo abhi Won / Lost nahi hui. Company pe tap karo → call karo → agla follow-up set karo.", "Quotations sent in the last 60 days that are not won / lost yet. Tap the company → call → set the next follow-up.")}</div>
+    <div class="card">${qs.map(qRow).join("") || empty}</div>`;
+    $$("[data-ta]", el).forEach((b) => b.onclick = () => { el.dataset.all = b.dataset.ta; VIEWS.tasks(el); });
+    $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); toast("Done ✔"); VIEWS.tasks(el); });
+    wireSrch(el, "tkq", draw);
+  };
+  draw(el.dataset.tkq || "");
 };
 function renLine(r) {
   const d = Math.round((new Date(r.end_date + "T00:00:00") - new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00")) / 864e5);
