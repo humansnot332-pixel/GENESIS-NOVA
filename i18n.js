@@ -314,6 +314,8 @@ const D = [
   ["Sirf Admin / Director / IT Head / HR de sakte hain", "Only an Admin / Director / IT Head / HR can give this"],
   ["Punch out ke baad aaj wapas punch in nahi hota", "After punching out you can't punch in again today"], ["Aaj ka punch in nahi mila", "No punch-in found for today"],
   ["Aaj ka punch out ho chuka hai", "You've already punched out today"], ["Ye mail aapki nahi hai", "This mail isn't yours"],
+  ["sirf admin ye import chala sakta hai", "only an admin can run this import"], ["ek baar mein 500 tak quotations bhejo", "send at most 500 quotations at a time"],
+  ["ek baar mein 2000 tak products bhejo", "send at most 2000 products at a time"],
   ["Sirf apni quotation revise kar sakte ho", "You can revise only your own quotation"], ["Ye push address sahi nahi hai", "This push address isn't valid"],
   ["Director ko bheja hua OBF badla nahi ja sakta", "An OBF sent to the Director can't be changed"],
   ["Tally ke hisaab se paid (auto)", "Paid as per Tally (auto)"], ["Tally se aaya", "Came from Tally"],
