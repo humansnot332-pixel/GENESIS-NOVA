@@ -257,16 +257,17 @@ async function loadQuotes(el) {
   $("#qbody", el).classList.remove("qbusy");
   if (error) { if (ctl?.signal.aborted) return; throw error; }
   // fewer rows than asked → that IS the total; else the last known total until the count comes
-  let total = data.length < QF.n ? data.length : old?.count ?? null;
+  const total = data.length < QF.n ? data.length : old?.count ?? null;
   drawQuotes(el, data, total, pw);
-  if (data.length >= QF.n) {
-    const { count } = await sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }))).then((r) => r, () => ({}));
-    if (seq !== qSeq || !$("#qbody", el)) return;
-    if (count != null) { total = count; drawFoot(el, data.length, total); }
-  }
   QF.cnt = total ?? data.length;
-  QCACHE.delete(key); QCACHE.set(key, { data, count: total });
-  if (QCACHE.size > 40) QCACHE.delete(QCACHE.keys().next().value);
+  const keep = (count) => { QCACHE.delete(key); QCACHE.set(key, { data, count }); if (QCACHE.size > 40) QCACHE.delete(QCACHE.keys().next().value); };
+  keep(total);
+  // Watchtower #6: the exact count (≈0.4 s+ under RLS for 18k quotations) is not waited for — the page is open once the rows
+  // are drawn; "100 / 18,003" fills in the footer when the count arrives
+  if (data.length >= QF.n) sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }))).then(({ count }) => {
+    if (seq !== qSeq || !$("#qbody", el) || count == null) return;
+    QF.cnt = count; drawFoot(el, data.length, count); keep(count);
+  }, () => {});
 }
 function drawQuotes(el, data, count, pw) {
   QF.cnt = count ?? data.length;
