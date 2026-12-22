@@ -3212,3 +3212,4 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .tk-more { margin: 8px 16px 10px; }
 @media (max-width: 760px) { .tk-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .tk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tk-busy .tk-sum, .tk-busy .tk-sec, .tk-busy .tk-hint, .tk-busy .card { opacity: .45; transition: opacity .15s; pointer-events: none; }

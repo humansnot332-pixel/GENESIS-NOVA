@@ -2242,17 +2242,18 @@ function rfqForm(r) {
 // ---------------------------------------------------------------------
 //  TASKS
 // ---------------------------------------------------------------------
-VIEWS.tasks = async (el) => {
-  const all = el.dataset.all === "1" && isMgr();
+// Follow-ups & tasks: both views (Mere / Team) are kept for a few minutes, so switching is instant;
+// fresh data is fetched behind and drawn when it arrives. Opening / refreshing the page always loads fresh.
+const TK_CACHE = new Map();
+async function loadTasksData(all) {
   let q = sb.from("tasks").select("*, leads(company)").eq("done", false).order("due_at").limit(300);
   if (!all) q = q.eq("assignee_id", S.me.id);
-  const now = new Date(), end = new Date(); end.setHours(23, 59, 59, 999);
   // 📨 quotations that went out in the last 60 days and are still open (not won / lost) — "Mere" = made by me, or (no maker) my lead's
   const QC = "id, quote_no, to_party, grand_total, sent_at, view_count, customer_response, owner_id, lead_id, items_text, import_batch, leads(company, owner_id, next_follow_up)";
   const qSince = new Date(Date.now() - 60 * 864e5).toISOString();
   const sentQ = (cols) => sb.from("quotations").select(cols).eq("status", "sent").eq("ren_draft", false).gte("sent_at", qSince).order("sent_at", { ascending: false }).limit(300);
   // ✅ done today: tasks ticked today + calls / mails / WhatsApp / status changes made today on leads
-  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);   // done-today window
   let dq = sb.from("tasks").select("id, title, lead_id, assignee_id, done_at, leads(company)").eq("done", true).gte("done_at", day0.toISOString()).order("done_at", { ascending: false }).limit(200);
   let aq = sb.from("activities").select("id, lead_id, user_id, kind, body, created_at, leads(company)").in("kind", DONE_KINDS).gte("created_at", day0.toISOString()).order("created_at", { ascending: false }).limit(300);
   if (!all) { dq = dq.eq("assignee_id", S.me.id); aq = aq.eq("user_id", S.me.id); }
@@ -2267,6 +2268,29 @@ VIEWS.tasks = async (el) => {
   // "🔁 Renewal: product — company" call tasks: show when that renewal actually ends (the task's own "Overdue" = the call is pending)
   const rIds = [...new Set((tasks || []).filter((t) => t.lead_id && t.title?.startsWith("🔁 Renewal:")).map((t) => t.lead_id))];
   const { data: rens } = rIds.length ? await sb.from("renewals").select("lead_id, product, end_date").in("lead_id", rIds).in("status", ["active", "unconfirmed"]) : { data: [] };
+  return { tasks, dTasks, dActs, fus, quotes, rens };
+}
+VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached view first), o.data = freshly loaded data to draw
+  const all = el.dataset.all === "1" && isMgr(), key = `${S.me.id}:${all ? 1 : 0}`, okey = `${S.me.id}:${all ? 0 : 1}`;
+  const hit = TK_CACHE.get(key), fresh = () => loadTasksData(all).then((d) => { TK_CACHE.set(key, { t: Date.now(), d }); return d; });
+  let d = o.data;
+  if (!d && o.sw && hit && Date.now() - hit.t < 5 * 60e3) {
+    d = hit.d;
+    fresh().then((nd) => {   // redraw with the newer data unless the user moved on or is typing in the search box
+      if (!el.isConnected || S.route !== "tasks" || (el.dataset.all === "1" && isMgr()) !== all) return;
+      if (el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+      VIEWS.tasks(el, { data: nd });
+    }, () => {});
+  } else if (!d) {
+    el.classList.add("tk-busy");
+    try { d = await fresh(); } finally { el.classList.remove("tk-busy"); }
+    if ((el.dataset.all === "1" && isMgr()) !== all) return;   // switched again while this was loading
+  }
+  const oh = TK_CACHE.get(okey);
+  if (isMgr() && !o.data && !(oh && Date.now() - oh.t < 60e3)) loadTasksData(!all).then((od) => TK_CACHE.set(okey, { t: Date.now(), d: od }), () => {});   // warm the other view
+  const { tasks, dTasks, dActs, fus, quotes, rens } = d;
+  const now = new Date(), end = new Date(); end.setHours(23, 59, 59, 999);
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const renOf = (t) => t.title?.startsWith("🔁 Renewal:") && (rens || []).filter((r) => r.lead_id === t.lead_id && t.title === `🔁 Renewal: ${r.product} — ${t.leads?.company}`.slice(0, 200)).sort((a, b) => a.end_date < b.end_date ? -1 : 1)[0];
   const items = [
     ...(tasks || []).map((t) => ({ k: "t", id: t.id, at: t.due_at, title: t.title, sub: t.leads?.company, lead: t.lead_id, who: t.assignee_id, ren: renOf(t) || null })),
@@ -2344,9 +2368,9 @@ VIEWS.tasks = async (el) => {
     <div class="card">${overHtml || empty(L("Kuch overdue nahi 👍", "Nothing overdue 👍"))}</div>`;
     $$("[data-tkgo]", el).forEach((b) => b.onclick = () => $("#" + b.dataset.tkgo, el)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     $("[data-tkover]", el)?.addEventListener("click", () => { el.dataset.tkover = "1"; draw(el.dataset.tkq || ""); });
-    $$("[data-ta]", el).forEach((b) => b.onclick = () => { el.dataset.all = b.dataset.ta; VIEWS.tasks(el); });
-    $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); if (e1) return fail(e1); toast("Done ✔"); VIEWS.tasks(el); });
-    $$("[data-tundo]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: false, done_at: null }).eq("id", c.dataset.tundo); if (e1) return fail(e1); toast(L("↩ Task wapas list mein", "↩ Task back on the list")); VIEWS.tasks(el); });
+    $$("[data-ta]", el).forEach((b) => b.onclick = () => { if (el.dataset.all === b.dataset.ta) return; el.dataset.all = b.dataset.ta; $$("[data-ta]", el).forEach((c) => c.classList.toggle("on", c === b)); VIEWS.tasks(el, { sw: true }).catch(fail); });
+    $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); if (e1) return fail(e1); TK_CACHE.clear(); toast("Done ✔"); VIEWS.tasks(el); });
+    $$("[data-tundo]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: false, done_at: null }).eq("id", c.dataset.tundo); if (e1) return fail(e1); TK_CACHE.clear(); toast(L("↩ Task wapas list mein", "↩ Task back on the list")); VIEWS.tasks(el); });
     wireSrch(el, "tkq", draw);
   };
   draw(el.dataset.tkq || "");
