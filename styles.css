@@ -3190,3 +3190,25 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 #qbody.qbusy { opacity: .55; transition: opacity .15s; pointer-events: none; }
 /* v299 · Inbox: the quotation that went with the mail was deleted */
 .ibq.ibq-gone { grid-template-columns: auto minmax(0, 1fr); border-color: color-mix(in srgb, var(--bad) 30%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--surface)); }
+
+/* ---------- Follow-ups & tasks page (v323): summary tiles, plain section hints, overdue last ---------- */
+.tk-sum { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 12px 0 6px; }
+.tk-sum button { all: unset; box-sizing: border-box; cursor: pointer; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent; }
+.tk-sum button:hover { border-color: var(--line); }
+.tk-sum button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tk-sum b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.tk-sum span { font-size: 12px; color: var(--mu); line-height: 1.3; }
+.tk-sum .warn { background: var(--warn-soft); } .tk-sum .warn b { color: var(--warn); }
+.tk-sum .good { background: var(--good-soft); } .tk-sum .good b { color: var(--good); }
+.tk-sum .bad { background: var(--bad-soft); } .tk-sum .bad b { color: var(--bad); }
+.tk-sec { margin-top: 20px; scroll-margin-top: 70px; display: flex; align-items: center; gap: 6px; }
+.tk-n { background: var(--surface-2); color: var(--tx, inherit); border-radius: 99px; padding: 0 8px; font-size: 11.5px; letter-spacing: 0; }
+.tk-hint { font-size: 12.5px; margin: -4px 0 8px; line-height: 1.4; }
+.tk-row { padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: nowrap; }
+.tk-row:last-child { border-bottom: 0; }
+.tk-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+.tk-main { flex: 1; min-width: 0; }
+.tk-day { padding: 6px 16px; font-size: 12px; font-weight: 650; color: var(--mu); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.tk-more { margin: 8px 16px 10px; }
+@media (max-width: 760px) { .tk-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .tk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

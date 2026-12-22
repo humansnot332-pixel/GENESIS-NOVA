@@ -2274,10 +2274,6 @@ VIEWS.tasks = async (el) => {
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
   const qCo = (x) => x.leads?.company || x.to_party?.name || "";
   const qWho = (x) => (x.owner_id ? userName(x.owner_id) : x.leads?.owner_id ? userName(x.leads.owner_id) : "");
-  const row = (i) => `
-      <div class="row" style="padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
-        ${i.k === "t" ? `<input type="checkbox" data-tdone="${i.id}" aria-label="Done" style="width:16px;height:16px;accent-color:var(--accent)">` : `<span>📞</span>`}
-        <div style="flex:1;min-width:0"><b>${h(i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${i.ren && new Date(i.at) < now ? `<span class="badge warn" title="${h(L("Renewal ki call abhi tak nahi hui (task done nahi kiya)", "The renewal call isn't done yet (task not ticked)"))}">📞 ${L("Call baaki", "Call pending")} · ${h(ago(i.at))}</span>` : followBadge(i.at)}</div>`;
   const qRow = (x) => {
     const seenTxt = x.view_count ? `👁 ${L(`${x.view_count} baar dekhi`, `viewed ${x.view_count}×`)}` : L("abhi dekhi nahi", "not opened yet");
     const resp = x.customer_response === "accepted" ? ` <span class="badge good">✅ ${L("Accept ki", "Accepted")}</span>` : x.customer_response === "changes" ? ` <span class="badge warn">✏️ ${L("Changes maange", "Wants changes")}</span>` : "";
@@ -2298,23 +2294,56 @@ VIEWS.tasks = async (el) => {
         ${i.k === "t" ? `<input type="checkbox" checked data-tundo="${i.id}" title="${h(L("Galti se tick hua? Hatao — task wapas aa jayega", "Ticked by mistake? Untick — the task comes back"))}" aria-label="Undo" style="width:16px;height:16px;accent-color:var(--accent)">` : `<span>${DONE_IC[i.kind] || "•"}</span>`}
         <div style="flex:1;min-width:0"><span style="${i.k === "t" ? "text-decoration:line-through;color:var(--mu)" : ""}">${h(i.title)}</span> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${all && i.who ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>
         <span class="mu" style="font-size:12px;white-space:nowrap">${h(new Date(i.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}</span></div>`;
+  const tm = (t) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const dayLbl = (t) => { const d = new Date(t), k = new Date(); k.setDate(k.getDate() + 1);
+    const nice = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    return d.toDateString() === k.toDateString() ? `${L("Kal", "Tomorrow")} · ${nice}` : nice; };
+  // section header + one plain line saying what the list is and what to do with it
+  const sec = (id, title, n, hint) => `<div class="sec-t tk-sec" id="${id}">${title} <span class="tk-n">${n}</span></div>${hint ? `<div class="mu tk-hint">${hint}</div>` : ""}`;
   const draw = (s) => {
     el.dataset.tkq = s;
     const its = srchFilter(items, s, (i) => [i.title, i.sub, all ? userName(i.who) : ""]);
     const qs = srchFilter(quotes, s, (x) => [x.quote_no, qCo(x), x.to_party?.contact, x.items_text, all ? qWho(x) : ""]);
-    const grp = { "🔴 Overdue": [], "🟡 Aaj": [], "📅 Aage": [] };
-    its.forEach((i) => { const t = new Date(i.at); (t < now ? grp["🔴 Overdue"] : t <= end ? grp["🟡 Aaj"] : grp["📅 Aage"]).push(i); });
-    const empty = '<div class="empty" style="padding:18px">—</div>';
+    // today = anything dated today (even if its time has passed); overdue = an earlier day
+    const today = [], later = [], over = [];
+    its.forEach((i) => { const t = new Date(i.at); (t < day0 ? over : t <= end ? today : later).push(i); });
+    over.sort((a, b) => new Date(b.at) - new Date(a.at));                 // most recent first — those are still worth saving
+    const empty = (t) => `<div class="empty" style="padding:16px">${t}</div>`;
     const dn = srchFilter(doneItems, s, (i) => [i.title, i.sub, all ? userName(i.who) : ""]);
     const cnt = (f) => dn.filter(f).length, nT = cnt((i) => i.k === "t"), nC = cnt((i) => i.kind === "call"), nM = cnt((i) => i.kind === "email"), nW = cnt((i) => i.kind === "whatsapp");
     const sum = [nT && `${nT} task`, nC && `${nC} call`, nM && `${nM} mail`, nW && `${nW} WhatsApp`].filter(Boolean).join(" · ");
-    const doneSec = `<div class="sec-t" style="margin-top:16px">✅ ${L("Aaj ho gaya", "Done today")} (${dn.length})${sum ? ` <span class="mu" style="font-weight:500;text-transform:none;letter-spacing:0">— ${h(sum)}</span>` : ""}</div>
-      <div class="card">${dn.map(doneRow).join("") || `<div class="empty" style="padding:18px">${L("Aaj abhi kuch complete nahi hua — task tick karo, ya call / mail / WhatsApp karo, yahan dikhega", "Nothing done yet today — tick a task, or call / mail / WhatsApp, and it shows here")}</div>`}</div>`;
+    const timeBadge = (i) => new Date(i.at) < now ? `<span class="badge warn">⏰ ${h(tm(i.at))} · ${L("time nikal gaya", "time passed")}</span>` : `<span class="badge">🕐 ${h(tm(i.at))}</span>`;
+    const line = (i, badge) => `
+      <div class="row tk-row">
+        ${i.k === "t" ? `<input type="checkbox" data-tdone="${i.id}" aria-label="Done" title="${h(L("Ho gaya? Tick karo", "Done? Tick it"))}">` : `<span title="${h(L("Customer ko call karna hai", "Call the customer"))}">📞</span>`}
+        <div class="tk-main"><b>${h(i.k === "f" ? L("Follow-up call", "Follow-up call") : i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${badge}</div>`;
+    // upcoming, under a small header per day
+    let lastDay = "";
+    const laterHtml = later.map((i) => { const d = new Date(i.at).toDateString(), head = d !== lastDay ? `<div class="tk-day">${h(dayLbl(i.at))}</div>` : ""; lastDay = d; return head + line(i, `<span class="badge">🕐 ${h(tm(i.at))}</span>`); }).join("");
+    const OVER_MAX = 20, showAll = el.dataset.tkover === "1";
+    const overHtml = (showAll ? over : over.slice(0, OVER_MAX)).map((i) => line(i, i.ren ? `<span class="badge warn">📞 ${L("Call baaki", "Call pending")} · ${h(ago(i.at))}</span>` : followBadge(i.at))).join("")
+      + (over.length > OVER_MAX && !showAll ? `<button class="btn ghost tk-more" data-tkover>${L(`Baaki ${over.length - OVER_MAX} bhi dikhao`, `Show the other ${over.length - OVER_MAX}`)}</button>` : "");
+    const tile = (id, ic0, n, label, tone = "") => `<button type="button" class="${tone}" data-tkgo="${id}"><b>${ic0} ${n}</b><span>${label}</span></button>`;
     el.innerHTML = `<div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${all ? "" : "on"}" data-ta="0">Mere</button><button class="chip ${all ? "on" : ""}" data-ta="1">Team</button></div>` : ""}${srchBox("tkq", s, L("Search — company, task, quotation no., product…", "Search — company, task, quotation no., product…"))}<button class="btn primary" data-act="newTask">${ic("plus")} Task</button></div>
-    ${Object.entries(grp).map(([g, list]) => `<div class="sec-t" style="margin-top:16px">${g} (${list.length})</div><div class="card">${list.map(row).join("") || empty}</div>${g === "🟡 Aaj" ? doneSec : ""}`).join("")}
-    <div class="sec-t" style="margin-top:16px">📨 ${L("Quotation bheji — follow-up karo", "Quotations sent — follow up")} (${qs.length})</div>
-    <div class="mu" style="font-size:12px;margin:-4px 0 8px">${L("Pichle 60 din mein bheji gayi quotations jo abhi Won / Lost nahi hui. Company pe tap karo → call karo → agla follow-up set karo.", "Quotations sent in the last 60 days that are not won / lost yet. Tap the company → call → set the next follow-up.")}</div>
-    <div class="card">${qs.map(qRow).join("") || empty}</div>`;
+    <div class="tk-sum">
+      ${tile("tkToday", "🟡", today.length, L("Aaj karna hai", "To do today"), today.length ? "warn" : "")}
+      ${tile("tkQuote", "📨", qs.length, L("Quotation follow-up", "Quotation follow-ups"))}
+      ${tile("tkLater", "📅", later.length, L("Aage (agle din)", "Coming up"))}
+      ${tile("tkDone", "✅", dn.length, L("Aaj ho gaya", "Done today"), dn.length ? "good" : "")}
+      ${tile("tkOver", "🔴", over.length, L("Overdue — reh gaya", "Overdue — missed"), over.length ? "bad" : "")}
+    </div>
+    ${sec("tkToday", "🟡 " + L("Aaj karna hai", "To do today"), today.length, L("Aaj ke task aur follow-up calls, time ke hisaab se. Task ho jaye toh ☐ tick karo · call ke baad customer kholke agla follow-up set karo.", "Today's tasks and follow-up calls, by time. Tick ☐ when a task is done · after a call, open the customer and set the next follow-up."))}
+    <div class="card">${today.map((i) => line(i, i.ren && new Date(i.at) < now ? `<span class="badge warn">📞 ${L("Call baaki", "Call pending")}</span>` : timeBadge(i))).join("") || empty(L("Aaj ke liye kuch nahi bacha 🎉", "Nothing left for today 🎉"))}</div>
+    ${sec("tkQuote", "📨 " + L("Quotation bheji — follow-up karo", "Quotations sent — follow up"), qs.length, L("Pichle 60 din mein bheji gayi quotations jo abhi Won / Lost nahi hui. Company pe tap karo → call karo → agla follow-up set karo.", "Quotations sent in the last 60 days that are not won / lost yet. Tap the company → call → set the next follow-up."))}
+    <div class="card">${qs.map(qRow).join("") || empty("—")}</div>
+    ${sec("tkLater", "📅 " + L("Aage — aane wale din", "Coming up"), later.length, L("Agle dino ke task aur calls, din ke hisaab se.", "Tasks and calls for the coming days, by day."))}
+    <div class="card">${laterHtml || empty("—")}</div>
+    ${sec("tkDone", "✅ " + L("Aaj ho gaya", "Done today"), dn.length, sum ? h(sum) + " · " + L("galti se tick hua task untick karo, wapas list mein aa jayega", "untick a task ticked by mistake to bring it back") : "")}
+    <div class="card">${dn.map(doneRow).join("") || empty(L("Aaj abhi kuch complete nahi hua — task tick karo, ya call / mail / WhatsApp karo, yahan dikhega", "Nothing done yet today — tick a task, or call / mail / WhatsApp, and it shows here"))}</div>
+    ${sec("tkOver", "🔴 " + L("Overdue — reh gaya", "Overdue — missed"), over.length, L("Pichli tareekh ke kaam jo abhi tak nahi hue (naye upar). Karo aur tick karo, ya customer kholke nayi follow-up date daalo.", "Earlier work still not done (newest first). Do it and tick it, or open the customer and set a new follow-up date."))}
+    <div class="card">${overHtml || empty(L("Kuch overdue nahi 👍", "Nothing overdue 👍"))}</div>`;
+    $$("[data-tkgo]", el).forEach((b) => b.onclick = () => $("#" + b.dataset.tkgo, el)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    $("[data-tkover]", el)?.addEventListener("click", () => { el.dataset.tkover = "1"; draw(el.dataset.tkq || ""); });
     $$("[data-ta]", el).forEach((b) => b.onclick = () => { el.dataset.all = b.dataset.ta; VIEWS.tasks(el); });
     $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); if (e1) return fail(e1); toast("Done ✔"); VIEWS.tasks(el); });
     $$("[data-tundo]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: false, done_at: null }).eq("id", c.dataset.tundo); if (e1) return fail(e1); toast(L("↩ Task wapas list mein", "↩ Task back on the list")); VIEWS.tasks(el); });
