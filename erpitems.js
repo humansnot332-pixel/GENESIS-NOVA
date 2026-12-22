@@ -18,7 +18,7 @@ const n0 = (n) => Number(n || 0).toLocaleString("en-IN");
 const num = (v) => { const x = parseFloat(String(v ?? "").replace(/[^0-9.\-]/g, "")); return Number.isFinite(x) ? x : 0; };
 const clean = (v) => { const x = String(v ?? "").replace(/\s+/g, " ").trim(); return /^(na|n\/a|none|null|-+)$/i.test(x) ? "" : x; };
 const key = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
-const PLACEHOLDER = "ERP report mein product ka naam nahi tha%";
+const PLACEHOLDER = "%ERP report mein %";   // both kinds of placeholder note; the server checks the exact text
 const UNIT = { number: "Nos", numbers: "Nos", nos: "Nos", no: "Nos", "measurement_val": "Nos", year: "Year", years: "Year", month: "Month", months: "Month" };
 
 // GST rate of one line: the "GST @18%" text, else tax ÷ taxable value, else 18
@@ -88,8 +88,8 @@ export async function openErpItemsImport(done) {
   let D = null;   // { file, quotes, prods, match:[no], miss, fill:[{name,notes,hsn}], newNames }
   const m = modal({
     title: L("⬆️ ERP quotations ke asli items", "⬆️ Real items of the ERP quotations"), wide: true,
-    body: `<p class="mu" style="margin-top:0">${L("ERP reader se bani CSV (<b>genesis-erp-quotation-items-….csv</b>) yahan daalo. Purani ERP quotations ki \"ERP report mein product ka naam nahi tha\" wali line hat ke asli products, description, HSN, qty aur rate aayenge. Jo quotation kisi ne badli hai, use haath nahi lagega.",
-      "Drop the CSV made by the ERP reader (<b>genesis-erp-quotation-items-….csv</b>). The old ERP quotations' \"no product name in the ERP report\" line is replaced by the real products, description, HSN, qty and rate. A quotation someone has edited is left alone.")}</p>
+    body: `<p class="mu" style="margin-top:0">${L("ERP reader se bani CSV (<b>genesis-erp-quotation-items-….csv</b>) yahan daalo. Purani ERP quotations ki \"ERP report mein …\" wali ek line hat ke asli products, description, HSN, qty aur rate aayenge. Jo quotation kisi ne badli hai, use haath nahi lagega.",
+      "Drop the CSV made by the ERP reader (<b>genesis-erp-quotation-items-….csv</b>). The old ERP quotations' single \"ERP report …\" line is replaced by the real products, description, HSN, qty and rate. A quotation someone has edited is left alone.")}</p>
       <label class="dropzone" id="eiDrop"><input type="file" id="eiF" accept=".csv,text/csv" hidden>📂 <b>${L("CSV chuno ya yahan chhodo", "Choose the CSV or drop it here")}</b><span class="mu" style="font-size:12.5px">genesis-erp-quotation-items-18287.csv</span></label>
       <div id="eiOut" aria-live="polite"></div>`,
     foot: `<button class="btn" data-close>${L("Band karo", "Close")}</button><span class="sp" style="flex:1"></span><button class="btn primary" id="eiGo" disabled>${L("Import karo", "Import")}</button>`,
