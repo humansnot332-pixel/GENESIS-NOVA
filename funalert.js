@@ -1,10 +1,13 @@
 // =====================================================================
 //  funalert.js · a one-time joke screen for ONE colleague, set by an Admin in settings → fun_alert
-//   { id, to: <user id>, from: "name", until: <ISO time> }   — delete the setting = it is off
+//   { id, to: <user id>, from: "name", until: <ISO time> }   — rename / delete the setting = it is off; kept as fun_alert_saved. To run it again: a new id + until
 //   "ALERT! ALERT!" + a soft 3 s siren, then it always says it was a joke, and from whom. Esc closes it at any time.
 //   Never while the person is typing / has a form open; once per device; a slow colour pulse, never a strobe.
 // =====================================================================
+import { sb } from "./core.js";
 const DONE = "crm_funalert";
+// still on? asked again right before showing, so switching it off also reaches a CRM that is already open
+const stillOn = (id) => sb.from("settings").select("value").eq("key", "fun_alert").maybeSingle().then(({ data }) => data?.value?.id === id, () => false);
 export function funAlert(cfg, me) {
   if (!cfg?.id || !me?.id || cfg.to !== me.id || !(new Date(cfg.until) > new Date())) return;
   const seen = () => { try { return localStorage.getItem(DONE) === String(cfg.id); } catch { return true; } };   // storage blocked → never (it would repeat)
@@ -16,8 +19,8 @@ export function funAlert(cfg, me) {
     if (seen() || !(new Date(cfg.until) > new Date())) return stop();
     if (document.hidden || Date.now() - keyAt < 5000 || navigator.userActivation?.hasBeenActive === false) return;
     if (document.activeElement?.matches("input, textarea, select, [contenteditable]") || document.querySelector("[data-modal], .drawer, .cfm-layer, .gl-launch, .wl, .tour")) return;
-    try { localStorage.setItem(DONE, String(cfg.id)); } catch { return stop(); }
-    stop(); show(cfg.from || "");
+    stop();
+    stillOn(cfg.id).then((on) => { if (!on || seen()) return; try { localStorage.setItem(DONE, String(cfg.id)); } catch { return; } show(cfg.from || ""); });
   }, 1500);
 }
 function siren(sec) {
