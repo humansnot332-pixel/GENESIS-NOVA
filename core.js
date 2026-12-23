@@ -700,13 +700,22 @@ export const srchHit = (text, ...parts) => {
 // a search box for a list page that redraws itself: types → waits a moment → redraw(value) → the
 // new box gets the focus + caret back. html: srchBox("oq", value, "Order no., company…")
 export const srchBox = (id, value, ph) => `<label class="srch grow">${ic("search")}<input class="input" id="${id}" type="search" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${h(value || "")}" placeholder="${h(ph)}" aria-label="${h(ph)}"></label>`;
+// Letters typed while the page is loading are kept: the old box (already off the page) still holds them, so its text and
+// caret go into the new box the moment it is drawn. One redraw at a time → an older answer can never replace a newer one.
 export function wireSrch(el, id, redraw, wait = 250) {
   const inp = el.querySelector("#" + id); if (!inp) return;
-  let t;
-  inp.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
-    await redraw(inp.value.trim());
-    const n = el.querySelector("#" + id); if (n && n !== document.activeElement) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
-  }, wait); };
+  const all = (el._srch = el._srch || {}), st = (all[id] = all[id] || { t: 0, busy: false, more: false }), old = st.box;
+  st.box = inp; st.redraw = redraw;
+  if (old && old !== inp && (st.busy || st.t)) {
+    if (inp.value !== old.value) inp.value = old.value;
+    if (!document.activeElement || document.activeElement === document.body) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(old.selectionStart, old.selectionEnd); } catch { /* ignore */ } }
+  }
+  const run = async () => {
+    st.t = 0; if (st.busy) { st.more = true; return; }
+    st.busy = true;
+    try { do { st.more = false; await st.redraw(st.box.value.trim()); } while (st.more && el.isConnected); } finally { st.busy = false; }
+  };
+  inp.oninput = () => { clearTimeout(st.t); st.t = setTimeout(run, wait); };
   inp.onkeydown = (e) => { if (e.key === "Escape" && inp.value) { e.stopPropagation(); inp.value = ""; inp.oninput(); } };
 }
 // v281 · "ram" should find "DDR4 RAM", not "diagram" / "Grammarly": a word counts first when it starts a word

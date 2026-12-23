@@ -129,8 +129,7 @@ async function viewVendors(el) {
   <p class="mu" style="font-size:12.5px">💡 ${L("OBF mein vendor isi list se chuno — har PO ke baad us vendor ka rate apne aap yaad rehta hai, agli OBF mein cost aur margin khud bharte hain. Vendor kholke “Kya supply karta hai” mein category jodo / hatao.", "Pick the OBF vendor from this list — after each PO the CRM remembers that vendor's rate, so the next OBF fills cost and margin by itself. Open a vendor to add / remove what they supply.")}</p>`;
   $$("[data-pf]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.pf; viewPurchase(el); });
   $$("[data-vc]", el).forEach((b) => b.onclick = () => { el.dataset.vc = b.dataset.vc; viewVendors(el); });
-  const vq = $("#vq", el); let t;
-  vq.oninput = () => { clearTimeout(t); t = setTimeout(() => { el.dataset.vq = vq.value; viewVendors(el).then(() => { const n = $("#vq", el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
+  wireSrch(el, "vq", (v) => { el.dataset.vq = v; return viewVendors(el); });
   $$("[data-stop]", el).forEach((a) => a.onclick = (e) => e.stopPropagation());
   const allCats = catList.map(([, c]) => c.name);
   $$("[data-vd]", el).forEach((r) => r.onclick = () => vendorForm((data || []).find((v) => v.id === +r.dataset.vd), () => viewVendors(el), supOf[+r.dataset.vd] || [], allCats));

@@ -2070,7 +2070,7 @@ VIEWS.rfqs = async (el) => {
       }).join("")}</tbody></table>`}</div></div>`;
   $$("[data-rs]", el).forEach((b) => b.onclick = () => { RF.st = b.dataset.rs; VIEWS.rfqs(el); });
   wireDateBar(el, "rfqs", RQD, () => VIEWS.rfqs(el));
-  let t; $("#rq", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { RF.q = e.target.value; VIEWS.rfqs(el).then(() => { const i = $("#rq", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
+  wireSrch(el, "rq", (v) => { RF.q = v; return VIEWS.rfqs(el); }, 350);
 };
 ACT.newRfq = () => rfqForm({});
 ACT.rfq = async (t) => {

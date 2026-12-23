@@ -6,7 +6,7 @@
 //   A salesperson sees their own customers (database rules); Admin / Manager see everyone.
 //   Click a customer → year-wise sales, what they buy, their won quotations, open the lead.
 // =====================================================================
-import { sb, S, h, inr, inrShort, num, toast, fail, modal, closeModal, busy, isMgr, download, toCSV, userName } from "./core.js";
+import { wireSrch, sb, S, h, inr, inrShort, num, toast, fail, modal, closeModal, busy, isMgr, download, toCSV, userName } from "./core.js";
 import { L } from "./i18n.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -102,9 +102,9 @@ export async function viewSales(el, { barChart, openLead }) {
     dt = setTimeout(() => { F[k] = v; if (F.from && F.to && F.from > F.to) return; again(keep(id)); }, 600); };
   $("#slFrom", el)?.addEventListener("change", onDate("from", "#slFrom"));
   $("#slTo", el)?.addEventListener("change", onDate("to", "#slTo"));
-  let t; const keep = (id) => () => { const n = $(id, el); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch {} } };
-  $("#slQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value.trim(); F.show = 100; viewSales(el, { barChart, openLead }).then(keep("#slQ"), fail); }, 450); };
-  $("#slFind", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.find = e.target.value; F.show = 100; viewSales(el, { barChart, openLead }).then(keep("#slFind"), fail); }, 200); };
+  const keep = (id) => () => { const n = $(id, el); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch {} } };
+  wireSrch(el, "slQ", (v) => { F.q = v; F.show = 100; return viewSales(el, { barChart, openLead }).catch(fail); }, 450);
+  wireSrch(el, "slFind", (v) => { F.find = v; F.show = 100; return viewSales(el, { barChart, openLead }).catch(fail); }, 200);
   $("#slCat", el).onchange = (e) => { F.cat = e.target.value; again(); };
   $("#slOwn", el)?.addEventListener("change", (e) => { F.owner = e.target.value; again(); });
   $("#slCsv", el).onclick = () => download(`customer-sales-${F.p === "custom" ? `${F.from}_${F.to}` : F.p}.csv`, toCSV(rows.map((c, i) => ({ rank: i + 1, customer: c.company || c.cname, city: c.city || "",

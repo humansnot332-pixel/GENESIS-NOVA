@@ -114,35 +114,44 @@ function catalogueHtml(rows, mgr, open) {
 }
 
 const PSEL = new Set();   // products ticked in the table view
-export async function viewProducts(el) {
-  await loadProducts(true);
+export async function viewProducts(el) { await loadProducts(true); drawProducts(el); }
+// typing in the search / picking a category filters the products already loaded and redraws only the list (#pbody):
+// the search box itself is never rebuilt, so no letter is lost and the cursor stays where it is
+function drawProducts(el, listOnly = false) {
+  if (!PROD) return;                    // being reloaded right now: the reload draws the page
+  const old = $("#pq", el), typing = !listOnly && old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  if (old) el.dataset.pq = old.value;
   const mgr = isMgr(), q = (el.dataset.pq || "").toLowerCase(), view = el.dataset.pv || "cat", pc = el.dataset.pc || "";
   const words = q.split(/\s+/).filter(Boolean);
   const found = srchFilter(PROD, q, (p) => [prodLabel(p), p.model, p.category, p.notes, p.sku, p.brand, p.hsn]), rows = found.filter((p) => !pc || (p.category || L("Baaki", "Other")) === pc);
   const catN = {}; found.forEach((p) => { const c = p.category || L("Baaki", "Other"); catN[c] = (catN[c] || 0) + 1; });
   const catChips = Object.keys(catN).length > 1 ? `<div class="pcats" role="tablist" aria-label="Category">${[["", L("Sab", "All"), found.length], ...Object.keys(catN).sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b)).map((c) => [c, (CAT_ICON[c] || "📦") + " " + c, catN[c]])]
     .map(([k, l, n]) => `<button class="pcf ${pc === k ? "on" : ""}" role="tab" aria-selected="${pc === k}" data-pc="${h(k)}"><span class="pcf-l">${h(l)}</span><span class="pcf-n">${n}</span></button>`).join("")}</div>` : "";
-  const TBL_MAX = 400;
-  el.innerHTML = `<div class="pg-head"><div class="seg" role="tablist" aria-label="View"><button class="seg-b ${view === "cat" ? "on" : ""}" role="tab" aria-selected="${view === "cat"}" data-pv="cat">▦ ${L("Catalogue", "Catalogue")}</button><button class="seg-b ${view === "tbl" ? "on" : ""}" role="tab" aria-selected="${view === "tbl"}" data-pv="tbl">☰ ${L("Price list", "Price list")}</button></div>
-    <div class="pg-acts">
-    ${mgr && view === "tbl" ? `<button class="btn danger" id="pbulk" ${PSEL.size ? "" : "hidden"}>${ic("trash")} ${L("Selected delete", "Delete selected")} <span id="pbn">(${PSEL.size})</span></button>` : ""}
-    ${isAdmin() ? `<button class="btn" id="perpi" title="${h(L("ERP reader ki CSV se purani ERP quotations ke asli items + product description", "Real items of the old ERP quotations + product descriptions, from the ERP reader CSV"))}">${ic("upload")} ${L("ERP items", "ERP items")}</button>` : ""}${mgr ? `<button class="btn" id="perp" title="${h(L("ERP se nikali product / vendor list ka Excel", "The product / vendor list Excel from the ERP"))}">${ic("upload")} ${L("ERP list", "ERP list")}</button><button class="btn" id="pimp">${ic("upload")} CSV import</button><button class="btn" id="pexp">${ic("download")} Export</button><button class="btn primary" id="padd">${ic("plus")} ${L("Product add karo", "Add product")}</button>` : ""}</div></div>
-  <div class="toolbar"><input class="input grow" id="pq" placeholder="${h(L("Product / brand / service search…", "Search product / brand / service…"))}" value="${h(el.dataset.pq || "")}"><span class="mu">${num(rows.length)} ${L("products", "products")}</span></div>
-  ${catChips}
+  const TBL_MAX = 400, count = `${num(rows.length)} ${L("products", "products")}`;
+  const list = `${catChips}
   ${view === "cat" ? catalogueHtml(rows, mgr, !!(pc || words.length)) : `<div class="card"><div class="tbl-wrap">${!rows.length ? empty("Abhi koi product nahi — Manager products add kar sakte hain", "No products yet — managers can add them") : `<table class="tbl"><thead><tr>${mgr ? `<th style="width:34px"><input type="checkbox" id="pall" aria-label="Select all"></th>` : ""}<th>Product</th><th>Category</th><th>HSN</th><th class="num">GST</th><th class="num">${L("Selling price", "Selling price")}</th>
     ${mgr ? `<th class="num">🔒 Cost</th><th class="num">🔒 Margin</th><th>🔒 ${L("Best vendor", "Best vendor")}</th><th style="width:44px"></th>` : ""}</tr></thead><tbody>
     ${rows.slice(0, TBL_MAX).map((p) => { const c = costOf(p), b = COSTS?.get(p.id), mg = c != null && p.sell_price ? ((p.sell_price - c) / p.sell_price) * 100 : null;
       return `<tr data-pid="${p.id}" ${mgr ? "" : 'style="cursor:default"'}>${mgr ? `<td class="pchk"><input type="checkbox" data-psel="${p.id}" aria-label="Select" ${PSEL.has(p.id) ? "checked" : ""}></td>` : ""}<td><div class="co">${h(prodLabel(p))}</div>${p.active ? "" : `<span class="badge bad">${L("Band", "Inactive")}</span>`}${p.notes ? `<div class="sub">${h(p.notes.slice(0, 160))}</div>` : ""}${p.quoted_n ? `<div class="sub qhint">${h(quotedHint(p))}</div>` : ""}</td><td>${h(p.category || "—")}</td><td class="mono">${h(p.hsn || "")}</td><td class="num">${h(p.gst_rate)}%</td><td class="num">${p.sell_price != null ? inr(p.sell_price) : "—"}</td>
       ${mgr ? `<td class="num">${c != null ? inr(c) : "—"}</td><td class="num">${mg != null ? `<span class="badge ${mg < 5 ? "bad" : mg < 10 ? "warn" : "good"}">${mg.toFixed(1)}%</span>` : "—"}</td><td class="sub">${b?.best_vendor ? `${h(b.best_vendor)} · ${inr(b.best_price)} · ${h(ago(b.best_at))}` : "—"}</td><td><button class="btn ghost icon sm pdel" data-pdx="${p.id}" title="Delete" aria-label="Delete ${h(prodLabel(p))}">${ic("trash")}</button></td>` : ""}</tr>`; }).join("")}
-    </tbody></table>${rows.length > TBL_MAX ? `<p class="mu" style="padding:10px 14px;margin:0;font-size:12.5px">${L(`Pehle ${TBL_MAX} dikhaye — baaki ke liye search ya category chuno`, `Showing the first ${TBL_MAX} — search or pick a category for the rest`)} (${num(rows.length)})</p>` : ""}`}</div></div>`}
+    </tbody></table>${rows.length > TBL_MAX ? `<p class="mu" style="padding:10px 14px;margin:0;font-size:12.5px">${L(`Pehle ${TBL_MAX} dikhaye — baaki ke liye search ya category chuno`, `Showing the first ${TBL_MAX} — search or pick a category for the rest`)} (${num(rows.length)})</p>` : ""}`}</div></div>`}`;
+  if (listOnly) { $("#pcount", el).textContent = count; $("#pbody", el).innerHTML = list; }
+  else el.innerHTML = `<div class="pg-head"><div class="seg" role="tablist" aria-label="View"><button class="seg-b ${view === "cat" ? "on" : ""}" role="tab" aria-selected="${view === "cat"}" data-pv="cat">▦ ${L("Catalogue", "Catalogue")}</button><button class="seg-b ${view === "tbl" ? "on" : ""}" role="tab" aria-selected="${view === "tbl"}" data-pv="tbl">☰ ${L("Price list", "Price list")}</button></div>
+    <div class="pg-acts">
+    ${mgr && view === "tbl" ? `<button class="btn danger" id="pbulk" ${PSEL.size ? "" : "hidden"}>${ic("trash")} ${L("Selected delete", "Delete selected")} <span id="pbn">(${PSEL.size})</span></button>` : ""}
+    ${isAdmin() ? `<button class="btn" id="perpi" title="${h(L("ERP reader ki CSV se purani ERP quotations ke asli items + product description", "Real items of the old ERP quotations + product descriptions, from the ERP reader CSV"))}">${ic("upload")} ${L("ERP items", "ERP items")}</button>` : ""}${mgr ? `<button class="btn" id="perp" title="${h(L("ERP se nikali product / vendor list ka Excel", "The product / vendor list Excel from the ERP"))}">${ic("upload")} ${L("ERP list", "ERP list")}</button><button class="btn" id="pimp">${ic("upload")} CSV import</button><button class="btn" id="pexp">${ic("download")} Export</button><button class="btn primary" id="padd">${ic("plus")} ${L("Product add karo", "Add product")}</button>` : ""}</div></div>
+  <div class="toolbar"><input class="input grow" id="pq" placeholder="${h(L("Product / brand / service search…", "Search product / brand / service…"))}" value="${h(el.dataset.pq || "")}"><span class="mu" id="pcount">${count}</span></div>
+  <div id="pbody">${list}</div>
   ${mgr ? `<p class="mu" style="font-size:12.5px">🔒 ${h(L("Cost, margin aur vendor prices sirf Admin/Manager ko dikhte hain. Sales team ko sirf selling price.", "Cost, margin and vendor prices are visible to Admin/Manager only. The sales team sees only the selling price."))}</p>` : ""}`;
-  const pq = $("#pq", el); let t;
-  pq.oninput = () => { clearTimeout(t); t = setTimeout(() => { el.dataset.pq = pq.value; viewProducts(el).then(() => { const n = $("#pq", el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
-  $$("[data-pv]", el).forEach((b) => b.onclick = () => { el.dataset.pv = b.dataset.pv; viewProducts(el); });
-  $$("[data-pc]", el).forEach((b) => b.onclick = () => { el.dataset.pc = b.dataset.pc; viewProducts(el); });
-  $$("[data-pcat]", el).forEach((b) => b.onclick = () => { el.dataset.pc = b.dataset.pcat; viewProducts(el).then(() => el.scrollIntoView({ block: "start" })); });
+  if (!listOnly) {
+    const pq = $("#pq", el); let t;
+    pq.oninput = () => { clearTimeout(t); t = setTimeout(() => { if (pq.isConnected) drawProducts(el, true); }, 140); };
+    if (typing) { pq.focus({ preventScroll: true }); pq.setSelectionRange(...typing); }
+    $$("[data-pv]", el).forEach((b) => b.onclick = () => { el.dataset.pv = b.dataset.pv; drawProducts(el); });
+  }
+  $$("[data-pc]", el).forEach((b) => b.onclick = () => { el.dataset.pc = b.dataset.pc; drawProducts(el, true); });
+  $$("[data-pcat]", el).forEach((b) => b.onclick = () => { el.dataset.pc = b.dataset.pcat; drawProducts(el, true); el.scrollIntoView({ block: "start" }); });
   if (!mgr) return;
-  $("#padd", el).onclick = () => productForm({}, () => viewProducts(el));
   $$("[data-padd]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); productForm({ category: b.dataset.padd, brand: b.dataset.brand || "" }, () => viewProducts(el)); });
   $$("[data-pid]", el).forEach((r) => r.onclick = () => productForm(PROD.find((p) => p.id === +r.dataset.pid), () => viewProducts(el)));
   // remove one (🗑 on the row / card) — the Undo toast comes up automatically
@@ -162,6 +171,8 @@ export async function viewProducts(el) {
     pall.checked = rows.length > 0 && rows.every((p) => PSEL.has(p.id));
     pall.onchange = () => { rows.forEach((p) => { if (pall.checked) PSEL.add(p.id); else PSEL.delete(p.id); }); $$("[data-psel]", el).forEach((c) => { c.checked = pall.checked; }); syncBulk(); };
   }
+  if (listOnly) return;                 // the buttons above the list are already wired
+  $("#padd", el).onclick = () => productForm({}, () => viewProducts(el));
   $("#pbulk", el)?.addEventListener("click", async () => {
     const ids = [...PSEL]; if (!ids.length) return;
     if (!(await confirmBox(L(`${ids.length} products delete karne hain? (Undo se wapas la sakte ho)`, `Delete ${ids.length} products? (you can Undo)`), "Delete"))) return;
@@ -384,11 +395,7 @@ export async function viewRenewals(el) {
     <p class="mu" style="font-size:12.5px">🔔 ${h(L("Expiry se 30, 15, 7 din pehle aur expiry ke din owner ko notification + task apne aap. Renewed dabao toh agla term (1 saal) apne aap ban jata hai, aur iska bina bheja draft quotation hat jata hai.", "Owners get a notification + task 30, 15 and 7 days before expiry and on the day. Mark Renewed to create the next 1-year term automatically — its unsent draft quotation is removed."))}</p>`;
   $$("[data-rf]", el).forEach((b) => b.onclick = () => { el.dataset.rf = b.dataset.rf; viewRenewals(el); });
   $("#rProd", el).onchange = (e) => { el.dataset.rp = e.target.value; viewRenewals(el); };
-  const si = $("#rSearch", el); let st = 0;
-  si.oninput = () => { clearTimeout(st); st = setTimeout(async () => {
-    el.dataset.rs = si.value; await viewRenewals(el);
-    const n = $("#rSearch", el); if (n) { n.focus(); const k = n.value.length; try { n.setSelectionRange(k, k); } catch { /* ignore */ } }
-  }, 350); };
+  wireSrch(el, "rSearch", (v) => { el.dataset.rs = v; return viewRenewals(el); }, 350);
   $("#rProdX", el)?.addEventListener("click", () => { el.dataset.rp = ""; viewRenewals(el); });
   $("#radd", el).onclick = () => renewalForm({}, () => viewRenewals(el));
   $("#rUp", el)?.addEventListener("click", () => import("./renup.js").then((x) => x.renewalUpload(() => viewRenewals(el))).catch(fail));
