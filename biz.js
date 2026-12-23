@@ -355,6 +355,7 @@ export async function viewRenewals(el) {
   // v276 smart search: words in any order — company, product, vendor, owner, notes, amount
   if (rs) data = srchFilter(data, rs, (r) => [leads.get(r.lead_id)?.company, r.product, r.vendor, r.notes, userName(r.owner_id), r.amount, r.kind]);
   const dFlag = await quoteDateFlags(data).catch(() => new Map());
+  const renSoon = addDays(today(), 90);      // "Renew" only near the expiry: a term just made (ending years later) can't be renewed again by mistake
   const stats = (allP || []).filter((r) => r.status === "active" && r.end_date <= addDays(today(), 30) && inProd(r));
   const ov = (stats || []).filter((r) => r.end_date < today()), wk = (stats || []).filter((r) => r.end_date >= today() && r.end_date <= addDays(today(), 7));
   el.innerHTML = `<div class="kpis">
@@ -379,7 +380,7 @@ export async function viewRenewals(el) {
         <button class="btn sm danger" data-rfix="${r.id}">${L("Quotation wali dates lagao", "Use the quotation's dates")}</button></div>` : ""}</td><td class="ph-hide">${h(RKIND.find((k) => k[0] === r.kind)?.[1] || r.kind)}</td>
       <td>${h(dOnly(r.end_date))}<div>${renBadge(r)}</div></td><td class="num">${r.amount != null ? inr(r.amount) : "—"}</td><td>${h(userName(r.owner_id))}</td>
       <td style="white-space:nowrap">${r.status === "unconfirmed" ? `<button class="btn sm primary" data-rok="${r.id}">✔ ${L("Haan, hai", "Yes, it's real")}</button> <button class="btn sm danger" data-rno="${r.id}">✕ ${L("Nahi hai", "Not a renewal")}</button>`
-        : r.status === "active" ? `<button class="btn sm" data-rmail="${r.id}" title="Email reminder">${ic("mail")}</button> <button class="btn sm" data-rwa="${r.id}" title="WhatsApp">${ic("wa")}</button> <button class="btn sm primary" data-rdone="${r.id}">✔ ${L("Renewed", "Renewed")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`}</div></div>
+        : r.status === "active" ? `<button class="btn sm" data-rmail="${r.id}" title="Email reminder">${ic("mail")}</button> <button class="btn sm" data-rwa="${r.id}" title="WhatsApp">${ic("wa")}</button> ${r.end_date <= renSoon ? `<button class="btn sm primary" data-rdone="${r.id}" title="${h(L("Customer ne renew kar diya → agla term banao", "The customer has renewed → create the next term"))}">🔁 ${h(L("Renew karo", "Renew"))}</button>` : ""}` : ""}</td></tr>`; }).join("")}</tbody></table>`}</div></div>
     <p class="mu" style="font-size:12.5px">🔔 ${h(L("Expiry se 30, 15, 7 din pehle aur expiry ke din owner ko notification + task apne aap. Renewed dabao toh agla term (1 saal) apne aap ban jata hai, aur iska bina bheja draft quotation hat jata hai.", "Owners get a notification + task 30, 15 and 7 days before expiry and on the day. Mark Renewed to create the next 1-year term automatically — its unsent draft quotation is removed."))}</p>`;
   $$("[data-rf]", el).forEach((b) => b.onclick = () => { el.dataset.rf = b.dataset.rf; viewRenewals(el); });
   $("#rProd", el).onchange = (e) => { el.dataset.rp = e.target.value; viewRenewals(el); };
@@ -429,7 +430,7 @@ async function markRenewed(r, done) {
   // the next term was already made from this one → ask first, or the customer gets the same renewal twice
   if (r.renewed_to && !(await confirmBox(L(`"${r.product}" pehle hi renew ho chuka hai — agla term bana hua hai. Phir bhi ek aur banana hai?`, `"${r.product}" was already renewed — its next term exists. Make another one anyway?`), L("Haan, ek aur banao", "Yes, make another")))) return;
   const m = modal({
-    title: L("Renewal ho gaya ✔", "Mark as renewed ✔"),
+    title: L("🔁 Renew karo — agla term", "🔁 Renew — next term"),
     body: `<p>${h(r.product)}</p><div class="grid2"><div><label class="f">${L("Naya expiry", "New expiry")}</label><input class="input" type="date" id="nEnd" value="${h(addDays(r.end_date, 365))}"></div>
       <div><label class="f">${L("Amount", "Amount")} ₹</label><input class="input" type="number" min="0" id="nAmt" value="${h(r.amount ?? "")}"></div></div>`,
     foot: `<button class="btn danger" id="nLost">${L("Lost (renew nahi kiya)", "Lost (not renewed)")}</button><span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="nOk">Save</button>`,
