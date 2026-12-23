@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-quotes.js · Quotations: list, editor, PDF, print (from main.js, loaded on first use)
 // =====================================================================
-import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, confirmBox, closeModal, modal, dt, friendly, srchOr } from "./core.js";
+import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, toastAction, confirmBox, closeModal, modal, dt, friendly, srchOr } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
@@ -554,6 +554,15 @@ async function quoteEditor(q0, { pf = null } = {}) {
       + `<div class="qf-row">${q.id && (isMgr() || q.owner_id === S.me.id) ? `<button class="btn ghost danger qf-del" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}" title="${h(L("Quotation delete karo", "Delete the quotation"))}">${ic("trash")} Delete</button><span class="qf-sep" aria-hidden="true"></span>` : ""}${q.id ? `<button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">${ic("copy")} Copy</button>${q.status !== "lost" ? `<button class="btn" id="qpf" title="${h(L("Customer ne kuch / saare items approve kiye → Proforma + mail", "Customer approved some / all items → Proforma + mail"))}">${ic("receipt")} Proforma</button><button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">${ic("clipboard")} OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">${ic("box")} ${L("Order banao", "Create order")}</button>` : ""}` : ""}<span class="qf-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="qsave">Save</button></span></div>`,
   });
   const hooks = { items: () => {} };
+  const redraw = () => { const a = document.activeElement, i = a?.dataset?.i, k = a?.dataset?.k; drawItems(); if (i && k) $(`[data-i="${i}"][data-k="${k}"]`, m)?.focus(); };   // the field being typed in keeps the focus
+  // was → now: is it a different product (not just the same name tidied up)? products from the list compare by id, typed names by likeness
+  const pairs = (x) => { const t = String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
+  const otherProduct = (was, now, p) => {
+    if (!String(was || "").trim()) return false;
+    if (!String(now || "").trim()) return true;
+    const wp = findProduct(was); if (wp && p) return wp.id !== p.id;
+    const a = pairs(was), b = pairs(now); return 2 * [...a].filter((x) => b.has(x)).length < 0.7 * (a.size + b.size);
+  };
   const amtHtml = (it) => inr(r2((+it.qty || 0) * (+it.price || 0))) + (it.opt ? `<div class="opt-tag">Optional</div>` : "");
   const syncTicks = () => {
     const n = q.items.filter((x) => !x.opt).length, all = $("#qall", m);
@@ -616,7 +625,13 @@ async function quoteEditor(q0, { pf = null } = {}) {
     if (e.target.id === "qall") { const on = e.target.checked; q.items.forEach((x) => { if (on) delete x.opt; else x.opt = true; }); drawItems(); return; }
     if (e.target.dataset.k === "tax") { q.items[+e.target.dataset.i].tax = +e.target.value; drawTotals(); }
     if (e.target.dataset.k === "desc") {      // picked from the product list → fill HSN, GST and price
-      const it = q.items[+e.target.dataset.i], p = findProduct(e.target.value);
+      const it = q.items[+e.target.dataset.i], p = findProduct(e.target.value), box = e.target;
+      // product removed / another one put in its place → the old product's description goes with it (defaultValue = the name before this change)
+      if (it.details && otherProduct(box.defaultValue, box.value, p)) {
+        const old = it.details; it.details = ""; setTimeout(redraw, 0);
+        toastAction(L("Purane product ka description hata diya", "The old product's description was removed"), L("Wapas lao", "Undo"), () => { if (q.items.includes(it) && m.isConnected) { it.details = old; drawItems(); } }, 10000);
+      }
+      box.defaultValue = box.value;
       if (p && (it._pid !== p.id)) {
         it._pid = p.id; if (!it.hsn) it.hsn = p.hsn || ""; it.tax = +p.gst_rate; it.unit = p.unit || it.unit || "";
         if (!it.details && p.notes) it.details = p.notes;
@@ -625,7 +640,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
         if (!+it.price && p.sell_price != null) it.price = +p.sell_price;
         // no list price → what it was last quoted at (to anyone) in the ERP + CRM quotations
         if (!+it.price && p.quoted_last) { it.price = +p.quoted_last; it._hint ||= quotedHint(p).replace(/^📈 /, ""); }
-        setTimeout(drawItems, 0);
+        setTimeout(redraw, 0);
       }
       else { drawTotals(); hooks.items(); }
     }
