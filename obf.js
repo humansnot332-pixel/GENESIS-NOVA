@@ -139,7 +139,7 @@ export async function openObf(id, done) {
       ${edit && isMgr() ? `<button type="button" class="btn sm ghost" id="obSug" style="margin-top:6px">💡 ${L("Vendor price list se cost bharo", "Fill costs from the vendor price list")}</button>` : ""}</div>
     <div class="obf-foot sec">
       <div class="obf-box"><b>${L("Customer details", "Customer details")}</b>
-        <label class="f">Vendor PO</label>${inp("vendor_po", o.vendor_po, 'maxlength="200" placeholder="${h(L("Hamara PO vendor ko (baad mein bhi)", "Our PO to the vendor (can be added later)"))}"')}
+        <label class="f">Vendor PO</label>${inp("vendor_po", o.vendor_po, `maxlength="200" placeholder="${h(L("Hamara PO vendor ko (baad mein bhi)", "Our PO to the vendor (can be added later)"))}"`)}
         <div class="obf-auto"><span>${L("Purana baaki (Previous O/S)", "Previous O/S")}</span><b${+o.prev_outstanding > 0 ? ' class="m-bad"' : ""}>${inr(o.prev_outstanding || 0)}</b></div>
         <div class="obf-auto"><span>${L("Payment history (CRM se)", "Payment history (from the CRM)")}</span><b>${h(o.payment_history || "—")}</b></div>
         <label class="f">${L("Payment note", "Payment note")}</label><textarea class="input" data-o="payment_note" rows="2" maxlength="1000"${dis}>${h(o.payment_note || "")}</textarea>

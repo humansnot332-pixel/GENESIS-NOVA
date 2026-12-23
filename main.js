@@ -586,6 +586,10 @@ function route() {
   // a link to one lead / quotation (notification, search, bell): open it right away, the list loads behind it
   if (S.params.id && S.route === "leads") openLead(+S.params.id);
   if (S.params.id && S.route === "quotes") ACT.quote({ dataset: { id: S.params.id } });
+  // first visit since the CRM was opened: show this device's saved copy while the fresh data is on its way (slow net → no empty page)
+  if (!cached && !S.params.id && SNAP_FIRST[S.route]) { const uid = S.me.id, ok = SNAP_FIRST[S.route];
+    SF.snapGet(uid, S.route).then((s) => { if (!s?.html || Date.now() - s.at > 7 * 864e5 || !ok(s.html) || S.me?.id !== uid || route.tok !== tok || !page.querySelector(":scope > .skel")) return;
+      page.innerHTML = s.html; page.classList.add("stale"); }).catch(() => {}); }
   const rt = S.route, t0 = performance.now(), run = () => { try { return Promise.resolve(VIEWS[rt](page, false, S.params)); } catch (e) { return Promise.reject(e); } };
   run().finally(barDone).then(() => {
     page.classList.remove("stale");
@@ -605,6 +609,8 @@ function route() {
     if (page.isConnected) SF.pageFallback(page, rt, S.me?.id, e, () => route());
   });
 }
+// pages whose saved copy may be shown first: only the person's own file (Documents tab) and the RFQ inbox — no totals or lists an access change could alter
+const SNAP_FIRST = { myfile: (html) => /data-tab="documents" class="on"/.test(html), rfqs: () => true };
 addEventListener("hashchange", route);
 // shown while a page loads for the first time: grey bars in the shape of a toolbar + table
 const SKELETON = `<div class="skel" aria-busy="true" aria-label="Loading"><div class="sk-bar"><i></i><i></i><i></i></div>${'<div class="sk-row"><i></i><i></i><i></i><i></i></div>'.repeat(7)}</div>`;

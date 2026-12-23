@@ -123,10 +123,20 @@ let swBusyAt = -1e9;
 const swBusy = () => { swBusyAt = performance.now(); };
 navigator.serviceWorker?.addEventListener("controllerchange", swBusy);
 navigator.serviceWorker?.getRegistration?.().then((r) => r?.addEventListener("updatefound", swBusy), () => {});
+// where the time went: requests since the page was opened, when the last one ended, the slowest one (path only), the connection
+export function slowInfo(ms) {
+  try {
+    const now = performance.now(), t0 = now - ms;
+    const rs = performance.getEntriesByType("resource").filter((r) => r.startTime >= t0 - 50 && r.startTime <= now && /^(fetch|xmlhttprequest|script|link)$/.test(r.initiatorType));
+    const top = rs.slice().sort((x, y) => y.duration - x.duration)[0], last = Math.max(0, ...rs.map((r) => r.responseEnd - t0)), c = navigator.connection || {};
+    return `${rs.length} requests, last ended at ${Math.round(last)} ms` + (top ? `; slowest ${new URL(top.name).pathname.split("/").pop().slice(0, 40)} ${Math.round(top.duration)} ms` : "") + (c.rtt != null ? `; net ${c.effectiveType} rtt ${c.rtt} down ${c.downlink}` : "");
+  } catch { return null; }
+}
 export function slowPage(route, ms) {
   if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= performance.now() - ms - 500 || slowN >= 10) return;
+  const info = slowInfo(ms);
   const send = () => { if (swBusyAt >= performance.now() - ms - 30e3 || ++slowN > 10) return;
-    sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms) }).then(() => {}, () => {}); };
+    sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms), p_info: info }).then(() => {}, () => {}); };
   const sw = navigator.serviceWorker;
   if (!sw?.getRegistration) return send();
   sw.getRegistration().then((r) => { if (r?.installing || r?.waiting) swBusy(); send(); }, send);
