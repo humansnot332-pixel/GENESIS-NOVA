@@ -3221,3 +3221,16 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 @media (max-width: 760px) { .tk-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .tk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tk-busy .tk-sum, .tk-busy .tk-sec, .tk-busy .tk-hint, .tk-busy .card { opacity: .45; transition: opacity .15s; pointer-events: none; }
+
+/* Proforma card (v330): date, the customer's mail date, amount asked now */
+.deal-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.deal-opts label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.deal-opts label > span:first-child { font-size: 12px; font-weight: 650; color: var(--tx-2); }
+.deal-opts .input { height: 32px; }
+.deal-opts small { font-size: 11.5px; line-height: 1.3; }
+.deal-opts small q { font-style: italic; }
+.deal-opts small.bad-t { color: var(--bad); }
+.dl-pay { display: flex; gap: 6px; }
+.dl-pay select { flex: 1 1 auto; min-width: 0; }
+.dl-pay input { width: 92px; flex: none; }
+@media (max-width: 720px) { .deal-opts { grid-template-columns: 1fr; } }

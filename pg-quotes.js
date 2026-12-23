@@ -342,7 +342,7 @@ async function loadRenDrafts(el, seq) {
 }
 // Quotations → 📄 Proforma: the approved-items quotations made from customers' replies (same number as the quotation)
 async function loadProformas(el, seq) {
-  let q = sb.from("proformas").select("id, pi_no, picked, items, grand_total, status, sent_at, created_at, owner_id, lead_id, quotation_id, email_id, to_party", { count: "exact" })
+  let q = sb.from("proformas").select("id, pi_no, picked, items, grand_total, status, sent_at, created_at, owner_id, lead_id, quotation_id, email_id, to_party, pi_date, pay_amount, mail_at", { count: "exact" })
     .order("id", { ascending: false }).range(0, QF.n - 1);
   q = pfFilter(q);
   const { data, error, count } = await q;
@@ -1136,10 +1136,13 @@ async function quotePdfPrint(q) {
 HOOK.proformaPdf = async (pi, q, { mailAt = null } = {}) => {
   const day = (v) => (v ? niceDay(String(v).slice(0, 10)) : "");
   // a PROFORMA INVOICE (its own heading, date = the day it was made), against the quotation — only the approved lines
-  const piDay = String(pi.created_at || new Date().toISOString()).slice(0, 10);
+  const piDay = String(pi.pi_date || pi.created_at || new Date().toISOString()).slice(0, 10);
+  mailAt = pi.mail_at || mailAt;
+  const pay = +pi.pay_amount > 0 && +pi.pay_amount < +pi.grand_total ? +pi.pay_amount : 0;
   const doc = { ...q, quote_no: pi.pi_no || q.quote_no, quote_date: piDay, items: (pi.items || []).map(({ sr, ...it }) => ({ ...it, opt: false })), show_optional: false };
   const qd = q.quote_date ? niceDay(q.quote_date) : dOnly(q.created_at);
-  const ref = `Against our Quotation No. <b>${h(q.quote_no || "")}</b> dated ${h(qd)} — approved item${pi.picked.length > 1 ? "s" : ""} <b>${h(pi.picked.join(", "))}</b>${mailAt ? ", as per your mail of " + h(day(mailAt)) : ""}.`;
+  const ref = `Against our Quotation No. <b>${h(q.quote_no || "")}</b> dated ${h(qd)} — approved item${pi.picked.length > 1 ? "s" : ""} <b>${h(pi.picked.join(", "))}</b>${mailAt ? ", as per your mail of " + h(day(mailAt)) : ""}.`
+    + (pay ? ` <b>Advance payable now: ${h(inr(pay))}</b> (${Math.round((pay / +pi.grand_total) * 100)}% of the total ${h(inr(+pi.grand_total))} incl. GST).` : "");
   const rep = await quoteRep(q), L = officeLayout();
   const r = L ? await tplPdf(doc, L, { rep, ref, title: "PROFORMA INVOICE", noLabel: "Proforma No.", pdfTitle: "Proforma Invoice " + (doc.quote_no || "") })
     : await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });

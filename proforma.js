@@ -108,16 +108,20 @@ function mailBody(pi, q, hi) {
   const inc = mainItems(q);
   const lines = pi.picked.map((i) => { const it = inc[i - 1]; return it ? `${i}. ${it.desc} — ${it.qty} × ${inr(+it.price || 0)}` : ""; }).filter(Boolean).join("\n");
   const SIGN = "Best Regards,\n\n{{my_name}}\n{{my_designation}}\nGENESIS INFOSERVE PVT. LTD.\n{{my_email}}\n{{my_phone}}";
+  const pay = +pi.pay_amount > 0 && +pi.pay_amount < +pi.grand_total ? +pi.pay_amount : 0, pct = pay ? Math.round((pay / +pi.grand_total) * 100) : 0;
+  const totHi = `**Total: ${inr(+pi.grand_total)} (GST ke saath)**` + (pay ? `\n**Abhi advance: ${inr(pay)}** (total ka ${pct}%)` : "");
+  const totEn = `**Total: ${inr(+pi.grand_total)} (incl. GST)**` + (pay ? `\n**Advance payable now: ${inr(pay)}** (${pct}% of the total)` : "");
+  const asPer = pi.mail_at ? new Date(pi.mail_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
   return hi
-    ? `Namaste {{contact_name|Sir/Madam}},\n\nApproval ke liye dhanyavaad! Aapke approved items ka **Proforma Invoice** (quotation **${q.quote_no}** ke against) attach hai:\n\n${lines}\n\n**Total: ${inr(+pi.grand_total)} (GST ke saath)**\n\nPurchase Order ya payment bhej dijiye, hum order process kar dete hain — bank details proforma pe hain.\n\n${SIGN}`
-    : `Dear {{contact_name|Sir/Madam}},\n\nThank you for your approval. As per your mail, please find attached our **Proforma Invoice** for the approved items (against our quotation **${q.quote_no}**):\n\n${lines}\n\n**Total: ${inr(+pi.grand_total)} (incl. GST)**\n\nKindly send us your Purchase Order or arrange the payment so that we can process the order — our bank details are on the proforma.\n\n${SIGN}`;
+    ? `Namaste {{contact_name|Sir/Madam}},\n\nApproval ke liye dhanyavaad! ${asPer ? `Aapki ${asPer} ki mail ke hisaab se, a` : "A"}apke approved items ka **Proforma Invoice** (quotation **${q.quote_no}** ke against) attach hai:\n\n${lines}\n\n${totHi}\n\n${pay ? "Advance payment" : "Purchase Order ya payment"} bhej dijiye, hum order process kar dete hain — bank details proforma pe hain.\n\n${SIGN}`
+    : `Dear {{contact_name|Sir/Madam}},\n\nThank you for your approval. As per your mail${asPer ? ` of ${asPer}` : ""}, please find attached our **Proforma Invoice** for the approved items (against our quotation **${q.quote_no}**):\n\n${lines}\n\n${totEn}\n\nKindly send us your Purchase Order or arrange the ${pay ? "advance " : ""}payment so that we can process the order — our bank details are on the proforma.\n\n${SIGN}`;
 }
 
 /** the mail with the approved-items quotation attached; once it is sent the quotation is WON (proforma_sent) */
 export function proformaMail({ pi, q, lead, reply = null, rfq = null, mailAt = null, hi = false, openComposer, refresh }) {
   openComposer({ channel: "email", ...(reply ? { reply } : {}), lead, rfq: rfq || undefined,
     draft: { body: mailBody(pi, q, hi), ...(reply ? {} : { subject: `Proforma Invoice – Quotation ${q.quote_no} – Genesis Infoserve` }) },
-    attach: { name: `Proforma Invoice ${q.quote_no}.pdf`, line: false, make: () => HOOK.proformaPdf(pi, q, { mailAt: mailAt || reply?.created_at || null }) },
+    attach: { name: `Proforma Invoice ${q.quote_no}.pdf`, line: false, make: () => HOOK.proformaPdf(pi, q, { mailAt: pi.mail_at || mailAt || reply?.created_at || null }) },
     onSent: async () => {
       const { error } = await sb.rpc("proforma_sent", { p_id: pi.id });
       if (error) return fail(error);
@@ -163,6 +167,21 @@ export async function drawDeal(box, ctx) {
   let q = ranked[0], P = pickOf(q);
   if (!P.pick.length) return false;              // not an approval / choice of lines → nothing to suggest
   let sel = new Set(P.pick);
+  // 📅 proforma date · 📨 the customer's mail date (the reply mail, else their latest mail on this lead / quotation) · 💰 amount now
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), ymd = (v) => v ? new Date(v).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "";
+  const O = { date: today, mail: ymd(r?.created_at), mailAuto: r ? "reply" : "", mode: "full", pct: 50, amt: "" };
+  if (!r) {
+    const mq = sb.from("email_messages").select("created_at, subject").eq("direction", "in").order("created_at", { ascending: false }).limit(1);
+    (lead ? mq.eq("lead_id", lead.id) : mq.eq("quote_id", ranked[0].id)).then(({ data }) => {
+      const m0 = data?.[0]; if (!m0 || O.mailTouched) return;
+      O.mail = ymd(m0.created_at); O.mailAuto = "found"; O.mailSub = m0.subject || "";
+      const inp = $("#dlMail", box); if (inp) { inp.value = O.mail; const hn = $("#dlMailH", box); if (hn) hn.innerHTML = mailHint(); }
+    }, () => {});
+  }
+  const mailHint = () => O.mailAuto === "reply" ? L("is mail ki date", "this mail's date") : O.mailAuto === "found" ? `✨ ${L("customer ki aakhri mail se", "from the customer's last mail")}${O.mailSub ? ` — <q>${h(O.mailSub.slice(0, 50))}</q>` : ""}` : L("khaali = PDF mein mail ka zikr nahi", "empty = no mail mentioned on the PDF");
+  const payOf = (grand) => O.mode === "adv" ? Math.round(grand * Math.min(Math.max(+O.pct || 0, 1), 100) / 100) : O.mode === "amt" ? Math.round((+O.amt || 0) * 100) / 100 : grand;
+  const optsOf = (grand) => { const pay = payOf(grand);
+    return { pi_date: O.date || today, mail_at: O.mail ? O.mail + "T12:00:00+05:30" : null, pay_amount: pay > 0 && pay < grand ? pay : null, bad: !(pay > 0 && pay <= grand) }; };
   const piq = sb.from("proformas").select("id, pi_no, picked, grand_total, status, quotation_id, created_at, items").order("id", { ascending: false }).limit(10);
   const { data: old } = await (lead ? piq.eq("lead_id", lead.id) : piq.in("quotation_id", ranked.map((x) => x.id)));
 
@@ -181,6 +200,14 @@ export async function drawDeal(box, ctx) {
           : `<span class="mu" style="margin-left:auto;font-size:12.5px">${h(q.quote_no)}</span>`}</div>
       <div class="deal-why">${h(why)}${P.said ? ` — <q>${h(P.said)}</q>` : ""} ${P.how === "manual" ? "" : ` <span class="mu">· ${L("galat ho toh tick badal do", "tick / untick to correct it")}</span>`}</div>
       <div class="deal-lines">${inc.map((it, i) => `<label class="deal-line ${sel.has(i + 1) ? "on" : ""}"><input type="checkbox" data-dl="${i + 1}" ${sel.has(i + 1) ? "checked" : ""}><span class="dl-sr">#${i + 1}</span><span>${h(it.desc)} <span class="mu">· ${h(it.qty)} × ${h(inr(+it.price || 0))}</span></span><span class="amt">${h(inr(lineAmt(it)))}</span></label>`).join("")}</div>
+      <div class="deal-opts">
+        <label><span>📅 ${L("Proforma date", "Proforma date")}</span><input type="date" class="input" id="dlDate" value="${h(O.date)}" max="${h(ymd(Date.now() + 30 * 864e5))}" min="${h(ymd(Date.now() - 90 * 864e5))}"></label>
+        <label><span>📨 ${L("Customer ki mail ki date", "Customer's mail date")}</span><input type="date" class="input" id="dlMail" value="${h(O.mail)}" max="${h(today)}"><small class="mu" id="dlMailH">${mailHint()}</small></label>
+        <label><span>💰 ${L("Abhi kitna maangna hai", "Amount asked now")}</span><span class="dl-pay"><select class="input" id="dlMode">
+            <option value="full" ${O.mode === "full" ? "selected" : ""}>${L("Poora", "Full")}</option><option value="adv" ${O.mode === "adv" ? "selected" : ""}>${L("Advance %", "Advance %")}</option><option value="amt" ${O.mode === "amt" ? "selected" : ""}>${L("Amount ₹", "Amount ₹")}</option></select>
+          <input class="input" id="dlPct" type="number" min="1" max="100" step="1" value="${h(O.pct)}" ${O.mode === "adv" ? "" : "hidden"} aria-label="%">
+          <input class="input" id="dlAmt" type="number" min="1" step="1" value="${h(O.amt)}" placeholder="₹" ${O.mode === "amt" ? "" : "hidden"} aria-label="₹"></span><small class="mu" id="dlPayH"></small></label>
+      </div>
       <div class="deal-foot"><span class="sum">${sel.size} ${L("item", sel.size === 1 ? "item" : "items")} · ${h(inr(T.sub))} + GST = <b>${h(inr(T.grand))}</b></span><span class="sp"></span>
         <button type="button" class="btn sm" id="dlView" ${sel.size ? "" : "disabled"}>👁 ${L("Proforma dekho", "Preview")}</button>
         <button type="button" class="btn sm primary" id="dlGo" ${sel.size ? "" : "disabled"}>✉️ ${r ? L("Proforma + reply mail banao", "Make proforma + reply") : L("Proforma + mail banao", "Make proforma + mail")}</button></div>
@@ -188,18 +215,29 @@ export async function drawDeal(box, ctx) {
     $("#dlQ", box)?.addEventListener("change", (e) => { q = ranked.find((x) => x.id === +e.target.value) || q; P = pickOf(q); sel = new Set(P.pick); draw(); });
     $$("[data-dl]", box).forEach((c) => c.onchange = () => { c.checked ? sel.add(+c.dataset.dl) : sel.delete(+c.dataset.dl); draw(); });
     const pickNow = () => [...sel].sort((a, b) => a - b);
+    const payNote = () => { const o = optsOf(T.grand), hn = $("#dlPayH", box); if (!hn) return;
+      hn.textContent = o.bad ? L("Amount total se zyada ya 0 nahi ho sakta", "Can't be 0 or more than the total") : o.pay_amount ? L(`PDF / mail mein: abhi ${inr(o.pay_amount)} (total ${inr(T.grand)} ka ${Math.round(o.pay_amount / T.grand * 100)}%)`, `On the PDF / mail: ${inr(o.pay_amount)} now (${Math.round(o.pay_amount / T.grand * 100)}% of ${inr(T.grand)})`) : L(`Poora ${inr(T.grand)}`, `Full ${inr(T.grand)}`);
+      hn.classList.toggle("bad-t", o.bad); $("#dlGo", box).disabled = !sel.size || o.bad; $("#dlView", box).disabled = !sel.size || o.bad; };
+    $("#dlDate", box).onchange = (e) => { O.date = e.target.value || today; };
+    $("#dlMail", box).onchange = (e) => { O.mail = e.target.value; O.mailTouched = true; O.mailAuto = ""; $("#dlMailH", box).innerHTML = mailHint(); };
+    $("#dlMode", box).onchange = (e) => { O.mode = e.target.value; $("#dlPct", box).hidden = O.mode !== "adv"; $("#dlAmt", box).hidden = O.mode !== "amt"; if (O.mode === "amt" && !O.amt) { O.amt = String(Math.round(T.grand / 2)); $("#dlAmt", box).value = O.amt; } payNote(); (O.mode === "adv" ? $("#dlPct", box) : O.mode === "amt" ? $("#dlAmt", box) : null)?.focus(); };
+    $("#dlPct", box).oninput = (e) => { O.pct = e.target.value; payNote(); };
+    $("#dlAmt", box).oninput = (e) => { O.amt = e.target.value; payNote(); };
+    payNote();
     const show = async (pi) => { const tab = pdfTab();     // the viewer tab opens at the click (before any await)
-      try { const a = await HOOK.proformaPdf(pi, q, { mailAt: r?.created_at || null }); tab.show(a.blob, a.name); } catch (err) { tab.close(); throw err; } };
+      try { const a = await HOOK.proformaPdf(pi, q, { mailAt: pi.mail_at || r?.created_at || null }); tab.show(a.blob, a.name); } catch (err) { tab.close(); throw err; } };
     $("#dlView", box).onclick = (e) => busy(e.target, async () => {     // a preview: nothing is saved, no number is used
       const inc2 = mainItems(q), pk = pickNow(), T2 = totals(q, pk);
-      await show({ pi_no: q.quote_no, picked: pk, items: pk.map((i) => ({ ...inc2[i - 1], sr: i })), grand_total: T2.grand, created_at: new Date().toISOString() });
+      const o = optsOf(T2.grand);
+      await show({ pi_no: q.quote_no, picked: pk, items: pk.map((i) => ({ ...inc2[i - 1], sr: i })), grand_total: T2.grand, created_at: new Date().toISOString(), pi_date: o.pi_date, pay_amount: o.pay_amount, mail_at: o.mail_at });
     });
     $("#dlGo", box).onclick = (e) => busy(e.target, async () => {
       if (lead && ctx.ensureWork && !(await ctx.ensureWork("lead", lead))) return;
-      const { data: pi, error } = await sb.rpc("proforma_make", { p_quote: q.id, p_pick: pickNow(), p_email: r?.id ?? null });
+      const o = optsOf(T.grand); if (o.bad) return toast(L("Amount total se zyada ya 0 nahi ho sakta", "The amount can't be 0 or more than the total"), true);
+      const { data: pi, error } = await sb.rpc("proforma_make", { p_quote: q.id, p_pick: pickNow(), p_email: r?.id ?? null, p_date: o.pi_date, p_pay: o.pay_amount, p_mail_at: r ? null : o.mail_at });
       if (error) throw error;
       toast(L(`🧾 Proforma (quotation ${q.quote_no}, item ${pi.picked.join(", ")}) tayyar — mail mein PDF lagi hai. Bhejte hi quotation Won ho jayegi.`, `🧾 Proforma (quotation ${q.quote_no}, item${pi.picked.length > 1 ? "s" : ""} ${pi.picked.join(", ")}) ready — the mail has the PDF. Sending it marks the quotation Won.`), false, 7000);
-      proformaMail({ pi, q, lead: lead || undefined, reply: r, rfq: r?.rfqs, mailAt: r?.created_at || null, hi, openComposer: ctx.openComposer, refresh: ctx.refresh });
+      proformaMail({ pi, q, lead: lead || undefined, reply: r, rfq: r?.rfqs, mailAt: pi.mail_at || r?.created_at || null, hi, openComposer: ctx.openComposer, refresh: ctx.refresh });
     });
     $$("[data-dlo]", box).forEach((a) => a.onclick = (e) => { e.preventDefault(); const p = (old || []).find((x) => x.id === +a.dataset.dlo); if (p) show(p).catch(fail); });
   };
