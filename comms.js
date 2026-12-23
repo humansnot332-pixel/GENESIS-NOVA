@@ -20,8 +20,9 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
 const splitEmails = (s) => String(s || "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
-// ---- CC: type a letter or two → people to pick (team, this customer, people already mailed); many CCs as chips
-let ccPeopleP = null, ccPeopleAt = 0;
+// ---- To / CC: type a letter or two → people to pick (team, customers, people already mailed); many people as chips
+// Every list is loaded once (5 min) and searched in the browser, so suggestions appear while typing.
+let ccPeopleP = null, ccPeopleAt = 0, custP = null, custAt = 0, custKey = "";
 function ccPeople() {      // people this user has mailed / heard from (once per 5 minutes)
   if (ccPeopleP && Date.now() - ccPeopleAt < 300e3) return ccPeopleP;
   ccPeopleAt = Date.now();
@@ -36,30 +37,58 @@ function ccPeople() {      // people this user has mailed / heard from (once per
     }, () => []);
   return ccPeopleP;
 }
-function ccPicker(m, { lead, rfq } = {}) {
-  const box = $("#cCcBox", m), inp = $("#cCcIn", m), list = $("#cCcList", m), hid = $("#cCc", m); if (!box) return;
+// customers with an email this user may mail — the same rule as the lead page (full contact only for the lock holder /
+// a manager): a manager gets every customer, everyone else the leads locked to them. ~10k rows → 1,000-row pages, 4 at a time.
+function custPeople() {
+  const key = `${S.me?.id}:${isMgr() ? 1 : 0}`;
+  if (custP && custKey === key && Date.now() - custAt < 300e3) return custP;
+  custAt = Date.now(); custKey = key;
+  const q = () => { let x = sb.from("leads").select("id, company, contact_name, email").not("email", "is", null).neq("email", "");
+    if (!isMgr()) x = x.eq("owner_id", S.me.id).or(`lock_until.is.null,lock_until.gt.${new Date().toISOString()}`);
+    return x; };
+  custP = (async () => {
+    const { count } = await q().select("id", { count: "exact", head: true });
+    const PAGE = 1000, pages = Math.min(Math.ceil((count || 0) / PAGE), 30), got = [];
+    let next = 0;
+    const one = async () => { while (next < pages) { const i = next++; const { data } = await q().order("id").range(i * PAGE, i * PAGE + PAGE - 1); got.push(...(data || [])); } };
+    await Promise.all([one(), one(), one(), one()]);
+    const out = new Map();
+    got.forEach((l) => splitEmails(l.email).forEach((e) => { e = e.toLowerCase(); if (EMAIL_RE.test(e) && !out.has(e)) out.set(e, { email: e, name: l.contact_name || "", co: l.company || "", src: "cust" }); }));
+    return [...out.values()];
+  })().catch(() => { custAt = 0; return []; });
+  return custP;
+}
+// one chip box: ids = { box, inp, list, hid } · other = the hidden input of the other box (a person isn't offered twice)
+function emailPicker(m, ids, { lead, rfq, other, init = "" } = {}) {
+  const box = $("#" + ids.box, m), inp = $("#" + ids.inp, m), list = $("#" + ids.list, m), hid = $("#" + ids.hid, m); if (!box) return;
   const chosen = [];
   let pool = [], hits = [], sel = 0;
+  const PH = ids.ph || L("Naam, company ya email likho…", "Type a name, company or email…");
   const base = () => {
     const p = new Map(), add = (x) => { const e = String(x.email || "").trim().toLowerCase(); if (EMAIL_RE.test(e) && !p.has(e)) p.set(e, { ...x, email: e }); };
     (S.team || []).filter((u) => u.active && u.email).forEach((u) => add({ email: u.email, name: u.full_name, src: "team", u }));
-    [lead?.email, rfq?.email].forEach((e) => e && add({ email: e, name: lead?.contact_name || rfq?.contact_name || lead?.company || "", src: "lead" }));
+    [lead, rfq].forEach((x) => x?.email && splitEmails(x.email).forEach((e) => add({ email: e, name: x.contact_name || "", co: x.company || "", src: "lead" })));
     return p;
   };
+  const merge = (more) => { const p = base(); [...pool, ...more].forEach((x) => { if (!p.has(x.email)) p.set(x.email, x); }); pool = [...p.values()]; if (!list.hidden) find(); else if (chosen.length) draw(); };
   pool = [...base().values()];
-  ccPeople().then((ppl) => { const p = base(); ppl.forEach((x) => { if (!p.has(x.email)) p.set(x.email, x); }); pool = [...p.values()]; if (!list.hidden) find(); });
+  ccPeople().then(merge); custPeople().then(merge);
   const sync = () => { hid.value = chosen.join(", "); };
+  const label = (x, e) => x?.name ? x.name.split(" ")[0] + (x.co && !x.u ? " · " + x.co : "") : x?.co ? x.co : e;   // "Rohan · Helix Architect" (two Rohans stay apart)
   const draw = () => {
     $$(".ccchip", box).forEach((c) => c.remove());
-    chosen.forEach((e, i) => {
+    chosen.forEach((e) => {
       const who = pool.find((x) => x.email === e), c = document.createElement("span");
-      c.className = "ccchip"; c.title = e;
-      c.innerHTML = `${who?.u ? avatar(who.u, 18) : ""}<span>${h(who?.name ? who.name.split(" ")[0] : e)}</span><button type="button" aria-label="${h(L("Hatao", "Remove"))} ${h(e)}">×</button>`;
-      c.querySelector("button").onclick = (ev) => { ev.stopPropagation(); chosen.splice(i, 1); draw(); sync(); inp.focus(); };
+      c.className = "ccchip"; c.title = e; c.dataset.e = e;
+      c.innerHTML = `${who?.u ? avatar(who.u, 18) : ""}<span>${h(label(who, e))}</span><button type="button" aria-label="${h(L("Hatao", "Remove"))} ${h(e)}">×</button>`;
       box.insertBefore(c, inp);
     });
-    inp.placeholder = chosen.length ? "" : L("Naam ya email likho…", "Type a name or email…");
+    inp.placeholder = chosen.length ? "" : PH;
   };
+  const remove = (e) => { const i = chosen.indexOf(e); if (i < 0) return; chosen.splice(i, 1); box.querySelector(`.ccchip[data-e="${CSS.escape(e)}"]`)?.remove(); inp.placeholder = chosen.length ? "" : PH; sync(); };
+  // one listener for every chip's ×: pointerdown (not click) so it goes at once, and the input keeps the focus
+  box.addEventListener("pointerdown", (ev) => { const b = ev.target.closest(".ccchip button"); if (!b) return; ev.preventDefault(); ev.stopPropagation(); remove(b.parentElement.dataset.e); inp.focus(); });
+  box.addEventListener("click", (ev) => { if (ev.target === box) inp.focus(); });
   const addEmail = (e) => {
     e = String(e || "").trim().replace(/[<>]/g, "").toLowerCase();
     if (!EMAIL_RE.test(e)) return false;
@@ -70,15 +99,21 @@ function ccPicker(m, { lead, rfq } = {}) {
   const find = () => {
     const q = inp.value.trim().toLowerCase();
     if (!q) return close();
-    const to = splitEmails($("#cTo", m)?.value).map((x) => x.toLowerCase());
-    const rank = (x) => { const n = x.name.toLowerCase(), e = x.email;
-      const s = n.startsWith(q) || e.startsWith(q) ? 0 : n.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : n.includes(q) || e.includes(q) ? 2 : 9;
-      return s + (x.src === "team" ? 0 : x.src === "lead" ? 0.2 : 0.5); };
-    hits = pool.filter((x) => !chosen.includes(x.email) && !to.includes(x.email)).map((x) => [rank(x), x]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, x]) => x);
+    const taken = new Set([...chosen, ...splitEmails(other ? $("#" + other, m)?.value : "").map((x) => x.toLowerCase())]);
+    // every word typed must match the name, company or email (any order: "helix rohan")
+    const qw = q.split(/\s+/).filter(Boolean);
+    const one = (w, n, c, e) => n.startsWith(w) || e.startsWith(w) || c.startsWith(w) ? 0 : (" " + n).includes(" " + w) || (" " + c).includes(" " + w) ? 1 : n.includes(w) || e.includes(w) || c.includes(w) ? 2 : 9;
+    const rank = (x) => { const n = (x.name || "").toLowerCase(), c = (x.co || "").toLowerCase(), e = x.email;
+      let s = 0; for (const w of qw) { const r = one(w, n, c, e); if (r === 9) return 9; s = Math.max(s, r); }
+      return s + (x.src === "team" ? 0 : x.src === "lead" ? 0.1 : x.src === "mail" ? 0.3 : 0.5); };
+    const scored = [];
+    for (const x of pool) { if (taken.has(x.email)) continue; const r = rank(x); if (r < 9) scored.push([r, x]); }
+    hits = scored.sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, x]) => x);
     const raw = EMAIL_RE.test(q) && !hits.some((x) => x.email === q);
     sel = 0;
-    list.innerHTML = hits.map((x, i) => `<div class="ccopt ${i === sel ? "on" : ""}" role="option" data-i="${i}">${x.u ? avatar(x.u, 28) : `<span class="ccav">${h((x.name || x.email)[0].toUpperCase())}</span>`}
-        <span class="ccm"><b>${h(x.name || x.email.split("@")[0])}</b><small>${h(x.email)}</small></span><span class="badge">${x.src === "team" ? "Team" : x.src === "lead" ? L("Customer", "Customer") : L("Mail kiya", "Mailed")}</span></div>`).join("")
+    const tag = (x) => x.src === "team" ? "Team" : x.src === "lead" ? L("Ye customer", "This customer") : x.src === "cust" ? L("Customer", "Customer") : L("Mail kiya", "Mailed");
+    list.innerHTML = hits.map((x, i) => `<div class="ccopt ${i === sel ? "on" : ""}" role="option" data-i="${i}">${x.u ? avatar(x.u, 28) : `<span class="ccav">${h((x.name || x.co || x.email)[0].toUpperCase())}</span>`}
+        <span class="ccm"><b>${h(x.name || x.co || x.email.split("@")[0])}</b><small>${h(x.email)}${x.co && x.name ? " · " + h(x.co) : ""}</small></span><span class="badge">${tag(x)}</span></div>`).join("")
       + (raw ? `<div class="ccopt ${hits.length ? "" : "on"}" role="option" data-raw="1"><span class="ccav">＋</span><span class="ccm"><b>${h(q)}</b><small>${L("Ye email add karo", "Add this email")}</small></span></div>` : "")
       || `<div class="ccnone mu">${L("Koi nahi mila — poora email likho", "Nobody found — type the full email")}</div>`;
     list.hidden = false;
@@ -103,14 +138,15 @@ function ccPicker(m, { lead, rfq } = {}) {
       else toast(L("Poora email likho, jaise naam@company.com", "Type the full email, e.g. name@company.com"), true);
     }
     else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === "Backspace" && !inp.value && chosen.length) { chosen.pop(); draw(); sync(); }
+    else if (e.key === "Backspace" && !inp.value && chosen.length) remove(chosen[chosen.length - 1]);
   });
   inp.addEventListener("paste", (e) => {
     const t = e.clipboardData?.getData("text") || ""; if (!/[,;\s]/.test(t.trim())) return;
     e.preventDefault(); const bad = splitEmails(t).filter((x) => !addEmail(x)); inp.value = bad.join(" ");
   });
   inp.addEventListener("blur", () => setTimeout(() => { if (addEmail(inp.value)) inp.value = ""; close(); }, 120));
-  box.addEventListener("click", () => inp.focus());
+  splitEmails(init).forEach(addEmail);
+  return () => { if (addEmail(inp.value)) inp.value = ""; close(); };   // send pressed with a typed, not yet added email
 }
 const PROVIDERS = [["gmail", "Gmail"], ["outlook", "Outlook"], ["mailto", "Mail app"]];
 const INTENT = {
@@ -485,8 +521,9 @@ export async function openComposer(opts) {
       ${bulk ? `<label class="f">BCC (${bulkList.length}) — har company ko alag dikhega, ek doosre ka email nahi dikhega</label>
         <div class="script mono" style="max-height:72px;overflow:auto;font-size:12px">${h(bulkList.map((l) => l.email).join(", ")) || "Koi valid email nahi"}</div>
         ${bulk.length > bulkList.length ? `<div class="mu" style="font-size:12px">${bulk.length - bulkList.length} leads skip (email nahi hai)</div>` : ""}`
-      : `<div class="grid2"><div><label class="f" for="cTo">To</label><input class="input" id="cTo" value="${h(to)}" placeholder="name@company.com" autocomplete="off"></div>
-         <div><label class="f" for="cCcIn">CC (optional)</label><div class="ccbox" id="cCcBox"><input class="ccin" id="cCcIn" autocomplete="off" placeholder="${h(L("Naam ya email likho…", "Type a name or email…"))}" aria-autocomplete="list" aria-controls="cCcList"></div>
+      : `<div class="grid2"><div><label class="f" for="cToIn">To</label><div class="ccbox" id="cToBox"><input class="ccin" id="cToIn" autocomplete="off" aria-autocomplete="list" aria-controls="cToList"></div>
+           <div class="cclist" id="cToList" role="listbox" hidden></div><input type="hidden" id="cTo"></div>
+         <div><label class="f" for="cCcIn">CC (optional)</label><div class="ccbox" id="cCcBox"><input class="ccin" id="cCcIn" autocomplete="off" aria-autocomplete="list" aria-controls="cCcList"></div>
            <div class="cclist" id="cCcList" role="listbox" hidden></div><input type="hidden" id="cCc"></div></div>`}` : `
       <label class="f" for="cPh">WhatsApp number</label><select class="input" id="cPh">${phones.map((p) => `<option value="${h(p)}">${h(p)}${isMobile(p) ? " · mobile" : " · landline?"}</option>`).join("") || "<option value=''>—</option>"}</select>`}
     ${prodOn ? `<div class="cprod" id="cProd"></div><div id="cProdPick" hidden style="margin-top:8px"></div>` : ""}
@@ -513,7 +550,9 @@ export async function openComposer(opts) {
       : `<button class="btn" id="cCopy">${ic("copy")} Copy</button><span style="flex:1"></span>
          <button class="btn" data-wa="web">WhatsApp Web</button><button class="btn primary" data-wa="app">${ic("wa")} WhatsApp kholo</button>`,
   });
-  if (isEmail && !bulk) ccPicker(m, { lead, rfq });
+  const flush = isEmail && !bulk ? [
+    emailPicker(m, { box: "cToBox", inp: "cToIn", list: "cToList", hid: "cTo" }, { lead, rfq, other: "cCc", init: to }),
+    emailPicker(m, { box: "cCcBox", inp: "cCcIn", list: "cCcList", hid: "cCc" }, { lead, rfq, other: "cTo" })] : [];
   const body = $("#cBody", m), sub = $("#cSub", m);
   const full = () => (isEmail ? withSignature(body.value) : body.value);
   if (isEmail) {
@@ -688,6 +727,7 @@ export async function openComposer(opts) {
   // ---- EMAIL ----
   $$("[data-send]", m).forEach((btn) => btn.addEventListener("click", () => {
     const provider = btn.dataset.send;
+    flush.forEach((f) => f?.());
     const subject = (sub?.value || "").trim(), text = fillTemplate(full(), ctx);
     let toList = bulk ? [] : splitEmails($("#cTo", m).value), cc = bulk ? [] : splitEmails($("#cCc", m).value);
     const bad = [...toList, ...cc].filter((e) => !EMAIL_RE.test(e));
