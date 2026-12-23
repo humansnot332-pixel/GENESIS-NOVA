@@ -312,6 +312,7 @@ async function start() {
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
   setTimeout(launchSoon, 2500);                                          // "Introducing PC Builder" once, for those who can open it
   warmPages();
+  setTimeout(() => { if (S.me && S.settings.fun_alert?.to === S.me.id) import("./funalert.js").then((m) => m.funAlert(S.settings.fun_alert, S.me)).catch(() => {}); }, 6000);
   const hrN = () => import("./hr.js").then((m) => m.hrNudge()).catch(() => {});   // My Documents: documents missing / offer to accept → menu badge
   setTimeout(hrN, 3500); timers.push(setInterval(() => !document.hidden && hrN(), 300e3));
   AV.syncAvatars().catch(() => {});

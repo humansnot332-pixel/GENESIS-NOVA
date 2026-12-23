@@ -3250,3 +3250,12 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .hr-fask { display: flex; flex-wrap: wrap; gap: 6px; }
 .hr-fask .btn svg { width: 14px; height: 14px; }
 .hr-fask .btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--line)); }
+
+/* one-time joke screen for one colleague (funalert.js) */
+.funal { position: fixed; inset: 0; z-index: 99999; display: grid; place-items: center; text-align: center; padding: 20px; background: #b91c1c; color: #fff; animation: funal 1s ease-in-out infinite alternate; }
+.funal h1 { margin: 0; font-size: clamp(48px, 13vw, 170px); line-height: 1.02; font-weight: 900; letter-spacing: -.02em; color: #fff; }
+.funal .fa-ic { font-size: clamp(56px, 10vw, 120px); line-height: 1; margin-bottom: 14px; }
+.funal p { font-size: 20px; margin: 14px 0 24px; }
+.funal.done { animation: none; background: #166534; } .funal.done h1 { font-size: clamp(36px, 7vw, 84px); }
+@keyframes funal { from { background: #b91c1c; } to { background: #d97706; } }
+@media (prefers-reduced-motion: reduce) { .funal { animation: none; } }
