@@ -426,6 +426,8 @@ async function renewalOutreach(r, channel) {
   openComposer({ channel, lead, stage: "renewal", vars: { product: r.product, due_date: dOnly(r.end_date) } });
 }
 async function markRenewed(r, done) {
+  // the next term was already made from this one → ask first, or the customer gets the same renewal twice
+  if (r.renewed_to && !(await confirmBox(L(`"${r.product}" pehle hi renew ho chuka hai — agla term bana hua hai. Phir bhi ek aur banana hai?`, `"${r.product}" was already renewed — its next term exists. Make another one anyway?`), L("Haan, ek aur banao", "Yes, make another")))) return;
   const m = modal({
     title: L("Renewal ho gaya ✔", "Mark as renewed ✔"),
     body: `<p>${h(r.product)}</p><div class="grid2"><div><label class="f">${L("Naya expiry", "New expiry")}</label><input class="input" type="date" id="nEnd" value="${h(addDays(r.end_date, 365))}"></div>
