@@ -253,12 +253,16 @@ function f16Section() {
 }
 function tabDocs() {
   const { docs } = F.d, B = DOC_BADGE(), mine = !F.hr;
-  const fileRow = (f) => `<li class="hr-f ${f.status}"><button type="button" class="hr-fn" data-a="view" data-id="${f.id}">${/^image\//.test(f.mime || "") ? "🖼" : "📄"} <span>${h(f.name)}</span></button>
-      <span class="mu">${h(size(f.size))} · ${h(dt(f.uploaded_at))}</span>
-      <span class="badge ${B[f.status][0]}">${h(f.status === "bad" ? L("Wapas bheja", "Sent back") : f.status === "ok" ? L("✓ Verified", "✓ Verified") : L("Check baaki", "To check"))}</span>
+  // one line per file: icon · name + size / date · actions. The card already shows the state, so a file shows its own only when there are more files.
+  const fileRow = (f, many) => { const img = /^image\//.test(f.mime || ""), tip = (a, b) => `title="${h(L(a, b))}" aria-label="${h(L(a, b))}"`;
+    const back = (txt) => `<button type="button" class="btn ${txt ? "" : "ghost icon "}sm" data-a="bad" data-id="${f.id}" ${tip("Wapas bhejo", "Send back")}>${ic("back")}${txt ? h(L("Wapas bhejo", "Send back")) : ""}</button>`;
+    const del = F.hr || (mine && f.status !== "ok"), ask = F.hr && f.status !== "ok";
+    return `<li class="hr-f hr-fr ${f.status}"><span class="hr-fi" aria-hidden="true">${ic(img ? "image" : "file")}</span>
+      <div class="hr-fm"><button type="button" class="hr-fn" data-a="view" data-id="${f.id}" title="${h(f.name)}"><span>${h(f.name)}</span></button>
+        <small><span>${h(size(f.size))} · ${h(dt(f.uploaded_at))}</span>${many ? `<span class="badge ${B[f.status][0]}">${h(f.status === "bad" ? L("Wapas bheja", "Sent back") : f.status === "ok" ? "✓ Verified" : L("Check baaki", "To check"))}</span>` : ""}</small></div>
+      <span class="hr-fa">${F.hr && f.status === "ok" ? back(false) : ""}${del ? `<button type="button" class="btn ghost icon sm" data-a="del" data-id="${f.id}" ${tip("Hatao", "Delete")}>${ic("trash")}</button>` : ""}</span>
       ${f.note ? `<span class="hr-note">💬 ${h(f.note)}</span>` : ""}
-      <span class="hr-fa">${F.hr ? `${f.status !== "ok" ? `<button type="button" class="btn sm ok" data-a="ok" data-id="${f.id}" title="${h(L("Sahi hai", "Verify"))}">✓ ${h(L("Sahi", "Verify"))}</button>` : ""}${f.status !== "bad" ? `<button type="button" class="btn sm" data-a="bad" data-id="${f.id}" title="${h(L("Wapas bhejo", "Send back"))}">✗ ${h(L("Wapas", "Send back"))}</button>` : ""}` : ""}
-      ${(F.hr || (mine && f.status !== "ok")) ? `<button type="button" class="btn ghost icon sm" data-a="del" data-id="${f.id}" aria-label="${h(L("Hatao", "Delete"))}">${ic("trash")}</button>` : ""}</span></li>`;
+      ${ask ? `<span class="hr-fask"><button type="button" class="btn sm ok" data-a="ok" data-id="${f.id}">${ic("ok")}${h(L("Sahi hai", "Verify"))}</button>${f.status !== "bad" ? back(true) : ""}</span>` : ""}</li>`; };
   return f16Section() + GROUPS().map(([g, gi, gt, gn]) => {
     const list = DOCS().filter((x) => x.g === g);
     return `<section class="hr-grp"><div class="hr-gh"><span>${gi}</span><b>${h(gt)}</b>${gn ? `<i>${h(gn)}</i>` : ""}</div><div class="hr-docs">${list.map((x) => {
@@ -266,7 +270,7 @@ function tabDocs() {
       return `<div class="hr-doc ${st} ${need && x.req ? "need" : ""}">
         <div class="hr-dh"><div><b>${h(x.t)}${x.req ? `<i class="hr-star" title="${h(L("Zaroori", "Required"))}">★</i>` : ""}</b>${x.d ? `<span>${h(x.d)}</span>` : ""}</div>
           <span class="badge ${B[st][0]}">${h(B[st][1])}</span></div>
-        ${files.length ? `<ul class="hr-fl">${files.map(fileRow).join("")}</ul>` : ""}
+        ${files.length ? `<ul class="hr-fl">${files.map((f) => fileRow(f, files.length > 1)).join("")}</ul>` : ""}
         <label class="btn sm hr-up ${files.length ? "" : "primary"}">${ic("upload")}${h(files.length ? L("Aur daalo", "Add another") : L("Upload", "Upload"))}<input type="file" class="sr" data-up="${x.k}" accept="image/*,application/pdf" multiple></label>
       </div>`;
     }).join("")}</div></section>`;
