@@ -3234,3 +3234,6 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .dl-pay select { flex: 1 1 auto; min-width: 0; }
 .dl-pay input { width: 92px; flex: none; }
 @media (max-width: 720px) { .deal-opts { grid-template-columns: 1fr; } }
+.deal-opts .dl-amc { grid-column: 1 / -1; }
+.deal-opts .dl-amc .dl-pay { max-width: 420px; }
+.dl-pay input.dl-ams { width: 150px; }

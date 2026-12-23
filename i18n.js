@@ -316,6 +316,7 @@ const D = [
   ["Aaj ka punch out ho chuka hai", "You've already punched out today"], ["Ye mail aapki nahi hai", "This mail isn't yours"],
   ["sirf admin ye import chala sakta hai", "only an admin can run this import"], ["ek baar mein 500 tak quotations bhejo", "send at most 500 quotations at a time"],
   ["ek baar mein 2000 tak products bhejo", "send at most 2000 products at a time"],
+  ["AMC period 1 se 60 mahine tak hi ho sakta hai", "The AMC period can be 1 to 60 months"],
   ["Proforma ki date aaj se 90 din pehle se 30 din aage tak hi ho sakti hai", "The proforma date can be at most 90 days back or 30 days ahead"],
   ["Amount total (GST ke saath) se zyada ya 0 nahi ho sakta", "The amount can't be 0 or more than the total (incl. GST)"],
   ["Sirf apni quotation revise kar sakte ho", "You can revise only your own quotation"], ["Ye push address sahi nahi hai", "This push address isn't valid"],

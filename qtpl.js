@@ -18,8 +18,8 @@ function termRows(q) {
   const rows = [["Valid till", q.date ? niceDay(plusDays(q.date, +q.validity_days || 7)) : ""], ["Payment terms", q.payment_terms], ["Delivery", q.delivery], ["Your reference", q.ref]];
   const a = q.amc;
   if (a?.start) {
-    const e = new Date(a.start + "T00:00:00"); e.setMonth(e.getMonth() + (+a.months || 12)); e.setDate(e.getDate() - 1);
-    rows.push(["AMC period", `${niceDay(a.start)} – ${niceDay(localDay(e))} (${+a.months || 12} months)`], ["Coverage", a.coverage], ["Preventive visits", a.pm], ["Standby", a.standby],
+    const e = new Date(a.start + "T00:00:00"), day = e.getDate(); e.setMonth(e.getMonth() + (+a.months || 12)); if (e.getDate() !== day) e.setDate(0); e.setDate(e.getDate() - 1);
+    rows.push(["AMC period", `${niceDay(a.start)} – ${niceDay(localDay(e))} (${+a.months || 12} month${+a.months === 1 ? "" : "s"})`], ["Coverage", a.coverage], ["Preventive visits", a.pm], ["Standby", a.standby],
       ["Billing", (a.billing || "") + (/monthly|quarterly/i.test(a.billing || "") && a.bill_day ? `, bill on day ${a.bill_day}` : "")]);
   }
   return rows.filter(([, v]) => v);

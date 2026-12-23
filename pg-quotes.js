@@ -40,16 +40,17 @@ const AMC_BILL = ["Yearly in advance", "Half-yearly in advance", "Quarterly in a
 const AMC_COVER = ["Comprehensive — spares + labour", "Non-comprehensive — labour only"];
 const niceDay = (s) => s ? new Date(s + (String(s).length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
 const addDaysIso = (s, n) => { const d = new Date((s || isoDay()) + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
-const amcEnd = (a) => { if (!a?.start) return ""; const d = new Date(a.start + "T00:00:00"); d.setMonth(d.getMonth() + (+a.months || 12)); d.setDate(d.getDate() - 1); return isoDay(d); };
+const amcEnd = (a) => { if (!a?.start) return ""; const d = new Date(a.start + "T00:00:00"), day = d.getDate(); d.setMonth(d.getMonth() + (+a.months || 12)); if (d.getDate() !== day) d.setDate(0); d.setDate(d.getDate() - 1); return isoDay(d); };   // 31 Jan + 1 month stays in February (same rule as the renewal the database makes)
+const AMC_BILL_BY = { 1: "Monthly in advance", 3: "Quarterly in advance", 6: "Half-yearly in advance" };   // the billing that fits a period (longer = yearly)
 const isAmcText = (t) => /(^|[^a-z])(amc|annual maintenance|maintenance contract|fms|facility management|resident engineer)([^a-z]|$)/i.test(t || "");
 // the commercial terms box (print + online page use the same rows)
 function quoteTermRows(q) {
   const rows = [["Quotation date", niceDay(q.quote_date || isoDay(new Date(q.created_at || Date.now())))],
     ["Valid till", niceDay(addDaysIso(q.quote_date || isoDay(new Date(q.created_at || Date.now())), +q.validity_days || 7))],
     ["Payment terms", q.payment_terms], ["Delivery", q.delivery], ["Your reference", q.ref]];
-  if (q.amc?.start) rows.push(["AMC period", `${niceDay(q.amc.start)} – ${niceDay(amcEnd(q.amc))} (${+q.amc.months || 12} months)`],
+  if (q.amc?.start) rows.push(["AMC period", `${niceDay(q.amc.start)} – ${niceDay(amcEnd(q.amc))} (${+q.amc.months || 12} month${+q.amc.months === 1 ? "" : "s"})`],
     ["Coverage", q.amc.coverage], ["Preventive visits", q.amc.pm], ["Standby", q.amc.standby],
-    ["Billing", q.amc.billing + (/monthly|quarterly/i.test(q.amc.billing || "") && q.amc.bill_day ? `, bill on day ${q.amc.bill_day}` : "")]);
+    ["Billing", (q.amc.billing || "") + (/monthly|quarterly/i.test(q.amc.billing || "") && q.amc.bill_day ? `, bill on day ${q.amc.bill_day}` : "")]);
   return rows.filter(([, v]) => v);
 }
 const W1 = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"], W2 = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
@@ -342,7 +343,7 @@ async function loadRenDrafts(el, seq) {
 }
 // Quotations → 📄 Proforma: the approved-items quotations made from customers' replies (same number as the quotation)
 async function loadProformas(el, seq) {
-  let q = sb.from("proformas").select("id, pi_no, picked, items, grand_total, status, sent_at, created_at, owner_id, lead_id, quotation_id, email_id, to_party, pi_date, pay_amount, mail_at", { count: "exact" })
+  let q = sb.from("proformas").select("id, pi_no, picked, items, grand_total, status, sent_at, created_at, owner_id, lead_id, quotation_id, email_id, to_party, pi_date, pay_amount, mail_at, amc", { count: "exact" })
     .order("id", { ascending: false }).range(0, QF.n - 1);
   q = pfFilter(q);
   const { data, error, count } = await q;
@@ -530,7 +531,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
     <div class="qamc sec" id="qamc" hidden><div class="qamc-h">🛠 AMC details <span class="lbl-hint">— ${L("quotation, OBF aur renewal reminder mein apne aap jaate hain", "go to the quotation, the OBF and the renewal reminder by themselves")}</span></div>
       <div class="qamc-g">
         <div><label class="f" for="amS">Start</label><input class="input" type="date" id="amS"></div>
-        <div><label class="f" for="amM">Period <span class="lbl-hint" id="amE"></span></label><select class="input" id="amM">${[3, 6, 12, 24, 36].map((n) => `<option value="${n}">${n} ${L("mahine", "months")}</option>`).join("")}</select></div>
+        <div><label class="f" for="amM">Period <span class="lbl-hint" id="amE"></span></label><select class="input" id="amM">${[1, 3, 6, 12, 24, 36].map((n) => `<option value="${n}">${n} ${n === 1 ? L("mahina", "month") : L("mahine", "months")}</option>`).join("")}</select></div>
         <div><label class="f" for="amC">Coverage</label><select class="input" id="amC">${AMC_COVER.map((x) => `<option>${h(x)}</option>`).join("")}</select></div>
         <div><label class="f" for="amP">Preventive visits</label><select class="input" id="amP">${AMC_PM.map((x) => `<option>${h(x)}</option>`).join("")}</select></div>
         <div><label class="f" for="amSb">Standby</label><select class="input" id="amSb"><option>Not applicable</option><option>Standby unit during repair</option></select></div>
@@ -832,6 +833,14 @@ async function quoteEditor(q0, { pf = null } = {}) {
     $("#amDW", m).hidden = !/monthly|quarterly/i.test($("#amB", m).value);
   };
   amcFill(); amcShow();
+  // the period picks the billing that fits it (1 month → monthly bill + monthly visit) until someone picks those by hand
+  let amBt = false, amPt = false;
+  $("#amB", m).addEventListener("change", () => { amBt = true; }); $("#amP", m).addEventListener("change", () => { amPt = true; });
+  $("#amM", m).addEventListener("change", (e) => {
+    const n = +e.target.value;
+    if (!amBt) $("#amB", m).value = AMC_BILL_BY[n] || AMC_BILL[0];
+    if (!amPt) $("#amP", m).value = n === 1 ? "Monthly" : q.amc?.pm || AMC_PM[0];
+  });
   $("#qamc", m).addEventListener("input", amcShow); $("#qamc", m).addEventListener("change", amcShow);
   const syncAuto = () => {
     const amc = amcOn(); $("#qamc", m).hidden = !amc;
@@ -1139,10 +1148,10 @@ HOOK.proformaPdf = async (pi, q, { mailAt = null } = {}) => {
   const piDay = String(pi.pi_date || pi.created_at || new Date().toISOString()).slice(0, 10);
   mailAt = pi.mail_at || mailAt;
   const pay = +pi.pay_amount > 0 && +pi.pay_amount < +pi.grand_total ? +pi.pay_amount : 0;
-  const doc = { ...q, quote_no: pi.pi_no || q.quote_no, quote_date: piDay, items: (pi.items || []).map(({ sr, ...it }) => ({ ...it, opt: false })), show_optional: false };
+  const doc = { ...q, quote_no: pi.pi_no || q.quote_no, quote_date: piDay, items: (pi.items || []).map(({ sr, ...it }) => ({ ...it, opt: false })), show_optional: false, amc: pi.amc || q.amc };
   const qd = q.quote_date ? niceDay(q.quote_date) : dOnly(q.created_at);
   const ref = `Against our Quotation No. <b>${h(q.quote_no || "")}</b> dated ${h(qd)} — approved item${pi.picked.length > 1 ? "s" : ""} <b>${h(pi.picked.join(", "))}</b>${mailAt ? ", as per your mail of " + h(day(mailAt)) : ""}.`
-    + (pay ? ` <b>Advance payable now: ${h(inr(pay))}</b> (${Math.round((pay / +pi.grand_total) * 100)}% of the total ${h(inr(+pi.grand_total))} incl. GST).` : "");
+    + (pay ? ` <b>${pi.amc?.months ? `Payable now for ${pi.amc.months} month${+pi.amc.months === 1 ? "" : "s"} (${h(niceDay(pi.amc.start))} – ${h(niceDay(amcEnd(pi.amc)))})` : "Advance payable now"}: ${h(inr(pay))}</b> (${Math.round((pay / +pi.grand_total) * 100)}% of the total ${h(inr(+pi.grand_total))} incl. GST).` : "");
   const rep = await quoteRep(q), L = officeLayout();
   const r = L ? await tplPdf(doc, L, { rep, ref, title: "PROFORMA INVOICE", noLabel: "Proforma No.", pdfTitle: "Proforma Invoice " + (doc.quote_no || "") })
     : await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });
