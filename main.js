@@ -40,6 +40,8 @@ const FX_NAMES = { network: "Live IT network", circuit: "Circuit board", globe: 
 const EYE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 let fx = null;
 const brandCache = () => { try { return JSON.parse(localStorage.getItem("crm_brand") || "{}"); } catch { return {}; } };
+// one-time joke screen for one colleague (funalert.js) — nothing is loaded for anyone else
+const funSoon = () => { if (S.me && S.settings?.fun_alert?.to === S.me.id) import("./funalert.js").then((m) => m.funAlert(S.settings.fun_alert, S.me)).catch(() => {}); };
 // ---------- PWA: installable app (only on https; never during local tests) ----------
 let installEvt = null;
 if ("serviceWorker" in navigator && location.protocol === "https:") {
@@ -312,7 +314,7 @@ async function start() {
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
   setTimeout(launchSoon, 2500);                                          // "Introducing PC Builder" once, for those who can open it
   warmPages();
-  setTimeout(() => { if (S.me && S.settings.fun_alert?.to === S.me.id) import("./funalert.js").then((m) => m.funAlert(S.settings.fun_alert, S.me)).catch(() => {}); }, 6000);
+  setTimeout(funSoon, 6000);
   const hrN = () => import("./hr.js").then((m) => m.hrNudge()).catch(() => {});   // My Documents: documents missing / offer to accept → menu badge
   setTimeout(hrN, 3500); timers.push(setInterval(() => !document.hidden && hrN(), 300e3));
   AV.syncAvatars().catch(() => {});
@@ -788,6 +790,7 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => loadAnnouncement())
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => badgesSoon(700))   // only my chats arrive (row rules)
     .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
+      if (p.new?.key === "fun_alert") { S.settings.fun_alert = p.new.value; return funSoon(); }   // reaches an open CRM without a refresh
       if (!["erp_access", "privacy"].includes(p.new?.key || p.old?.key)) return;
       accessKey = null; accessChanged(p.new?.updated_by !== S.me.id);
     })
