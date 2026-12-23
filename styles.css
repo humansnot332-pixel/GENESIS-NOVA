@@ -127,13 +127,21 @@ label.f { display: block; font-size: 12px; font-weight: 600; color: var(--tx-2);
 }
 .top h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: -.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top .sp { flex: 1; }
-.search-btn {
-  display: flex; align-items: center; gap: 8px; height: 34px; min-width: 240px; padding: 0 10px;
-  border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); color: var(--mu); cursor: pointer;
+.search-btn {   /* v327: pill, soft fill, teal on hover / focus, keycap shortcut */
+  display: flex; align-items: center; gap: 9px; height: 36px; min-width: 260px; max-width: 420px; flex: 0 1 380px; padding: 0 6px 0 13px;
+  border: 1px solid transparent; border-radius: 999px; background: var(--surface-2); color: var(--mu); cursor: pointer;
+  font: inherit; font-size: 13.5px; transition: background .15s, border-color .15s, box-shadow .15s, color .15s;
 }
-.search-btn svg { width: 16px; height: 16px; flex: none; }
-.search-btn span { white-space: nowrap; }
-.search-btn kbd { white-space: nowrap; margin-left: auto; font: 11px/1 inherit; border: 1px solid var(--line-2); border-radius: 4px; padding: 3px 5px; }
+.search-btn:hover { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); color: var(--tx-2); }
+.search-btn:focus-visible { outline: none; background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.search-btn svg { width: 16px; height: 16px; flex: none; transition: color .15s; }
+.search-btn:hover svg, .search-btn:focus-visible svg { color: var(--accent); }
+.search-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.search-btn kbd {
+  white-space: nowrap; margin-left: auto; flex: none; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; letter-spacing: .02em; color: var(--tx-2);
+  background: var(--surface); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 999px; padding: 5px 9px;
+}
+.search-btn:hover kbd { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-2)); }
 .menu-btn { display: none; }
 .top-me { display: none; }   /* phone: My profile from the top bar (the menu's own button is at its very bottom) */
 .top .top-me .av { pointer-events: none; }

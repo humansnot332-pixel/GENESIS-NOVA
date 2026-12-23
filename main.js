@@ -498,7 +498,7 @@ function renderShell() {
       <header class="top">
         <button class="btn ghost icon menu-btn" data-act="menu" aria-label="Menu">${ic("menu")}</button>
         <h1 id="title"></h1><div class="sp"></div>
-        <button class="search-btn" data-act="palette">${ic("search")}<span>${L("Kuch bhi dhoondo — lead, quotation, OBF…", "Search anything — leads, quotes, OBF…")}</span><kbd>Ctrl K</kbd></button>
+        <button class="search-btn" data-act="palette">${ic("search")}<span>${L("Kuch bhi dhoondo — lead, quotation, OBF…", "Search anything — leads, quotes, OBF…")}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘ K" : "Ctrl K"}</kbd></button>
         <a class="lockchip" id="lockChip" href="#/requests" hidden title="${h(L("Mere active locks / limit", "My active locks / limit"))}">🔒 <b>0</b><span>/150</span><em hidden></em></a>
         <button class="btn ghost icon" data-act="history" title="${L("Undo / Recent changes (Ctrl+Z)", "Undo / Recent changes (Ctrl+Z)")}" aria-label="Undo and recent changes">${ic("history")}</button>
         <button class="btn ghost icon bell" id="bellBtn" data-act="bell" aria-label="Notifications">🔔<span class="badge bad" id="bellBadge" hidden></span></button>
