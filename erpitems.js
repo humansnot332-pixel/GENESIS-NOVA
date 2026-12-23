@@ -18,7 +18,6 @@ const n0 = (n) => Number(n || 0).toLocaleString("en-IN");
 const num = (v) => { const x = parseFloat(String(v ?? "").replace(/[^0-9.\-]/g, "")); return Number.isFinite(x) ? x : 0; };
 const clean = (v) => { const x = String(v ?? "").replace(/\s+/g, " ").trim(); return /^(na|n\/a|none|null|-+)$/i.test(x) ? "" : x; };
 const key = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
-const PLACEHOLDER = "%ERP report mein %";   // both kinds of placeholder note; the server checks the exact text
 const UNIT = { number: "Nos", numbers: "Nos", nos: "Nos", no: "Nos", "measurement_val": "Nos", year: "Year", years: "Year", month: "Month", months: "Month" };
 
 // GST rate of one line: the "GST @18%" text, else tax ÷ taxable value, else 18
@@ -32,8 +31,17 @@ function taxOf(r) {
   }
   return 18;
 }
+// the rate: Price, else Taxable ÷ Qty, else the line Total ÷ Qty — the ERP's AMC (and some older) quotations show only a
+// Total, before GST (round monthly / yearly rates), so GST is still added on top; a Total with a Tax amount drops the tax first
+const r2 = (x) => Math.round(x * 100) / 100;
+function rateOf(r, qty) {
+  if (num(r.unit_price)) return num(r.unit_price);
+  if (num(r.taxable_value)) return r2(num(r.taxable_value) / qty);
+  if (num(r.total)) return r2((num(r.total) - num(r.tax_amount)) / qty);
+  return 0;
+}
 function lineOf(r) {
-  const qty = num(r.qty) || 1, price = num(r.unit_price) || (num(r.taxable_value) ? Math.round((num(r.taxable_value) / qty) * 100) / 100 : 0);
+  const qty = num(r.qty) || 1, price = rateOf(r, qty);
   const u = clean(r.unit), it = {
     desc: clean(r.product).slice(0, 300), details: String(r.description || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1000),
     hsn: clean(r.hsn).replace(/[^0-9A-Za-z]/g, "").slice(0, 12), qty, unit: UNIT[u.toLowerCase()] || u || "Nos", price, tax: taxOf(r),
@@ -48,7 +56,7 @@ function lineOf(r) {
 function build(rows, hd) {
   const col = Object.fromEntries(hd.map((x, i) => [x.toLowerCase().trim(), i]));
   for (const need of ["quotation_no", "proposal_id", "product", "qty", "unit_price"]) if (!(need in col)) throw new Error(L(`Ye ERP reader wali CSV nahi lagti (column "${need}" nahi mila)`, `This isn't the ERP reader CSV (no "${need}" column)`));
-  const F = ["proposal_id", "quotation_no", "sr", "product", "description", "taxation", "hsn", "qty", "unit", "lic_qty", "warranty", "unit_price", "taxable_value", "tax_amount"];
+  const F = ["proposal_id", "quotation_no", "sr", "product", "description", "taxation", "hsn", "qty", "unit", "lic_qty", "warranty", "unit_price", "taxable_value", "tax_amount", "total", "quote_value"];
   const pick = (r) => Object.fromEntries(F.map((k) => [k, k in col ? r[col[k]] ?? "" : ""]));
   const byNo = new Map();
   for (const raw of rows) {
@@ -62,6 +70,8 @@ function build(rows, hd) {
   for (const [no, { pid, rows: rs }] of byNo) {
     rs.sort((a, b) => num(a.sr) - num(b.sr));
     const items = rs.map(lineOf).filter((x) => x.desc);
+    // one line and no number on it at all → the quotation's own ERP value is that line (12 such in the 2026 file)
+    if (items.length === 1 && !items[0].price && num(rs[0].quote_value)) items[0].price = r2(num(rs[0].quote_value) / items[0].qty);
     if (items.length) quotes.set(no, items);
     for (const it of items) {                                               // latest quotation wins for each product
       const k = key(it.desc), p = prods.get(k);
@@ -72,14 +82,13 @@ function build(rows, hd) {
   return { quotes, prods };
 }
 
-async function placeholderNos() {                                           // CRM quotations still holding the placeholder line
+async function targetNos() {      // CRM quotations the import may still change: the placeholder line, or imported lines at ₹0
   const out = new Set();
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from("quotations").select("quote_no").not("import_batch", "is", null)
-      .like("items->0->>details", PLACEHOLDER).order("id").range(from, from + 999);
+    const { data, error } = await sb.rpc("erp_items_targets").range(from, from + 999);
     if (error) throw error;
-    data.forEach((r) => out.add(r.quote_no));
-    if (data.length < 1000) return out;
+    (data || []).forEach((r) => out.add(typeof r === "string" ? r : r.erp_items_targets));
+    if ((data || []).length < 1000) return out;
   }
 }
 
@@ -100,8 +109,8 @@ export async function openErpItemsImport(done) {
     const sample = D.match.slice(0, 6).map((no) => { const it = D.quotes.get(no); return `<tr style="cursor:default"><td data-raw>${h(no)}</td><td data-raw>${h(it[0].desc.slice(0, 60))}${it.length > 1 ? ` <span class="mu">+${it.length - 1}</span>` : ""}</td><td class="sub" data-raw>${h((it[0].details || "—").split("\n")[0].slice(0, 70))}</td><td>${n0(it[0].qty)} ${h(it[0].unit)}</td><td>₹${n0(it[0].price)}</td><td>${it[0].tax}%</td></tr>`; }).join("");
     out.innerHTML = `<div class="card ci-card"><div class="card-h"><h3>🧾 ${L("Quotations", "Quotations")} <span class="mu" style="font-weight:400" data-raw>· ${h(D.file)}</span></h3></div><div class="card-b">
       <div class="ci-kpis"><div><b>${n0(D.quotes.size)}</b><span>${L("quotations file mein", "quotations in the file")}</span></div>
-        <div><b>${n0(D.match.length)}</b><span>${L("CRM mein asli items milenge", "get their real items in the CRM")}</span></div>
-        <div><b>${n0(D.miss)}</b><span>${L("CRM mein placeholder nahi (badli hui / nayi) — chhodi", "no placeholder in the CRM (edited / new) — skipped")}</span></div>
+        <div><b>${n0(D.match.length)}</b><span>${L("CRM mein theek honge (placeholder ya ₹0 wali line)", "get fixed in the CRM (placeholder or ₹0 lines)")}</span></div>
+        <div><b>${n0(D.miss)}</b><span>${L("CRM mein pehle se theek / badli hui — chhodi", "already right / edited in the CRM — skipped")}</span></div>
         <div><b>${n0(D.lines)}</b><span>${L("items (lines)", "item lines")}</span></div></div>
       <details><summary>${L("Sample dekho", "See a sample")}</summary><div class="tbl-wrap" style="max-height:240px"><table class="tbl"><thead><tr><th>${L("Quotation", "Quotation")}</th><th>Product</th><th>${L("Description", "Description")}</th><th>Qty</th><th>${L("Rate", "Rate")}</th><th>GST</th></tr></thead><tbody>${sample}</tbody></table></div></details>
       <p class="mu" style="font-size:12.5px;margin:8px 0 0">💡 ${L("Total ab asli items se banega. ERP ka \"quote value\" aksar tax ke saath tha, aur CRM ne us par phir 18% joda tha — isliye kai quotations ka total kam (sahi) ho jayega.",
@@ -120,7 +129,7 @@ export async function openErpItemsImport(done) {
     const sh = sheets[0]; if (!sh) return toast(L("File khaali hai", "The file is empty"), true);
     const hi = headerRow(sh.rows), hd = (sh.rows[hi] || []).map((x) => String(x || "").trim());
     let built; try { built = build(sh.rows.slice(hi + 1), hd); } catch (e) { return toast(e.message, true); }
-    const [have, prodList] = await Promise.all([placeholderNos(), loadProducts(true)]);
+    const [have, prodList] = await Promise.all([targetNos(), loadProducts(true)]);
     const match = [...built.quotes.keys()].filter((no) => have.has(no));
     const byName = new Map(); (prodList || []).forEach((p) => { const k = key(p.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(p); });
     const fill = [], lines = match.reduce((s, no) => s + built.quotes.get(no).length, 0);
