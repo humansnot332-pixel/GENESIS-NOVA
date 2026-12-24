@@ -2484,12 +2484,25 @@ async function waitFor(fn, ms = 6000) {
   for (let t = 0; t < ms; t += 120) { const x = fn(); if (x) return x; await new Promise((r) => setTimeout(r, 120)); }
   return null;
 }
-function flash(el) {
+// bring a part of the page into view and mark it. Cards above it may still be loading and push it away, so its place is
+// checked for a few seconds (`again` finds it if the page redraws) — until the person scrolls, clicks or types.
+function flash(el, again) {
   if (!el) return;
-  const box = el.closest(".card, .modal-b > div, label") || el;
-  box.scrollIntoView({ behavior: "smooth", block: "center" });
-  box.classList.remove("pal-flash"); void box.offsetWidth; box.classList.add("pal-flash");
-  setTimeout(() => box.classList.remove("pal-flash"), 2200);
+  let box, was = null, n = 0;
+  const mark = (e) => { box = e.closest(".card, .modal-b > div, label") || e; box.classList.remove("pal-flash"); void box.offsetWidth; box.classList.add("pal-flash"); const b = box; setTimeout(() => b.classList.remove("pal-flash"), 2200); };
+  const TOP = 72;                                                         // the sticky top bar + a little air
+  const show = (smooth) => { const tall = box.getBoundingClientRect().height > innerHeight - 2 * TOP; box.style.scrollMarginTop = TOP + "px"; box.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: tall ? "start" : "center" }); };
+  const off = () => { const r = box.getBoundingClientRect(); return r.height > innerHeight - 2 * TOP ? Math.abs(r.top - TOP) > 8 : Math.abs(r.top + r.height / 2 - innerHeight / 2) > 24; };
+  mark(el); show(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const route0 = location.hash, EV = ["wheel", "touchstart", "pointerdown", "keydown"], stop = () => { clearInterval(iv); EV.forEach((x) => removeEventListener(x, stop, true)); };
+  const iv = setInterval(() => {
+    if (++n > 25 || location.hash !== route0) return stop();
+    if (!box.isConnected) { const e = again?.(); if (!e) return; mark(e); show(); was = null; return; }
+    const top = Math.round(box.getBoundingClientRect().top);
+    if (was === top && off()) show();                                     // it has settled, but not where it should be
+    was = top;
+  }, 200);
+  EV.forEach((x) => addEventListener(x, stop, { capture: true, passive: true }));
 }
 async function goFeature(f) {
   const o = f.opts || {};
@@ -2513,23 +2526,27 @@ async function goFeature(f) {
     if (b) { b.scrollIntoView({ block: "center" }); b.click(); }
     return;
   }
-  if (o.find) {
-    const words = [].concat(o.find).map((w) => w.toLowerCase());
-    const hit = await waitFor(() => {
-      const els = $$("#page h3, #page h4, #page .card-h, #page button, #page .chip, #page label.f");
-      return els.find((e) => e.tagName === "H3" && words.some((w) => e.textContent.toLowerCase().includes(w)))
-        || els.find((e) => words.some((w) => e.textContent.toLowerCase().includes(w)));
-    });
-    const fold = hit?.closest("details");
-    if (fold && !fold.open) fold.open = true; // a folded card (e.g. Office rules) opens
-    flash(hit);
+  if (o.find || o.sel) {
+    const words = [].concat(o.find || []).map((w) => w.toLowerCase()), t0 = Date.now();
+    const text = (e) => e.textContent.toLowerCase().replace(/^[^a-z0-9]+/, "").trim();
+    const find = (any) => {
+      if (o.sel) return $(`#page ${o.sel.replace(/^#page /, "")}`);
+      const heads = $$("#page h2, #page h3, #page h4, #page summary, #page .sec-t");
+      for (const w of words) { const e = heads.find((x) => text(x).startsWith(w)) || heads.find((x) => text(x).includes(w)); if (e) return e; }
+      return any ? $$("#page .card-h, #page button, #page .chip, #page label.f").find((e) => words.some((w) => text(e).includes(w))) : null;
+    };
+    const hit = await waitFor(() => (S.route !== f.route ? "left" : find(Date.now() - t0 > 2500)), 7000);   // a heading first; a button only when no heading comes
+    if (hit === "left") return;
+    if (!hit) return toast(L(`"${f.l}" abhi is page pe nahi hai — khali ya band ho sakta hai`, `"${f.l}" isn't on this page right now — it may be empty or turned off`));
+    const fold = hit.closest("details"); if (fold && !fold.open) fold.open = true;   // a folded card (e.g. Salary sheet) opens
+    flash(hit, () => find(true));
   }
 }
 
 ACT.palette = () => {
   const m = modal({ title: "Search", body: `<input class="input" id="pq" placeholder="${h(L("Company, phone, quotation, OBF, order, renewal… ya koi feature", "Company, phone, quotation, OBF, order, renewal… or any feature"))}" autocomplete="off" aria-label="${h(L("Dhoondo", "Search"))}"><div class="pal-list" id="pl" role="listbox"></div>` });
   m.classList.add("palette"); m.querySelector(".modal-h").hidden = true; m.querySelector(".modal-b").style.padding = "0";
-  const inp = $("#pq", m), list = $("#pl", m); let items = [], sel = 0, t, seq = 0;
+  const inp = $("#pq", m), list = $("#pl", m); let items = [], sel = 0, t, seq = 0, shown = "", enter = false;   // shown = the text the list belongs to · enter = Enter was pressed before the list was ready
   const pages = NAV.filter((n) => n.length >= 3 && typeof n[1] === "string" && (!n[3] || n[3]()) && canSee(n[0])).map((n) => ({ route: n[0], title: n[1] }));
   const okFeature = (route, o = {}) => {
     if ((o.admin && !isAdmin()) || (o.mgr && !isMgr())) return false;
@@ -2546,13 +2563,15 @@ ACT.palette = () => {
   const run = async () => {
     const my = ++seq;
     const raw = inp.value.trim(), s = raw.replace(/[%,()*"\\]/g, " "), w = srchPat(s);
-    if (!raw) { items = navItems; sel = 0; return draw(); }
+    if (!raw) { items = navItems; sel = 0; shown = ""; enter = false; return draw(); }
+    const goNow = () => { if (!enter || !items.length) return false; enter = false; const it = items[0]; closeModal(); it.go(); return true; };
     const { findFeatures } = await import("./find.js"); if (my !== seq) return;
     const feats = findFeatures(raw, { pages, ok: okFeature, lang: getLang() }).map((f) => f.kind === "page"
       ? { l: f.l, s: L("Page", "Page"), i: navIcon(f.route), go: () => { location.hash = "#/" + f.route; } }
       : { l: f.l, s: where(f.route), i: f.route === "@me" ? "users" : f.route === "@app" ? "moon" : navIcon(f.route), go: () => goFeature(f) });
     if (feats.length) feats[0].head = L("Features aur pages", "Features & pages");
-    items = feats; sel = 0; draw();
+    items = feats; sel = 0; shown = raw; draw();
+    if (goNow()) return;
     if (s.length >= 2 && w) {
       // v276 · one box finds everything you may open: leads, quotations, OBF, orders, renewals, RFQs, vendor POs, tickets
       const has = (r) => pages.some((p) => p.route === r), none = Promise.resolve({ data: [] });
@@ -2587,13 +2606,14 @@ ACT.palette = () => {
         ...grp(L("Tickets", "Tickets"), (tks || []).map((t) => ({ l: `${t.ticket_no} · ${t.title}`, s: t.status, i: "tool", go: () => { location.hash = "#/support/" + t.id; } }))),
       ];
       const cur = items[sel];
-      items = [...feats, ...recs]; sel = Math.max(0, items.indexOf(cur)); draw();
+      items = [...feats, ...recs]; sel = Math.max(0, items.indexOf(cur)); draw(); goNow(); enter = false;
     }
   };
-  inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 160); };
+  inp.oninput = () => { enter = false; clearTimeout(t); t = setTimeout(run, 160); };
   inp.onkeydown = (e) => {
     if (e.key === "ArrowDown") { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault(); }
     if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
+    if (e.key === "Enter" && inp.value.trim() !== shown) { enter = true; clearTimeout(t); run(); return; }   // typed fast: open what was typed, not the list before it
     if (e.key === "Enter" && items[sel]) { const it = items[sel]; closeModal(); it.go(); }
   };
   list.onclick = (e) => { const r = e.target.closest("[data-i]"); if (r) { const it = items[+r.dataset.i]; closeModal(); it.go(); } };
