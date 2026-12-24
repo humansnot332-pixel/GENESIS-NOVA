@@ -578,6 +578,7 @@ function route() {
   const old = $("#page"), page = old.cloneNode(false);
   if (old.dataset.r && !old.querySelector(":scope > .empty:only-child, :scope > .skel") && old.innerHTML.length < 600000) PAGE_CACHE.set(old.dataset.r, old.innerHTML);
   const cached = !S.params.id && PAGE_CACHE.get(S.route);
+  page.className = "page";      // the copy must not take along a "still loading" look (faded, not clickable) of the page that was left
   page.dataset.r = S.route; page.classList.toggle("stale", !!cached);
   page.innerHTML = cached || SKELETON;
   old.replaceWith(page);
