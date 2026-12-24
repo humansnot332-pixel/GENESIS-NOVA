@@ -619,11 +619,43 @@ async function quoteEditor(q0, { pf = null } = {}) {
       }
     }
   }, true);
+  // the product of a line changed: its description / Lic. Qty go with it; picked from the product list → fill HSN, GST and price
+  const gone = new WeakMap();   // line → what was removed last (Undo brings back that, also from an older message)
+  const descChanged = (box) => {
+    const it = q.items[+box.dataset.i], p = findProduct(box.value), td = box.closest("td");
+    // product removed / another one put in its place → the old product's description goes with it (defaultValue = the name before this change)
+    // … and so does the Lic. Qty, when the new product isn't sold per licence
+    const lic = needsLic(box.value);
+    if ((it.details || (it.lic && !lic)) && otherProduct(box.defaultValue, box.value, p)) {
+      const old = { details: it.details || "", lic: it.lic || "" }; gone.set(it, old); it.details = ""; if (!lic) it.lic = "";
+      const ta = td.querySelector('[data-k="details"]'); ta.value = ""; td.querySelector(".qdet").hidden = true; td.querySelector("[data-det]").hidden = false; td.querySelector('[data-k="lic"]').value = it.lic || "";   // straight away, the cursor stays in the box
+      toastAction(old.details ? L("Purane product ka description hata diya", "The old product's description was removed") : L("Purane product ki Lic. Qty hata di", "The old product's Lic. Qty was removed"),
+        L("Wapas lao", "Undo"), () => { if (gone.has(it) && q.items.includes(it) && m.isConnected) { Object.assign(it, gone.get(it)); gone.delete(it); drawItems(); } }, 10000);
+    }
+    td.querySelector(".qlic").hidden = !(it.lic || lic);
+    box.defaultValue = box.value;
+    if (!box.value.trim()) { it._pid = null; it._hint = ""; td.querySelector(".qhint")?.remove(); }   // the same product picked again fills everything again
+    if (p && (it._pid !== p.id)) {
+      it._pid = p.id; if (!it.hsn) it.hsn = p.hsn || ""; it.tax = +p.gst_rate; it.unit = p.unit || it.unit || "";
+      if (!it.details && p.notes) it.details = p.notes;
+      const last = lastPrice(it.desc);                 // what this customer was quoted before wins over the list price
+      if (last) { it._hint = `${L("pichhli baar", "last quoted")} ${inr(last.price)} · ${last.no} · ${niceDay(isoDay(new Date(last.at)))}`; if (!+it.price) it.price = last.price; }
+      if (!+it.price && p.sell_price != null) it.price = +p.sell_price;
+      // no list price → what it was last quoted at (to anyone) in the ERP + CRM quotations
+      if (!+it.price && p.quoted_last) { it.price = +p.quoted_last; it._hint ||= quotedHint(p).replace(/^📈 /, ""); }
+      setTimeout(redraw, 0);
+    }
+    else { drawTotals(); hooks.items(); }
+  };
   m.addEventListener("input", (e) => {
     const t = e.target;
     if (t.dataset.tp) { tp[t.dataset.tp] = t.value; if (t.dataset.tp === "state") drawTotals(); }
     if (t.dataset.k) { q.items[+t.dataset.i][t.dataset.k] = t.value; if (!["desc", "hsn", "details", "unit", "lic", "warranty"].includes(t.dataset.k)) { const it = q.items[+t.dataset.i]; t.closest("tr").querySelector(".qamt").innerHTML = amtHtml(it); drawTotals(); } }
+    // name wiped, or an option picked from the list → at once, not only when the box is left
+    if (t.dataset.k === "desc" && (!t.value.trim() || e.inputType === "insertReplacementText")) descChanged(t);
   });
+  // wiped and the same name typed again: the browser sends no "change" for that
+  m.addEventListener("focusout", (e) => { const t = e.target; if (t.dataset?.k === "desc" && t.isConnected && t.value !== t.defaultValue) descChanged(t); });
   m.addEventListener("change", (e) => {
     if (e.target.matches("[data-inc]")) {           // tick / untick one item
       const it = q.items[+e.target.dataset.i], row = e.target.closest("tr");
@@ -634,30 +666,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
     if (e.target.id === "qro") { q.round_off = e.target.checked; drawTotals(); return; }
     if (e.target.id === "qall") { const on = e.target.checked; q.items.forEach((x) => { if (on) delete x.opt; else x.opt = true; }); drawItems(); return; }
     if (e.target.dataset.k === "tax") { q.items[+e.target.dataset.i].tax = +e.target.value; drawTotals(); }
-    if (e.target.dataset.k === "desc") {      // picked from the product list → fill HSN, GST and price
-      const it = q.items[+e.target.dataset.i], p = findProduct(e.target.value), box = e.target;
-      // product removed / another one put in its place → the old product's description goes with it (defaultValue = the name before this change)
-      // … and so does the Lic. Qty, when the new product isn't sold per licence
-      const lic = needsLic(box.value);
-      if ((it.details || (it.lic && !lic)) && otherProduct(box.defaultValue, box.value, p)) {
-        const old = { details: it.details || "", lic: it.lic || "" }; it.details = ""; if (!lic) it.lic = ""; setTimeout(redraw, 0);
-        toastAction(old.details ? L("Purane product ka description hata diya", "The old product's description was removed") : L("Purane product ki Lic. Qty hata di", "The old product's Lic. Qty was removed"),
-          L("Wapas lao", "Undo"), () => { if (q.items.includes(it) && m.isConnected) { Object.assign(it, old); drawItems(); } }, 10000);
-      }
-      e.target.closest("td").querySelector(".qlic").hidden = !(it.lic || lic);
-      box.defaultValue = box.value;
-      if (p && (it._pid !== p.id)) {
-        it._pid = p.id; if (!it.hsn) it.hsn = p.hsn || ""; it.tax = +p.gst_rate; it.unit = p.unit || it.unit || "";
-        if (!it.details && p.notes) it.details = p.notes;
-        const last = lastPrice(it.desc);                 // what this customer was quoted before wins over the list price
-        if (last) { it._hint = `${L("pichhli baar", "last quoted")} ${inr(last.price)} · ${last.no} · ${niceDay(isoDay(new Date(last.at)))}`; if (!+it.price) it.price = last.price; }
-        if (!+it.price && p.sell_price != null) it.price = +p.sell_price;
-        // no list price → what it was last quoted at (to anyone) in the ERP + CRM quotations
-        if (!+it.price && p.quoted_last) { it.price = +p.quoted_last; it._hint ||= quotedHint(p).replace(/^📈 /, ""); }
-        setTimeout(redraw, 0);
-      }
-      else { drawTotals(); hooks.items(); }
-    }
+    if (e.target.dataset.k === "desc") descChanged(e.target);
   });
   m.addEventListener("click", (e) => {
     const dt = e.target.closest("[data-det]"); if (dt) { const td = dt.closest("td"); td.querySelector(".qdet").hidden = false; dt.hidden = true; td.querySelector("textarea").focus(); return; }
