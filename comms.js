@@ -323,97 +323,143 @@ function openGmailDraft({ parts, text, toList, cc, bulk, bulkList, lead, opts, t
 // ---------------------------------------------------------------------
 async function bannerB64() {
   try {
-    const r = await fetch(bannerUrl(), { cache: "force-cache" }); if (!r.ok) return null;
+    let r = await fetch(bannerUrl(), { cache: "force-cache" }).catch(() => null); if (!r?.ok) r = await fetch(bannerUrl()); if (!r.ok) return null;
     const b = await r.blob(); if (!b.size || b.size > 1.5e6) return null;
     const data = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1] || ""); f.onerror = no; f.readAsDataURL(b); });
     return data ? { type: (b.type || "image/png").split(";")[0], data } : null;
   } catch { return null; }
 }
 const graphAddrs = (s) => String(s || "").split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).map((address) => ({ emailAddress: { address } }));
-function openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId, fu, att = null }) {
-  // open the tab now (inside the click) — a tab opened later would be blocked
-  const w = window.open("", "_blank");
-  try { w.document.title = "Outlook draft…"; w.document.body.innerHTML = `<div style="font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:22vh auto;text-align:center;color:#334">⏳ <b>${L("Outlook draft ban raha hai…", "Making your Outlook draft…")}</b><br><span style="color:#667">${L("Template + banner + open tracking ke saath. Bas 2-3 second…", "With the template, the banner and open tracking. Just 2-3 seconds…")}</span></div>`; } catch { /* ignore */ }
-  const plainUrl = composeUrl("outlook", parts);
-  const go = (url) => { if (w && !w.closed) w.location.href = url; else if (!openTab(url)) toastAction(L("Outlook draft ready", "Outlook draft ready"), L("Kholo", "Open"), () => openTab(url), 20000); };
-  const log = (track, thread = null) => logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread }).catch(fail);
-  closeModal();
-  (async () => {
-    const img = bannerOn() ? await bannerB64() : null;
-    const html0 = mailHtml(text, { banner: bannerOn(), src: img ? "cid:gnbanner" : null });
-    const tr = bulk ? NO_TRACK(html0) : trackMail(html0);
-    const files = img ? [{ name: "geninfo-banner." + (img.type.split("/")[1] || "png"), contentType: img.type, contentBytes: img.data, isInline: true, contentId: "gnbanner" }] : [];
-    let byHand = null;
-    if (att) {
-      try {
-        const a = await att;
-        if (a.bytes <= OUTLOOK_MAX) files.push({ name: a.name, contentType: "application/pdf", contentBytes: await blobB64(a.blob) });
-        else byHand = att;
-      } catch { byHand = att; }
-    }
-    const done = (d) => { go(d.webLink); log(tr, bulk ? null : d.conversationId || opts.reply?.thread_id || null); attachByHand(byHand); };
-    // 1) the SERVER makes the draft (company Entra app, application permission) — no browser login, never expires
-    const srv = await outlookServerDraft({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: wantReceipt(tr, parts), files });
-    if (srv?.ok && srv.webLink) return done(srv);
-    // 2) older way: the person's own Outlook login in this browser
-    let token = null;
-    try { token = await graphToken(false, MAIL_RW); } catch { /* not connected here / login expired */ }
-    if (token) {
-      const msg = {
-        subject: parts.subject, body: { contentType: "HTML", content: tr.html },
-        toRecipients: graphAddrs(parts.to), ccRecipients: graphAddrs(parts.cc), bccRecipients: graphAddrs(parts.bcc),
-        isReadReceiptRequested: wantReceipt(tr, parts),
-      };
-      if (files.length) msg.attachments = files.map((f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", ...f }));
-      try {
-        const r = await fetch("https://graph.microsoft.com/v1.0/me/messages", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
-        if (r.ok) { const d = await r.json(); if (d.webLink) return done(d); }
-      } catch { /* falls through */ }
-    }
-    // 3) nothing worked → plain Outlook compose (text only) + tell the person why, once
-    go(plainUrl); log(null); attachByHand(att);
-    if (srv?.code === "mailbox") return toast(L("Outlook draft nahi bana: ", "Couldn't make the Outlook draft: ") + srv.error, true);
-    if (srv?.code === "perm" || srv?.code === "setup") {
-      return toastAction(isAdmin() ? L("Outlook draft ke liye Entra app mein Mail.ReadWrite (Application) permission chahiye — Company settings → Outlook", "Outlook drafts need the Mail.ReadWrite (Application) permission in the Entra app — Company settings → Outlook")
-        : L("Outlook draft abhi server se nahi ban raha — Admin ko bolo (Company settings → Outlook). Tab tak: Connect dabao", "Outlook drafts can't be made by the server yet — tell your Admin (Company settings → Outlook). Meanwhile: press Connect"),
-        L("Connect", "Connect"), () => graphToken(true, MAIL_RW).then(() => toast(L("✔ Ho gaya — agle mail se draft banega", "✔ Done — the next mail opens as a draft")), fail), 25000);
-    }
-    toast(L("Outlook draft nahi bana — bina banner ke Outlook khola", "Couldn't make the Outlook draft — opened Outlook without the banner"), true);
+const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const olErr = (code, msg) => Object.assign(new Error(msg || code), { code });
+// v349 · how can the draft be made right now?  "srv" = by the server (company app, nobody logs in) · "me" = this browser's Microsoft login
+//        works · "login" = one click of Microsoft login is needed first. Asked as soon as a mail is opened, so Send never finds out too late.
+let olSt = "", olAt = 0, olP = null;
+function olWarm(force = false) {
+  if (!outlookReady()) return Promise.resolve("");
+  if (!force && olP && Date.now() - olAt < 4 * 60e3) return olP;
+  olAt = Date.now(); olSt = "";
+  const run = (async () => {
+    msal().catch(() => {});                                   // loaded now → the login window opens inside the click
+    if ((await outlookServerOk(force))?.drafts) return "srv";
+    try { await graphToken(false, MAIL_RW); return "me"; } catch { return "login"; }
   })();
+  olP = run; run.then((v) => { if (olP === run) olSt = v; }, () => {});
+  return run;
 }
-// the server-side draft (edge function outlook-draft). A missing permission is remembered for 10 min so the next mails don't wait on it.
-let olSrvNo = 0;
+const olIs = (v) => { olSt = v; olAt = Date.now(); olP = Promise.resolve(v); };
+// one real Outlook draft: To, CC, BCC, text + signature, banner, PDF — all of it or an error, never half. Short network / Microsoft hiccups are tried again.
+async function olMake(b, token = null) {
+  if (!token && (await olWarm()) === "srv") {
+    for (let i = 0; i < 3; i++) {
+      const d = await outlookServerDraft(b);
+      if (d.ok && d.webLink) return d;
+      if (d.code === "input") throw olErr("input", d.error);
+      if (d.code !== "fail") break;                           // no permission / no such mailbox → this browser's login
+      await nap(700 * 2 ** i);
+    }
+  }
+  if (!token) { try { token = await graphToken(false, MAIL_RW); } catch { throw olErr("login"); } }
+  const msg = { subject: b.subject, body: { contentType: "HTML", content: b.html }, toRecipients: graphAddrs(b.to), ccRecipients: graphAddrs(b.cc), bccRecipients: graphAddrs(b.bcc), isReadReceiptRequested: b.receipt,
+    ...(b.files.length ? { attachments: b.files.map((f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", ...f })) } : {}) };
+  let last = "";
+  for (let i = 0; i < 4; i++) {
+    let res = null;
+    try { res = await fetch("https://graph.microsoft.com/v1.0/me/messages", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(msg) }); }
+    catch (e) { last = navigator.onLine === false ? L("internet nahi hai", "no internet") : String(e?.message || e); }
+    if (res?.ok) { const d = await res.json(); if (d.webLink) return d; last = "webLink"; }
+    else if (res?.status === 401) { try { token = await graphToken(false, MAIL_RW, { force: true }); } catch { throw olErr("login"); } if (i > 1) throw olErr("login"); continue; }
+    else if (res?.status === 403) throw olErr("login");
+    else if (res) {
+      const j = await res.json().catch(() => ({})); last = `Outlook ${res.status} ${String(j?.error?.message || "").slice(0, 120)}`;
+      if (res.status !== 429 && res.status < 500) break;
+    }
+    await nap(Math.min(6000, (+res?.headers.get("retry-after") || 0) * 1000 || 700 * 2 ** i));
+  }
+  throw olErr("fail", last);
+}
+/** "Outlook mein kholo". The mail window stays open until the whole draft exists; if anything is missing, it says so and nothing is lost. */
+async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkList, opts, tplId, fu, attNow, attRe }) {
+  if (m.dataset.olbusy) return; m.dataset.olbusy = "1";
+  const old = btn.innerHTML, say = (t) => { btn.innerHTML = "⏳ " + h(t); };
+  btn.disabled = true; const box = $("#cFallback", m); box.innerHTML = "";
+  // the login window and the draft's tab can't both open from one click: login first when it is needed
+  const login = olSt === "login";
+  const w = login ? null : window.open("", "_blank");
+  try { if (w) { w.document.title = "Outlook draft…"; w.document.body.innerHTML = `<div style="font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:22vh auto;text-align:center;color:#334">⏳ <b>${L("Outlook draft ban raha hai…", "Making your Outlook draft…")}</b><br><span style="color:#667">${L("CC, PDF, banner aur signature ke saath. Bas 2-3 second…", "With CC, PDF, banner and signature. Just 2-3 seconds…")}</span></div>`; } } catch { /* ignore */ }
+  try {
+    let token = null;
+    if (login) {
+      say(L("Microsoft login…", "Microsoft login…"));
+      try { token = await graphToken(true, MAIL_RW, { popup: true }); } catch (e) { throw olErr(/popup_window_error|empty_window/.test(e?.errorCode || "") ? "popup" : "nologin", e?.errorMessage || e?.message); }
+    }
+    say(L("Draft ban raha hai…", "Making the draft…"));
+    let a = null;
+    if (attNow()) { try { a = await attNow(); } catch { try { a = await attRe(); } catch { throw olErr("pdf"); } } }
+    let img = bannerOn() ? await bannerB64() : null;
+    const big = a && a.bytes > OUTLOOK_MAX, room = OUTLOOK_MAX - (a && !big ? a.bytes : 0);
+    if (img && img.data.length * 0.75 > room) img = null;     // too heavy together: the banner comes from its web address instead
+    const html0 = mailHtml(text, { banner: bannerOn(), src: img ? "cid:gnbanner" : null }), tr = bulk ? NO_TRACK(html0) : trackMail(html0);
+    const files = img ? [{ name: "geninfo-banner." + (img.type.split("/")[1] || "png"), contentType: img.type, contentBytes: img.data, isInline: true, contentId: "gnbanner" }] : [];
+    if (a && !big) files.push({ name: a.name, contentType: "application/pdf", contentBytes: await blobB64(a.blob) });
+    const d = await olMake({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: wantReceipt(tr, parts), files }, token);
+    logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track: tr, thread: bulk ? null : d.conversationId || opts.reply?.thread_id || null }).catch(fail);
+    if (big) attachByHand(attNow());
+    if (w && !w.closed) { w.location.href = d.webLink; if (m.isConnected) closeModal(); return; }
+    if (openTab(d.webLink)) { if (m.isConnected) closeModal(); return; }
+    // the browser wants a fresh click to open a tab
+    if (!m.isConnected) return toastAction(L("✔ Outlook draft ready", "✔ Outlook draft ready"), L("Kholo", "Open"), () => openTab(d.webLink), 30000);
+    box.innerHTML = `<div class="banner ol-ok"><div>✅ <b>${L("Draft ready hai", "The draft is ready")}</b> — ${L("CC, PDF, banner, signature sab ke saath", "with CC, PDF, banner and signature")}</div><a class="btn primary" id="olOpen" href="${h(d.webLink)}" target="_blank" rel="noopener noreferrer">📨 ${L("Draft kholo", "Open the draft")}</a></div>`;
+    $("#olOpen", m).addEventListener("click", () => setTimeout(() => m.isConnected && closeModal(), 300)); $("#olOpen", m).focus();
+    $$("[data-send]", m).forEach((x) => { x.hidden = true; });
+  } catch (e) {
+    try { w?.close(); } catch { /* ignore */ }
+    if (e?.code === "login" || e?.code === "nologin") { olIs("login"); outlookTip(m); }
+    if (!m.isConnected) return toast(L("Outlook draft nahi bana — mail dobara kholke bhejo", "Couldn't make the Outlook draft — open the mail again and send it"), true);
+    console.warn("outlook draft", e?.code, e?.message);
+    const T = {
+      login: [L("Microsoft ka login khatam ho gaya hai (24 ghante mein hota hai). Aapka mail yahin safe hai — ek click login karo, draft apne aap ban jayega.", "Your Microsoft login has ended (it lasts 24 hours). Your mail is safe here — log in with one click and the draft is made by itself."), "🔑 " + L("Login karke draft banao", "Log in and make the draft")],
+      nologin: [L("Microsoft login poora nahi hua. Mail yahin safe hai — dobara dabao aur khulne wali window mein apna office account chuno.", "The Microsoft login wasn't finished. Your mail is safe here — press again and pick your office account in the window."), "🔑 " + L("Login karke draft banao", "Log in and make the draft")],
+      popup: [L("Browser ne login window block kar di. Address bar ke end mein popup icon pe “Always allow” karo, phir dobara dabao.", "The browser blocked the login window. Click the pop-up icon at the end of the address bar, choose “Always allow”, then press again."), "🔑 " + L("Dobara try", "Try again")],
+      pdf: [L("PDF nahi ban paya, isliye draft roka hai — bina PDF ke mail na chala jaye. Dobara try karo.", "The PDF couldn't be made, so the draft was held back — no mail goes out without its PDF. Please try again."), "↻ " + L("Dobara try", "Try again")],
+    }[e?.code] || [L("Outlook se jawab nahi aaya, draft nahi bana. Mail yahin safe hai — dobara try karo.", "Outlook didn't answer, so no draft was made. Your mail is safe here — please try again.") + (e?.message ? ` (${e.message.slice(0, 140)})` : ""), "↻ " + L("Dobara try", "Try again")];
+    box.innerHTML = `<div class="banner ol-err"><div>⚠️ ${h(T[0])}</div><div class="ol-b"><button type="button" class="btn primary" id="olRe">${h(T[1])}</button><button type="button" class="btn sm ghost" id="olPlain" title="${h(L("CC / PDF / banner khud lagana padega", "You add the CC / PDF / banner yourself"))}">${L("Bina PDF / banner ke kholo", "Open without PDF / banner")}</button></div></div>`;
+    $("#olRe", m).onclick = () => btn.click();
+    $("#olPlain", m).onclick = () => {
+      if (!openTab(composeUrl("outlook", parts))) return toast(L("Browser ne naya tab block kiya.", "Your browser blocked the new tab."), true);
+      logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu }).catch(fail); attachByHand(attNow()); closeModal();
+    };
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  } finally { delete m.dataset.olbusy; btn.disabled = false; btn.innerHTML = old; }
+}
+// the server-side draft (edge function outlook-draft)
 async function outlookServerDraft(body) {
-  if (Date.now() < olSrvNo) return { ok: false, code: "perm" };
   try {
     const { data, error } = await sb.functions.invoke("outlook-draft", { body: { action: "draft", ...body } });
     let d = data;
-    if (error) { try { d = await error.context.json(); } catch { d = { ok: false, code: "fail", error: error.message }; } }
-    if (d?.code === "perm" || d?.code === "setup") olSrvNo = Date.now() + 10 * 60e3;
-    if (d?.ok) olSrvNo = 0;
+    if (error) { try { d = await error.context.json(); } catch { d = null; } }
+    if (d?.code === "perm" || d?.code === "setup") { olSrvOk = null; olAt = 0; }
     return d || { ok: false, code: "fail" };
   } catch (e) { return { ok: false, code: "fail", error: String(e?.message || e) }; }
 }
-// can the server make drafts (Mail.ReadWrite application permission)? asked once per session
-let olSrvOk = null;
+// can the server make drafts (Mail.ReadWrite application permission)? yes = kept for this visit, no = asked again after 10 minutes
+let olSrvOk = null, olSrvAt = 0;
 export function outlookServerOk(force = false) {
-  if (!force && olSrvOk) return olSrvOk;
-  olSrvOk = sb.functions.invoke("outlook-draft", { body: { action: "check" } }).then(({ data }) => data || {}, () => ({}));
-  return olSrvOk;
+  if (!force && olSrvOk && Date.now() - olSrvAt < 10 * 60e3) return olSrvOk;
+  olSrvAt = Date.now();
+  const ask = () => sb.functions.invoke("outlook-draft", { body: { action: "check" } });
+  const p = olSrvOk = ask().then((r) => (r.error || r.data?.code === "fail" ? nap(600).then(ask) : r)).then(({ data }) => { if (data?.drafts) olSrvAt = Date.now() + 12 * 3600e3; return data || {}; }, () => { if (olSrvOk === p) olSrvOk = null; return {}; });
+  return p;
 }
 function outlookTip(m) {
   const box = $("#cSendInfo", m); if (!box || !m.isConnected) return;
-  const t = box.querySelector("span"); box.querySelector("button")?.remove();
-  if (outlookReady() && !outlookConnected() && !m.dataset.olsrv) {
-    m.dataset.olsrv = "1";
-    outlookServerOk().then((c) => { if (c?.drafts) { m.dataset.olsrvok = "1"; } outlookTip(m); });
-    return;
-  }
-  if (outlookReady() && (outlookConnected() || m.dataset.olsrvok)) { box.classList.add("ok"); t.textContent = L("⚡ Outlook mein kholo — draft template + banner + open tracking ke saath turant khulega.", "⚡ Open in Outlook — the draft opens instantly with the template, the banner and open tracking."); return; }
+  const t = box.querySelector("span"); box.querySelector("button")?.remove(); box.classList.remove("ok");
   if (!outlookReady()) { t.innerHTML = L("Outlook mein banner + open tracking ke liye Admin ek baar <b>Outlook setup</b> kare (Company settings).", "For the banner and open tracking in Outlook, an Admin does the <b>Outlook setup</b> once (Company settings)."); return; }
-  t.innerHTML = L("Banner + open tracking ke liye <b>Outlook ek baar connect karo</b>.", "For the banner and open tracking, <b>connect Outlook once</b>.");
-  const b = document.createElement("button"); b.type = "button"; b.className = "btn sm primary"; b.textContent = L("Connect", "Connect");
-  b.onclick = (e) => busy(e.target, async () => { await outlookConnect(); outlookTip(m); }); box.append(b);
+  if (!olSt) { t.textContent = L("Outlook check ho raha hai…", "Checking Outlook…"); olWarm().then((v) => { if (v && m.isConnected && olSt) outlookTip(m); }, () => {}); return; }
+  if (olSt !== "login") { box.classList.add("ok"); t.textContent = L("✔ Outlook ready — draft CC, PDF, banner aur signature ke saath khulega.", "✔ Outlook is ready — the draft opens with CC, PDF, banner and signature."); return; }
+  t.innerHTML = L("Microsoft login chahiye — <b>ek click</b>, phir draft poora banega.", "Microsoft login needed — <b>one click</b>, then the draft is complete.");
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn sm primary"; b.textContent = "🔑 " + L("Login", "Log in");
+  b.onclick = () => busy(b, async () => { await graphToken(true, MAIL_RW, { popup: true }); $("#cFallback", m).innerHTML = ""; outlookTip(m); }); box.append(b);
 }
 
 // ---------------------------------------------------------------------
@@ -542,7 +588,8 @@ export async function openComposer(opts) {
         <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm primary" id="cSigSave">💾 ${L("Profile mein save", "Save to profile")}</button><button type="button" class="btn sm ghost" id="cSigDef">↺ ${L("Default", "Default")}</button><button type="button" class="btn sm ghost" id="cSigX">${L("Cancel", "Cancel")}</button></div></div></div>` : ""}
     ${opts.attach && (isEmail || opts.attach.wa) ? `<div class="attrow" id="cAtt" aria-live="polite">📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span></div>` : ""}
     ${isEmail && bannerOn() ? `<div class="sigtip" id="cSendInfo"><img src="${h(bannerUrl())}" alt=""><span>…</span></div>` : ""}
-    ${lead && !bulk ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cFu" ${lead.next_follow_up ? "" : "checked"}> 3 din baad follow-up reminder set karo</label>` : ""}
+    ${opts.quote ? `<p class="mu" style="margin:10px 0 0;font-size:12.5px">⏰ ${L("Follow-up 2 din baad apne aap lag jayega — customer ka reply aaya toh hat jayega", "The follow-up is set by itself, 2 days from now — a reply from the customer removes it")}</p>` : ""}
+    ${lead && !bulk && !opts.quote ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cFu" ${lead.next_follow_up ? "" : "checked"}> 3 din baad follow-up reminder set karo</label>` : ""}
     <div id="cFallback"></div>`,
     foot: isEmail
       ? `<button class="btn" id="cCopy" title="Formatting ke saath copy">${ic("copy")} Copy</button><span style="flex:1"></span>
@@ -683,7 +730,7 @@ export async function openComposer(opts) {
     { products: prods, stage: prods.length ? stage : null });
   // can this person's Gmail script make the draft (template + banner)?
   let draftOk = false, scriptV = 0;
-  if (isEmail) warmGmail();
+  if (isEmail) { if (pref === "outlook") { olWarm(); if (bannerOn()) bannerB64(); } else warmGmail(); }
   const preUpload = () => {
     if (preUp || !attOn || !att || !draftOk || scriptV < GMAIL_FILES_V || (S.me.mail_provider || "gmail") === "outlook") return;
     preUp = att.then(uploadOutPdf); preUp.catch(() => {});
@@ -742,7 +789,7 @@ export async function openComposer(opts) {
     // Outlook connected → a real Outlook draft (template + banner + open tracking + read receipt)
     if (provider === "outlook" && outlookReady()) {
       if (S.me.mail_provider !== "outlook") { S.me.mail_provider = "outlook"; sb.from("profiles").update({ mail_provider: "outlook" }).eq("id", S.me.id).then(() => {}, () => {}); }
-      return openOutlookDraft({ parts, text, toList, cc, bulk, bulkList, opts, tplId: tplId(), fu: $("#cFu", m)?.checked, att: attNow() });
+      return openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkList, opts, tplId: tplId(), fu: $("#cFu", m)?.checked, attNow, attRe: () => { makeAtt(); return att; } });
     }
     let url = composeUrl(provider, parts), copied = false;
     if (url.length > URL_LIMIT[provider]) { url = composeUrl(provider, { ...parts, body: "" }); copyRich(text); copied = true; }
@@ -1711,7 +1758,7 @@ export async function gmailSetup(done) {
 // ---------------------------------------------------------------------
 //  Outlook / Microsoft 365 (Microsoft Graph, read-only Mail.Read)
 // ---------------------------------------------------------------------
-let pca = null, pcaId = "", outlookTimer = null;
+let pcaId = "", outlookTimer = null;
 // Client ID comes from Admin → Company settings → Outlook (or config.js as a fallback)
 const msConf = () => { const o = S.settings?.outlook || {}; return { id: (o.client_id || CONFIG.MS_CLIENT_ID || "").trim(), tenant: (o.tenant_id || CONFIG.MS_TENANT_ID || "").trim() || "organizations" }; };
 export const outlookReady = () => /^[0-9a-f-]{36}$/i.test(msConf().id);
@@ -1719,31 +1766,53 @@ export const outlookReady = () => /^[0-9a-f-]{36}$/i.test(msConf().id);
 const OLK = () => "crm_ol_" + (S.me?.id || "");
 const olAccount = () => { try { return localStorage.getItem(OLK()) || ""; } catch { return ""; } };
 const outlookConnected = () => !!olAccount();
-async function msal() {
-  const c = msConf();
-  if (pca && pcaId === c.id + c.tenant) return pca;
-  await loadScript("msal-browser.min.js");
-  const base = location.origin + location.pathname.replace(/[^/]*$/, "");
-  pca = new window.msal.PublicClientApplication({
-    auth: { clientId: c.id, authority: "https://login.microsoftonline.com/" + c.tenant, redirectUri: base + "auth-redirect.html" },
-    cache: { cacheLocation: "localStorage" },      // stays connected after the browser is closed
-  });
-  await pca.initialize(); pcaId = c.id + c.tenant;
-  return pca;
+let pcaP = null;
+function msal() {
+  const c = msConf(), id = c.id + c.tenant;
+  if (pcaP && pcaId === id) return pcaP;
+  pcaId = id;
+  const p = pcaP = (async () => {
+    await loadScript("msal-browser.min.js");
+    const base = location.origin + location.pathname.replace(/[^/]*$/, "");
+    const x = new window.msal.PublicClientApplication({
+      auth: { clientId: c.id, authority: "https://login.microsoftonline.com/" + c.tenant, redirectUri: base + "auth-redirect.html" },
+      cache: { cacheLocation: "localStorage" },      // stays connected after the browser is closed
+    });
+    await x.initialize(); return x;
+  })();
+  p.catch(() => { if (pcaP === p) pcaP = null; });   // no network just then → tried again the next time
+  return p;
 }
 const MAIL_READ = ["Mail.Read"], MAIL_RW = ["Mail.ReadWrite"];
-async function graphToken(interactive, scopes = MAIL_READ) {
-  const p = await msal(), req = { scopes };
-  const mine = olAccount(), acc = mine && p.getAllAccounts().find((a) => a.homeAccountId === mine);
-  if (acc) {
-    try { return (await p.acquireTokenSilent({ ...req, account: acc })).accessToken; }
-    catch (e) { if (!interactive) throw e; return (await p.acquireTokenPopup({ ...req, account: acc })).accessToken; }   // e.g. drafts permission not given yet
+const inTime = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("Outlook login chahiye")), ms))]);
+const saveAcc = (a) => { try { localStorage.setItem(OLK(), a.homeAccountId); } catch { /* ignore */ } };
+const officeMail = () => /@/.test(S.me?.email || "") && !/@(gmail|googlemail|yahoo|ymail|rediffmail|hotmail|live|outlook|icloud|aol|proton(mail)?)\./i.test(S.me.email);
+/** a Microsoft token. popup = we already know a login is needed: its window opens at once (waiting first = the browser blocks it) */
+async function graphToken(interactive, scopes = MAIL_READ, { popup = false, force = false } = {}) {
+  const p = await msal(), mine = olAccount(), acc = (mine && p.getAllAccounts().find((a) => a.homeAccountId === mine)) || null;
+  if (!popup) {
+    try {
+      if (acc) return (await inTime(p.acquireTokenSilent({ scopes, account: acc, forceRefresh: force, ...(interactive ? { cacheLookupPolicy: 2 } : {}) }), 9000)).accessToken;   // 2 = kept / renewed token only, no hidden page
+      if (!interactive && officeMail()) {                     // signed in to Microsoft in this browser anyway? then no click at all (Edge)
+        const r = await inTime(p.ssoSilent({ scopes: ["Mail.Read", "Mail.ReadWrite"], loginHint: S.me.email }), 6000);
+        if (r?.account?.username?.toLowerCase() === S.me.email.toLowerCase()) { saveAcc(r.account); return r.accessToken; }
+      }
+    } catch (e) { if (!interactive && acc) throw e; }
+    if (!interactive) throw new Error("Outlook login chahiye");
   }
-  if (!interactive) throw new Error("Outlook login chahiye");
-  // one sign-in asks for both: read customer replies + make drafts
-  const r = await p.loginPopup({ scopes: ["Mail.Read", "Mail.ReadWrite"], loginHint: S.me.email, prompt: "select_account" });
-  try { localStorage.setItem(OLK(), r.account.homeAccountId); } catch { /* ignore */ }
-  return (await p.acquireTokenSilent({ ...req, account: r.account })).accessToken;
+  // one sign-in asks for both: read customer replies + make drafts. Our own address is filled in, so mostly it is a single click
+  const req = { scopes: ["Mail.Read", "Mail.ReadWrite"], ...(acc ? { account: acc } : officeMail() ? { loginHint: S.me.email } : { prompt: "select_account" }) };
+  const go = () => (acc ? p.acquireTokenPopup(req) : p.loginPopup(req));
+  let r;
+  try { r = await go(); }
+  catch (e) {
+    if (e?.errorCode !== "interaction_in_progress") throw e;  // an earlier login window was closed half-way → forget it, start again
+    try { Object.keys(sessionStorage).filter((k) => /interaction\.status/.test(k)).forEach((k) => sessionStorage.removeItem(k)); } catch { /* ignore */ }
+    r = await go();
+  }
+  saveAcc(r.account); olIs(olSt === "srv" ? "srv" : "me");
+  if (!S.me.outlook_on) sb.rpc("outlook_link", { p_on: true }).then(({ error }) => { if (!error) S.me.outlook_on = true; }, () => {});
+  return r.accessToken;
 }
 export async function outlookSync(interactive = false) {
   if (!outlookReady()) return 0;
@@ -1864,7 +1933,7 @@ export async function outlookUnlink() {
 export function outlookPause() { clearInterval(outlookTimer); }
 // logout: forget Microsoft sign-in on this device
 export function outlookForget() {
-  clearInterval(outlookTimer); pca = null; pcaId = "";
+  clearInterval(outlookTimer); pcaP = null; pcaId = ""; olSt = ""; olP = null;
   try { Object.keys(localStorage).filter((k) => k.startsWith("msal.") || k.startsWith("crm_ol_") || /login\.windows\.net|microsoftonline/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
 }
 function outlookHelp() {

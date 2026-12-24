@@ -579,6 +579,49 @@ async function quoteEditor(q0, { pf = null } = {}) {
     all.checked = n === q.items.length; all.indeterminate = n > 0 && n < q.items.length;
     $("#qsoW", m).hidden = n === q.items.length;
   };
+  // ---- 🧮 vendor's rate (with or without GST) + margin → our rate without GST. The buying rate never goes on the quotation:
+  // it is kept in the private quote_costs (owner + managers; the OBF reads it). it._c = { v: vendor rate, g: GST is in it, m: margin, p: margin in % }
+  const CK = "crm_qcalc", calcDef = () => { try { return JSON.parse(localStorage.getItem(CK)) || {}; } catch { return {}; } };
+  const buyOf = (it) => { const v = +it._c?.v || 0; return r2(it._c?.g ? v / (1 + (+it.tax || 0) / 100) : v); };      // buying rate without GST
+  const calcOut = (it) => {
+    const buy = buyOf(it), rate = +it.price || 0, mg = r2(rate - buy), n = +it.qty || 0;
+    if (!buy) return `<span class="mu">${L("Vendor ka 1 piece ka rate daalo — bina GST wala rate aur margin apne aap nikal aayega", "Type the vendor's rate for 1 piece — the rate without GST and the margin are worked out for you")}</span>`;
+    return `<span>${L("Kharid bina GST", "Cost without GST")} <b>${fmtIN(buy)}</b></span><span>＋ ${L("margin", "margin")} <b class="${mg < 0 ? "neg" : ""}">${fmtIN(mg)}</b>${buy ? ` <i>(${(mg / buy * 100).toFixed(1)}%)</i>` : ""}</span><span class="qk-r">= ${L("Aapka rate", "Your rate")} <b>${fmtIN(rate)}</b></span><span>${L("GST ke saath", "With GST")} <b>${fmtIN(r2(rate * (1 + (+it.tax || 0) / 100)))}</b></span>${n > 1 ? `<span>${L(`${n} piece ka margin`, `Margin on ${n}`)} <b>${fmtIN(r2(mg * n))}</b></span>` : ""}`;
+  };
+  const calcRow = (it, i) => !it._open ? "" : `<tr class="qk-tr"><td colspan="8"><div class="qk" data-qkrow="${i}">
+      <label>${L("Vendor ka rate (1 piece)", "Vendor's rate (1 piece)")}<input class="input" type="number" min="0" step="any" inputmode="decimal" data-ck="v" data-ci="${i}" value="${h(it._c.v || "")}" placeholder="66500"></label>
+      <div class="qk-sw" role="group" aria-label="GST"><button type="button" data-cg="1" data-ci="${i}" aria-pressed="${!!it._c.g}">${L("GST ke saath", "GST included")}</button><button type="button" data-cg="" data-ci="${i}" aria-pressed="${!it._c.g}">${L("Bina GST", "Without GST")}</button></div>
+      <label>${L("Margin (1 piece)", "Margin (1 piece)")}<input class="input" type="number" step="any" inputmode="decimal" data-ck="m" data-ci="${i}" value="${h(it._c.m ?? "")}" placeholder="${it._c.p ? "5" : "1500"}"></label>
+      <div class="qk-sw" role="group" aria-label="${L("Margin kis mein", "Margin in")}"><button type="button" data-cp="" data-ci="${i}" aria-pressed="${!it._c.p}">₹</button><button type="button" data-cp="1" data-ci="${i}" aria-pressed="${!!it._c.p}">%</button></div>
+      <button type="button" class="btn ghost icon sm qk-x" data-calc="${i}" aria-label="${h(L("Calculator band karo", "Close the calculator"))}">${ic("x")}</button>
+      <div class="qk-out" aria-live="polite">${calcOut(it)}</div>
+      <div class="qk-n">🔒 ${L("Vendor rate aur margin customer ko kabhi nahi dikhte — quotation pe sirf “Aapka rate” jata hai.", "The customer never sees the vendor rate or the margin — only “Your rate” goes on the quotation.")}</div></div></td></tr>`;
+  // rate = cost + margin → straight into the Rate box; the other way round, a rate typed by hand changes the margin
+  const calcShow = (it, i) => { const b = $(`[data-qkrow="${i}"] .qk-out`, m); if (b) b.innerHTML = calcOut(it); };
+  const calcRate = (it, i) => {
+    const buy = buyOf(it);
+    if (buy) {
+      it.price = r2(buy + (it._c.p ? buy * (+it._c.m || 0) / 100 : +it._c.m || 0));
+      const pr = $(`[data-i="${i}"][data-k="price"]`, m); if (pr) { pr.value = it.price; pr.classList.remove("bad"); pr.closest("tr").querySelector(".qamt").innerHTML = amtHtml(it); }
+      drawTotals();
+    }
+    calcShow(it, i);
+  };
+  const calcMargin = (it, i) => {
+    const buy = it._c && buyOf(it); if (!buy) return;
+    const d = r2((+it.price || 0) - buy); it._c.m = it._c.p ? r2(d / buy * 100) : d;
+    const b = $(`[data-ck="m"][data-ci="${i}"]`, m); if (b) b.value = it._c.m; calcShow(it, i);
+  };
+  // buying rates known already (PC Builder, or typed here before) → back on their lines
+  const costsIn = (lines) => { const left = [...(lines || [])]; let hit = false;
+    q.items.forEach((it) => { if (it._c) return; const k = left.findIndex((x) => String(x.desc || "").trim().toLowerCase() === String(it.desc || "").trim().toLowerCase() && +x.cost > 0); if (k < 0) return;
+      const x = left.splice(k, 1)[0], c = x.calc || {}; it._vendor = x.vendor || ""; hit = true;
+      it._c = +c.v > 0 && Math.abs(r2(c.g ? c.v / (1 + (+it.tax || 0) / 100) : +c.v) - x.cost) < 0.02 ? { v: +c.v, g: !!c.g, p: !!c.p } : { v: +x.cost, g: false, p: false };
+      const buy = buyOf(it), d = r2((+it.price || 0) - buy); it._c.m = it._c.p ? r2(d / buy * 100) : d; });
+    return hit; };
+  let costsWere = false;
+  const costsOut = () => q.items.filter((it) => it._c && buyOf(it) > 0 && String(it.desc || "").trim()).slice(0, 200)
+    .map((it) => ({ desc: String(it.desc).slice(0, 400), cost: buyOf(it), vendor: it._vendor || "", calc: { v: +it._c.v, g: !!it._c.g, p: !!it._c.p } }));
   const drawItems = () => {
     $("#qi tbody", m).innerHTML = q.items.map((it, i) => `<tr style="cursor:default"${it.opt ? ' class="opt"' : ""}>
       <td class="qchk"><input type="checkbox" data-inc data-i="${i}"${it.opt ? "" : " checked"} title="${h(L("Total mein shamil", "Included in the total"))}" aria-label="${h(L("Total mein shamil: ", "Included in the total: ") + (it.desc || "item " + (i + 1)))}"><div class="qsr">${i + 1}</div>${i < q.items.length - 1 ? `<button type="button" class="qins" data-ins="${i + 1}" title="${h(L("Yahan naya item jodo", "Add an item here"))}" aria-label="${h(L(`Item ${i + 1} aur ${i + 2} ke beech naya item`, `New item between ${i + 1} and ${i + 2}`))}">+</button>` : ""}</td>
@@ -588,9 +631,9 @@ async function quoteEditor(q0, { pf = null } = {}) {
           <label title="${h(L("Kitne samay ki warranty", "How long the warranty is"))}"><span>Warranty</span><input class="input" data-i="${i}" data-k="warranty" value="${h(it.warranty || "")}" maxlength="40" list="warDL" placeholder="1 Year"></label></div>
         <div class="qdet"${it.details ? "" : " hidden"}><textarea class="input" data-i="${i}" data-k="details" rows="${Math.max(2, Math.min(6, String(it.details || "").split("\n").length))}" maxlength="1000" placeholder="${h(L("Specs / configuration — product ke neeche chhapega", "Specs / configuration — printed under the product"))}">${h(it.details || "")}</textarea></div>
         <div class="qrow-x"><button type="button" class="linkbtn qdet-add" data-det="${i}"${it.details ? " hidden" : ""}>＋ ${L("details / specs", "details / specs")}</button>${it._hint ? `<span class="qhint">↺ ${h(it._hint)}</span>` : ""}</div></td><td><input class="input" data-i="${i}" data-k="hsn" value="${h(it.hsn)}" maxlength="8" inputmode="numeric"></td>
-      <td><input class="input" type="number" min="0" data-i="${i}" data-k="qty" value="${h(it.qty)}"></td><td><input class="input" type="number" min="0" data-i="${i}" data-k="price" value="${h(it.price)}"></td>
+      <td><input class="input" type="number" min="0" data-i="${i}" data-k="qty" value="${h(it.qty)}"></td><td><input class="input" type="number" min="0" data-i="${i}" data-k="price" value="${h(it.price)}"><button type="button" class="linkbtn qk-b${it._c && +it._c.v ? " on" : ""}" data-calc="${i}" aria-expanded="${!!it._open}" title="${h(L("Vendor ka GST wala rate daalo, margin daalo — rate apne aap nikal aayega", "Type the vendor's rate with GST and your margin — the rate is worked out for you"))}">🧮 ${L("GST / margin", "GST / margin")}</button></td>
       <td><select class="input" data-i="${i}" data-k="tax">${[0, 5, 12, 18, 28].map((t) => `<option ${+it.tax === t ? "selected" : ""}>${t}</option>`).join("")}</select></td>
-      <td class="num qamt">${amtHtml(it)}</td><td><button class="btn ghost icon sm" data-rm="${i}" aria-label="Remove">${ic("x")}</button></td></tr>`).join("");
+      <td class="num qamt">${amtHtml(it)}</td><td><button class="btn ghost icon sm" data-rm="${i}" aria-label="Remove">${ic("x")}</button></td></tr>${calcRow(it, i)}`).join("");
     syncTicks(); drawTotals(); hooks.items();
   };
   const drawTotals = () => {
@@ -626,6 +669,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
     // product removed / another one put in its place → the old product's description goes with it (defaultValue = the name before this change)
     // … and so does the Lic. Qty, when the new product isn't sold per licence
     const lic = needsLic(box.value);
+    if (it._c && otherProduct(box.defaultValue, box.value, p)) { delete it._c; delete it._vendor; if (it._open) { it._open = false; setTimeout(redraw, 0); } else td.closest("tr").querySelector(".qk-b")?.classList.remove("on"); }   // another product: the old one's buying rate is not its rate
     if ((it.details || (it.lic && !lic)) && otherProduct(box.defaultValue, box.value, p)) {
       const old = { details: it.details || "", lic: it.lic || "" }; gone.set(it, old); it.details = ""; if (!lic) it.lic = "";
       const ta = td.querySelector('[data-k="details"]'); ta.value = ""; td.querySelector(".qdet").hidden = true; td.querySelector("[data-det]").hidden = false; td.querySelector('[data-k="lic"]').value = it.lic || "";   // straight away, the cursor stays in the box
@@ -650,7 +694,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
   m.addEventListener("input", (e) => {
     const t = e.target;
     if (t.dataset.tp) { tp[t.dataset.tp] = t.value; if (t.dataset.tp === "state") drawTotals(); }
-    if (t.dataset.k) { q.items[+t.dataset.i][t.dataset.k] = t.value; if (!["desc", "hsn", "details", "unit", "lic", "warranty"].includes(t.dataset.k)) { const it = q.items[+t.dataset.i]; t.closest("tr").querySelector(".qamt").innerHTML = amtHtml(it); drawTotals(); } }
+    if (t.dataset.k) { q.items[+t.dataset.i][t.dataset.k] = t.value; if (!["desc", "hsn", "details", "unit", "lic", "warranty"].includes(t.dataset.k)) { const it = q.items[+t.dataset.i]; t.closest("tr").querySelector(".qamt").innerHTML = amtHtml(it); drawTotals(); if (it._c) (t.dataset.k === "price" ? calcMargin : calcShow)(it, +t.dataset.i); } }
+    if (t.dataset.ck) { const it = q.items[+t.dataset.ci]; it._c[t.dataset.ck] = t.value; calcRate(it, +t.dataset.ci); $(`.qk-b[data-calc="${t.dataset.ci}"]`, m)?.classList.toggle("on", !!+it._c.v); }
     // name wiped, or an option picked from the list → at once, not only when the box is left
     if (t.dataset.k === "desc" && (!t.value.trim() || e.inputType === "insertReplacementText")) descChanged(t);
   });
@@ -665,16 +710,32 @@ async function quoteEditor(q0, { pf = null } = {}) {
     }
     if (e.target.id === "qro") { q.round_off = e.target.checked; drawTotals(); return; }
     if (e.target.id === "qall") { const on = e.target.checked; q.items.forEach((x) => { if (on) delete x.opt; else x.opt = true; }); drawItems(); return; }
-    if (e.target.dataset.k === "tax") { q.items[+e.target.dataset.i].tax = +e.target.value; drawTotals(); }
+    if (e.target.dataset.k === "tax") { q.items[+e.target.dataset.i].tax = +e.target.value; drawTotals(); const it = q.items[+e.target.dataset.i]; if (it._c && buyOf(it)) (it._c.g ? calcRate : calcShow)(it, +e.target.dataset.i); }
     if (e.target.dataset.k === "desc") descChanged(e.target);
   });
   m.addEventListener("click", (e) => {
     const dt = e.target.closest("[data-det]"); if (dt) { const td = dt.closest("td"); td.querySelector(".qdet").hidden = false; dt.hidden = true; td.querySelector("textarea").focus(); return; }
     const ins = e.target.closest("[data-ins]"); if (ins) { const at = +ins.dataset.ins; q.items.splice(at, 0, { desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); $(`[data-i="${at}"][data-k="desc"]`, m)?.focus(); return; }   // ⊕ between two items (v232)
+    const ck = e.target.closest("[data-calc]"); if (ck) {
+      const i = +ck.dataset.calc, it = q.items[i], d = calcDef(); it._open = !it._open;
+      if (it._open && !it._c) it._c = { v: "", g: d.g !== false, p: !!d.p, m: "" };
+      if (!it._open && it._c && !+it._c.v) delete it._c;
+      drawItems(); $(it._open ? `[data-ck="v"][data-ci="${i}"]` : `[data-i="${i}"][data-k="price"]`, m)?.focus(); return; }
+    const cs = e.target.closest("[data-cg], [data-cp]"); if (cs) {
+      const i = +cs.dataset.ci, it = q.items[i], buy = buyOf(it);
+      if ("cg" in cs.dataset) it._c.g = !!cs.dataset.cg; else { const p = !!cs.dataset.cp; if (p !== it._c.p && buy && +it._c.m) it._c.m = p ? r2(it._c.m / buy * 100) : r2(buy * it._c.m / 100); it._c.p = p; $(`[data-ck="m"][data-ci="${i}"]`, m).value = it._c.m; }
+      try { localStorage.setItem(CK, JSON.stringify({ g: it._c.g, p: it._c.p })); } catch { /* private window */ }
+      cs.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b === cs)); if ("cg" in cs.dataset) calcRate(it, i); else calcShow(it, i); return; }
     const cg = e.target.closest("[data-chg]"); if (cg) { q.items.push({ desc: cg.dataset.chg, hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); $(`[data-i="${q.items.length - 1}"][data-k="price"]`, m)?.focus(); return; }
     const r = e.target.closest("[data-rm]"); if (r) { q.items.splice(+r.dataset.rm, 1); if (!q.items.length) q.items.push({ desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); } });
   $("#qadd", m).onclick = () => { q.items.push({ desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); };
+  if (q._costs?.length) costsIn(q._costs);
   drawItems();
+  // a saved quotation: its private buying rates (only its owner and managers get them); a revision starts with the ones of the version before
+  if (q.id && (isMgr() || q.owner_id === S.me.id)) Promise.resolve(sb.from("quote_costs").select("quotation_id, lines").in("quotation_id", [q.id, q.revision_of].filter(Boolean))).then(({ data }) => {
+    const own = data?.find((x) => x.quotation_id === q.id); costsWere = !!own;
+    if (m.isConnected && costsIn((own || data?.[0])?.lines)) $$(".qk-b", m).forEach((b) => b.classList.toggle("on", !!+q.items[+b.dataset.calc]?._c?.v));
+  }, () => {});
 
   // ---- customer note, internal note, annexure, terms & conditions
   const coName = S.settings.company?.name || CONFIG.COMPANY || "";
@@ -930,7 +991,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
   };
 
   // what the customer gets (PDF + online link) is the SAVED quotation → unsaved edits must be saved first
-  const saveSig = () => JSON.stringify([q.items, q.to_party, q.terms_html, q.annexure_html, q.note_customer, q.quote_date, q.validity_days, q.payment_terms, q.delivery, q.ref, q.site, q.amc, q.round_off, q.show_optional, !!q.festive_off]);
+  const saveSig = () => JSON.stringify([q.items, q.to_party, q.terms_html, q.annexure_html, q.note_customer, q.quote_date, q.validity_days, q.payment_terms, q.delivery, q.ref, q.site, q.amc, q.round_off, q.show_optional, !!q.festive_off], (k, v) => (k[0] === "_" ? undefined : v));
   let savedSig = null;
   if (q.id) requestAnimationFrame(() => { try { syncAll(); savedSig = saveSig(); } catch { /* editor closed */ } });
   // a quotation that has gone to the customer (sent / won / lost, or a PDF / link was made) is locked:
@@ -1043,10 +1104,11 @@ async function quoteEditor(q0, { pf = null } = {}) {
       status: $("#qs", m).value, subtotal: c.sub, tax_total: c.tax, grand_total: c.grand, lead_id: q.lead_id || null, rfq_id: q.rfq_id || null };
     const res = q.id ? await sb.from("quotations").update(row).eq("id", q.id).select("*").single() : await sb.from("quotations").insert(row).select("*").single();
     if (res.error) throw res.error;
-    // a PC Builder quotation: its buying rates + vendors go to the private quote_costs (the OBF reads them)
-    if (!q.id && q._costs?.length) {
-      const { error: ce } = await sb.from("quote_costs").upsert({ quotation_id: res.data.id, lines: q._costs.slice(0, 200) });
-      if (ce) toast(L("Quotation ban gayi, par PC Builder ke kharid rate save nahi hue: ", "Quotation saved, but the PC Builder buying rates were not saved: ") + friendly(ce), true);
+    // buying rates (PC Builder / 🧮 calculator) + vendors go to the private quote_costs (the OBF reads them), never on the quotation
+    const costs = costsOut();
+    if ((costs.length || costsWere) && (!q.id || isMgr() || q.owner_id === S.me.id)) {
+      const { error: ce } = await sb.from("quote_costs").upsert({ quotation_id: res.data.id, lines: costs });
+      if (ce) toast(L("Quotation save ho gayi, par kharid rate save nahi hue: ", "Quotation saved, but the buying rates were not saved: ") + friendly(ce), true);
     }
     if (q.rfq_id && !q.id) {
       const { error: re } = await sb.from("rfqs").update({ status: "quoted", quoted_value: c.grand }).eq("id", q.rfq_id);
@@ -1132,6 +1194,16 @@ async function quotePdf(q, link) {
     return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q) };
   } finally { fr.remove(); }
 }
+// "Follow-up mail" on a quotation nobody answered yet: a short reminder with the same PDF attached; once it is sent, the next follow-up is 2 days later
+HOOK.quoteFollowMail = async (id) => {
+  const { data: q, error } = await sb.from("quotations").select("*").eq("id", id).single();
+  if (error) throw error;
+  const day = dOnly(q.sent_at || q.quote_date || q.created_at), en = L("hi", "en") === "en";
+  return shareQuote(q, "email", { attach: (url) => ({ name: pdfName(q), make: () => quotePdf(q, url) }), draft: {
+    subject: `Follow-up: Quotation ${q.quote_no} – Genesis Infoserve`,
+    body: en ? `Dear {{contact_name|Sir/Madam}},\n\nThis is a gentle follow-up on our quotation **${q.quote_no}** dated ${day}${q.grand_total ? ` for **${inr(q.grand_total)}** (including GST)` : ""}. The same quotation is attached again for your ready reference.\n\nMay we know if it meets your requirement? If you need any change in the items, quantity or price, simply reply to this email and we will send a revised quotation.\n\nWe look forward to your confirmation.`
+      : `Namaste {{contact_name|Sir/Madam}},\n\nHamari quotation **${q.quote_no}** (${day}${q.grand_total ? `, **${inr(q.grand_total)}** GST ke saath` : ""}) ke baare mein yaad dilana tha. Wahi quotation is mail ke saath phir se attach hai.\n\nKya ye aapki requirement ke hisaab se theek hai? Items, quantity ya price mein koi badlaav chahiye toh bas is mail ka reply karein — hum revised quotation bhej denge.\n\nAapke jawab ka intezaar rahega.` } });
+};
 // Inbox: "👁 PDF" on the quotation a customer replied to
 HOOK.quotePdfView = async (id) => {
   const { data: q, error } = await sb.from("quotations").select("*").eq("id", id).single();

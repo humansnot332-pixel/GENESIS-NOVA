@@ -2259,7 +2259,7 @@ async function loadTasksData(all) {
   let q = sb.from("tasks").select("*, leads(company)").eq("done", false).order("due_at").limit(300);
   if (!all) q = q.eq("assignee_id", S.me.id);
   // 📨 quotations that went out in the last 60 days and are still open (not won / lost) — "Mere" = made by me, or (no maker) my lead's
-  const QC = "id, quote_no, to_party, grand_total, sent_at, view_count, customer_response, owner_id, lead_id, items_text, import_batch, leads(company, owner_id, next_follow_up)";
+  const QC = "id, quote_no, to_party, grand_total, sent_at, view_count, customer_response, owner_id, lead_id, items_text, import_batch, quote_fu(due_at, replied_at, reply_from, user_id), leads(company, owner_id, next_follow_up)";
   const qSince = new Date(Date.now() - 60 * 864e5).toISOString();
   const sentQ = (cols) => sb.from("quotations").select(cols).eq("status", "sent").eq("ren_draft", false).gte("sent_at", qSince).order("sent_at", { ascending: false }).limit(300);
   // ✅ done today: tasks ticked today + calls / mails / WhatsApp / status changes made today on leads
@@ -2302,17 +2302,25 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
   const now = new Date(), end = new Date(); end.setHours(23, 59, 59, 999);
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const renOf = (t) => t.title?.startsWith("🔁 Renewal:") && (rens || []).filter((r) => r.lead_id === t.lead_id && t.title === `🔁 Renewal: ${r.product} — ${t.leads?.company}`.slice(0, 200)).sort((a, b) => a.end_date < b.end_date ? -1 : 1)[0];
+  // the quotation's own follow-up (migration 217); the same moment on its customer is one reminder, not two
+  const qfu = (x) => (Array.isArray(x.quote_fu) ? x.quote_fu[0] : x.quote_fu) || null;
+  const wk = Date.now() + 7 * 864e5, qDue = (quotes || []).filter((x) => qfu(x)?.due_at && +new Date(qfu(x).due_at) <= wk);
+  const twin = new Set(qDue.map((x) => `${x.lead_id}|${+new Date(qfu(x).due_at)}`));
   const items = [
+    ...qDue.map((x) => ({ k: "q", id: x.id, at: qfu(x).due_at, title: "Quotation follow-up", no: x.quote_no, sub: x.leads?.company || x.to_party?.name || "", lead: x.lead_id, who: qfu(x).user_id || x.owner_id })),
     ...(tasks || []).map((t) => ({ k: "t", id: t.id, at: t.due_at, title: t.title, sub: t.leads?.company, lead: t.lead_id, who: t.assignee_id, ren: renOf(t) || null })),
-    ...(fus || []).map((l) => ({ k: "f", id: l.id, at: l.next_follow_up, title: "Follow-up call", sub: l.company, lead: l.id, who: l.owner_id })),
+    ...(fus || []).filter((l) => !twin.has(`${l.id}|${+new Date(l.next_follow_up)}`)).map((l) => ({ k: "f", id: l.id, at: l.next_follow_up, title: "Follow-up call", sub: l.company, lead: l.id, who: l.owner_id })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
   const qCo = (x) => x.leads?.company || x.to_party?.name || "";
   const qWho = (x) => (x.owner_id ? userName(x.owner_id) : x.leads?.owner_id ? userName(x.leads.owner_id) : "");
   const qRow = (x) => {
     const seenTxt = x.view_count ? `👁 ${L(`${x.view_count} baar dekhi`, `viewed ${x.view_count}×`)}` : L("abhi dekhi nahi", "not opened yet");
     const resp = x.customer_response === "accepted" ? ` <span class="badge good">✅ ${L("Accept ki", "Accepted")}</span>` : x.customer_response === "changes" ? ` <span class="badge warn">✏️ ${L("Changes maange", "Wants changes")}</span>` : "";
-    const fu = x.lead_id && x.leads?.next_follow_up ? followBadge(x.leads.next_follow_up)
-      : `<span class="badge warn" title="${h(L("Is customer ka agla follow-up set nahi hai — customer kholo aur set karo", "No next follow-up is set for this customer — open it and set one"))}">⚠ ${L("Follow-up nahi laga", "No follow-up set")}</span>`;
+    const f = qfu(x);
+    const fu = f?.due_at ? followBadge(f.due_at)
+      : f?.replied_at ? `<span class="badge good" title="${h(L("Customer ka jawab aa gaya — unhe reply karo, follow-up 2 din baad apne aap wapas lag jayega", "The customer has answered — reply to them and the follow-up comes back by itself, 2 days later"))}">📩 ${L("Reply aaya", "Replied")} · ${h(ago(f.replied_at))}</span>`
+      : !f && x.lead_id && x.leads?.next_follow_up ? followBadge(x.leads.next_follow_up)
+      : `<button type="button" class="btn sm" data-qset="${x.id}" title="${h(L("2 din baad yaad dilane ke liye dabao", "Press to be reminded in 2 days"))}">⏰ ${L("Follow-up lagao", "Set follow-up")}</button>`;
     return `
       <div class="row" style="padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
         <span>📨</span>
@@ -2336,8 +2344,11 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
   const sec = (id, title, n, hint) => `<div class="sec-t tk-sec" id="${id}">${title} <span class="tk-n">${n}</span></div>${hint ? `<div class="mu tk-hint">${hint}</div>` : ""}`;
   const draw = (s) => {
     el.dataset.tkq = s;
-    const its = srchFilter(items, s, (i) => [i.title, i.sub, all ? userName(i.who) : ""]);
-    const qs = srchFilter(quotes, s, (x) => [x.quote_no, qCo(x), x.to_party?.contact, x.items_text, all ? qWho(x) : ""]);
+    const its = srchFilter(items, s, (i) => [i.title, i.no, i.sub, all ? userName(i.who) : ""]);
+    // first what needs a person: due / overdue → customer replied → the coming ones by date → the rest
+    const rank = (x) => { const f = qfu(x), t = f?.due_at ? +new Date(f.due_at) : 0; return t && t <= +end ? [0, t] : f?.replied_at ? [1, -new Date(f.replied_at)] : t ? [2, t] : [3, 0]; };
+    const byNeed = (a, b) => { const p = rank(a), q = rank(b); return p[0] - q[0] || p[1] - q[1]; };
+    const qs = srchFilter([...quotes].sort(byNeed), s, (x) => [x.quote_no, qCo(x), x.to_party?.contact, x.items_text, all ? qWho(x) : ""]);
     // today = anything dated today (even if its time has passed); overdue = an earlier day
     const today = [], later = [], over = [];
     its.forEach((i) => { const t = new Date(i.at); (t < day0 ? over : t <= end ? today : later).push(i); });
@@ -2349,8 +2360,8 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
     const timeBadge = (i) => new Date(i.at) < now ? `<span class="badge warn">⏰ ${h(tm(i.at))} · ${L("time nikal gaya", "time passed")}</span>` : `<span class="badge">🕐 ${h(tm(i.at))}</span>`;
     const line = (i, badge) => `
       <div class="row tk-row">
-        ${i.k === "t" ? `<input type="checkbox" data-tdone="${i.id}" aria-label="Done" title="${h(L("Ho gaya? Tick karo", "Done? Tick it"))}">` : `<span title="${h(L("Customer ko call karna hai", "Call the customer"))}">📞</span>`}
-        <div class="tk-main"><b>${h(i.k === "f" ? L("Follow-up call", "Follow-up call") : i.title)}</b> ${i.sub ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${badge}</div>`;
+        ${i.k === "t" ? `<input type="checkbox" data-tdone="${i.id}" aria-label="Done" title="${h(L("Ho gaya? Tick karo", "Done? Tick it"))}">` : i.k === "q" ? `<input type="checkbox" data-qdone="${i.id}" aria-label="Done" title="${h(L("Follow-up kar liya? Tick karo — jawab na aaye toh 2 din baad phir yaad dilayenge", "Followed up? Tick it — no answer, and you're reminded again in 2 days"))}">` : `<span title="${h(L("Customer ko call karna hai", "Call the customer"))}">📞</span>`}
+        <div class="tk-main"><b>${h(i.k === "f" ? L("Follow-up call", "Follow-up call") : i.title)}</b> ${i.k === "q" ? `<a href="#" class="mono" data-act="quote" data-id="${i.id}">${h(i.no)}</a> ` : ""}${i.sub ? (i.lead ? `<a href="#" data-act="lead" data-id="${i.lead}">${h(i.sub)}</a>` : h(i.sub)) : ""}${i.ren ? renLine(i.ren) : ""}${all ? `<div class="mu" style="font-size:12px">${h(userName(i.who))}</div>` : ""}</div>${badge}</div>`;
     // upcoming, under a small header per day
     let lastDay = "";
     const laterHtml = later.map((i) => { const d = new Date(i.at).toDateString(), head = d !== lastDay ? `<div class="tk-day">${h(dayLbl(i.at))}</div>` : ""; lastDay = d; return head + line(i, `<span class="badge">🕐 ${h(tm(i.at))}</span>`); }).join("");
@@ -2368,7 +2379,7 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
     </div>
     ${sec("tkToday", "🟡 " + L("Aaj karna hai", "To do today"), today.length, L("Aaj ke task aur follow-up calls, time ke hisaab se. Task ho jaye toh ☐ tick karo · call ke baad customer kholke agla follow-up set karo.", "Today's tasks and follow-up calls, by time. Tick ☐ when a task is done · after a call, open the customer and set the next follow-up."))}
     <div class="card">${today.map((i) => line(i, i.ren && new Date(i.at) < now ? `<span class="badge warn">📞 ${L("Call baaki", "Call pending")}</span>` : timeBadge(i))).join("") || empty(L("Aaj ke liye kuch nahi bacha 🎉", "Nothing left for today 🎉"))}</div>
-    ${sec("tkQuote", "📨 " + L("Quotation bheji — follow-up karo", "Quotations sent — follow up"), qs.length, L("Pichle 60 din mein bheji gayi quotations jo abhi Won / Lost nahi hui. Company pe tap karo → call karo → agla follow-up set karo.", "Quotations sent in the last 60 days that are not won / lost yet. Tap the company → call → set the next follow-up."))}
+    ${sec("tkQuote", "📨 " + L("Quotation bheji — follow-up karo", "Quotations sent — follow up"), qs.length, L("Pichle 60 din mein bheji gayi quotations jo abhi Won / Lost nahi hui. Follow-up apne aap lagta hai: bhejne ke 2 din baad · customer ka reply aaya toh hat jata hai · aap jawab doge toh wapas lag jata hai.", "Quotations sent in the last 60 days that are not won / lost yet. The follow-up is set by itself, 2 days after sending · a reply from the customer removes it · once you write back it returns."))}
     <div class="card">${qs.map(qRow).join("") || empty("—")}</div>
     ${sec("tkLater", "📅 " + L("Aage — aane wale din", "Coming up"), later.length, L("Agle dino ke task aur calls, din ke hisaab se.", "Tasks and calls for the coming days, by day."))}
     <div class="card">${laterHtml || empty("—")}</div>
@@ -2380,6 +2391,8 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
     $("[data-tkover]", el)?.addEventListener("click", () => { el.dataset.tkover = "1"; draw(el.dataset.tkq || ""); });
     $$("[data-ta]", el).forEach((b) => b.onclick = () => { if (el.dataset.all === b.dataset.ta) return; el.dataset.all = b.dataset.ta; $$("[data-ta]", el).forEach((c) => c.classList.toggle("on", c === b)); VIEWS.tasks(el, { sw: true }).catch(fail); });
     $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); if (e1) return fail(e1); TK_CACHE.clear(); toast("Done ✔"); VIEWS.tasks(el); });
+    $$("[data-qdone]", el).forEach((c) => c.onchange = async () => { c.disabled = true; const { data: at, error: e1 } = await sb.rpc("quote_fu_set", { p_quote: +c.dataset.qdone, p_done: true }); if (e1) { c.disabled = c.checked = false; return fail(e1); } TK_CACHE.clear(); toast(at ? L(`✔ Ho gaya — jawab na aaya toh ${dt(at)} ko phir yaad dilayenge`, `✔ Done — no answer, and you're reminded again on ${dt(at)}`) : "Done ✔"); VIEWS.tasks(el); refreshBadges(); });
+    $$("[data-qset]", el).forEach((b) => b.onclick = () => busy(b, async () => { const { data: at, error: e1 } = await sb.rpc("quote_fu_set", { p_quote: +b.dataset.qset }); if (e1) throw e1; TK_CACHE.clear(); if (at) toast(L(`⏰ Follow-up lag gaya: ${dt(at)}`, `⏰ Follow-up set: ${dt(at)}`)); VIEWS.tasks(el); }));
     $$("[data-tundo]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: false, done_at: null }).eq("id", c.dataset.tundo); if (e1) return fail(e1); TK_CACHE.clear(); toast(L("↩ Task wapas list mein", "↩ Task back on the list")); VIEWS.tasks(el); });
     wireSrch(el, "tkq", draw);
   };
@@ -2427,7 +2440,7 @@ function lazyPage(file, views, acts) {
 }
 const loadQuotes = lazyPage("./pg-quotes.js", ["quotes"], ["newQuote", "delQuote", "quote"]);
 // other files call these through HOOK — the first call loads the quotations code
-["quotesFor", "quotePdfView", "proformaPdf", "proformaView"].forEach((k) => { const stub = async (...a) => { await loadQuotes(); if (HOOK[k] === stub) throw new Error("pg-quotes.js: " + k + " missing"); return HOOK[k](...a); }; HOOK[k] = stub; });
+["quotesFor", "quoteFollowMail", "quotePdfView", "proformaPdf", "proformaView"].forEach((k) => { const stub = async (...a) => { await loadQuotes(); if (HOOK[k] === stub) throw new Error("pg-quotes.js: " + k + " missing"); return HOOK[k](...a); }; HOOK[k] = stub; });
 lazyPage("./pg-admin.js", ["team", "company", "automation", "audit"], ["addUser", "editUser", "pwUser", "toggleUser", "handover", "distribute", "runIngest"]);
 lazyPage("./pg-profile.js", [], ["profile"]);
 lazyPage("./pcard.js", [], ["person"]);   // tap a photo / name → the person's card

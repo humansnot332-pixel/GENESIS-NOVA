@@ -660,13 +660,15 @@ export async function copyRich(md, { banner = false } = {}) {
   } catch { /* fall through */ }
   try { await navigator.clipboard.writeText(mdToPlain(md)); return true; } catch { return false; }
 }
+// one load per file, shared by everyone who asks meanwhile; a load that failed is tried again the next time
+const SCRIPTS = new Map();
 export function loadScript(src) {
-  return new Promise((res, rej) => {
-    if (document.querySelector(`script[data-src="${src}"]`)) return res();
+  if (!SCRIPTS.has(src)) SCRIPTS.set(src, new Promise((res, rej) => {
     const s = document.createElement("script"); s.src = src; s.dataset.src = src;
-    s.onload = () => res(); s.onerror = () => rej(new Error(src + " load nahi hui"));
+    s.onload = () => res(); s.onerror = () => { s.remove(); SCRIPTS.delete(src); rej(new Error(src + " load nahi hui")); };
     document.head.append(s);
-  });
+  }));
+  return SCRIPTS.get(src);
 }
 
 // =====================================================================
