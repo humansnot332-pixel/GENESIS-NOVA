@@ -42,6 +42,16 @@ const niceDay = (s) => s ? new Date(s + (String(s).length === 10 ? "T00:00:00" :
 const addDaysIso = (s, n) => { const d = new Date((s || isoDay()) + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
 const amcEnd = (a) => { if (!a?.start) return ""; const d = new Date(a.start + "T00:00:00"), day = d.getDate(); d.setMonth(d.getMonth() + (+a.months || 12)); if (d.getDate() !== day) d.setDate(0); d.setDate(d.getDate() - 1); return isoDay(d); };   // 31 Jan + 1 month stays in February (same rule as the renewal the database makes)
 const AMC_BILL_BY = { 1: "Monthly in advance", 3: "Quarterly in advance", 6: "Half-yearly in advance" };   // the billing that fits a period (longer = yearly)
+// is this product sold per licence / user? (only then the Lic. Qty box is shown) — the product list's category decides; mixed categories and typed names go by the words
+const LIC_CAT = /^(design|creative|other) software$|^rendering|^microsoft/i, HARD_CAT = /^(parts|desktops|printers|displays|networking|cctv|training|professional|laptop|warranty|amc)/i;
+const NOT_LIC = /\b(laptop|notebook|workstation|monitor|printer|scanner|assembled|processor|ram|ssd|hard ?disk|motherboard|mother board|keyboard|mouse|ups|cabinet|charges?|installation|training|visit|amc|annual maintenance)\b/i;
+const LIC_TXT = /licen[sc]e|subscription|single[- ]?user|multi[- ]?user|\b(floating|perpetual|named|per user|users?|cals?|software|anti ?virus|internet security|endpoint|autodesk|auto ?cad|revit|3ds ?max|navisworks|civil 3d|inventor|maya|fusion|bim|aec|sketchup|enscape|v-? ?ray|corona|lumion|d5|twinmotion|rhino|archicad|adobe|photoshop|illustrator|acrobat|premiere|indesign|creative cloud|corel ?draw|office|microsoft 365|m365|o365|windows|sql|google workspace|zoom|tally|foxit|kofax|nitro|bitdefender|seqrite|quick ?heal|kaspersky|symantec|veritas|acronis|citrix)\b/i;
+export function needsLic(desc) {
+  const t = String(desc || "").trim(); if (!t) return false;
+  const c = findProduct(t)?.category || "";
+  if (LIC_CAT.test(c)) return !/\bcharges?\b/i.test(t);
+  return !HARD_CAT.test(c) && !NOT_LIC.test(t) && LIC_TXT.test(t);
+}
 const isAmcText = (t) => /(^|[^a-z])(amc|annual maintenance|maintenance contract|fms|facility management|resident engineer)([^a-z]|$)/i.test(t || "");
 // the commercial terms box (print + online page use the same rows)
 function quoteTermRows(q) {
@@ -574,7 +584,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
       <td class="qchk"><input type="checkbox" data-inc data-i="${i}"${it.opt ? "" : " checked"} title="${h(L("Total mein shamil", "Included in the total"))}" aria-label="${h(L("Total mein shamil: ", "Included in the total: ") + (it.desc || "item " + (i + 1)))}"><div class="qsr">${i + 1}</div>${i < q.items.length - 1 ? `<button type="button" class="qins" data-ins="${i + 1}" title="${h(L("Yahan naya item jodo", "Add an item here"))}" aria-label="${h(L(`Item ${i + 1} aur ${i + 2} ke beech naya item`, `New item between ${i + 1} and ${i + 2}`))}">+</button>` : ""}</td>
       <td><input class="input" data-i="${i}" data-k="desc" value="${h(it.desc)}" maxlength="400" list="prodDL" placeholder="${h(L("Product list se chuno ya likho…", "Pick from product list or type…"))}">
         <div class="qmeta"><label title="${h(L("Ginti kis mein hai: Number, Set, User, Month…", "What the quantity counts: Number, Set, User, Month…"))}"><span>Unit</span><input class="input" data-i="${i}" data-k="unit" value="${h(it.unit || "")}" maxlength="20" list="unitDL" placeholder="Number"></label>
-          <label title="${h(L("Kitne license / users — software ke liye", "How many licences / users — for software"))}"><span>Lic. Qty</span><input class="input" data-i="${i}" data-k="lic" value="${h(it.lic || "")}" maxlength="20" placeholder="N/A"></label>
+          <label class="qlic"${it.lic || needsLic(it.desc) ? "" : " hidden"} title="${h(L("Kitne license / users — software ke liye", "How many licences / users — for software"))}"><span>Lic. Qty</span><input class="input" data-i="${i}" data-k="lic" value="${h(it.lic || "")}" maxlength="20" placeholder="N/A"></label>
           <label title="${h(L("Kitne samay ki warranty", "How long the warranty is"))}"><span>Warranty</span><input class="input" data-i="${i}" data-k="warranty" value="${h(it.warranty || "")}" maxlength="40" list="warDL" placeholder="1 Year"></label></div>
         <div class="qdet"${it.details ? "" : " hidden"}><textarea class="input" data-i="${i}" data-k="details" rows="${Math.max(2, Math.min(6, String(it.details || "").split("\n").length))}" maxlength="1000" placeholder="${h(L("Specs / configuration — product ke neeche chhapega", "Specs / configuration — printed under the product"))}">${h(it.details || "")}</textarea></div>
         <div class="qrow-x"><button type="button" class="linkbtn qdet-add" data-det="${i}"${it.details ? " hidden" : ""}>＋ ${L("details / specs", "details / specs")}</button>${it._hint ? `<span class="qhint">↺ ${h(it._hint)}</span>` : ""}</div></td><td><input class="input" data-i="${i}" data-k="hsn" value="${h(it.hsn)}" maxlength="8" inputmode="numeric"></td>
@@ -627,10 +637,14 @@ async function quoteEditor(q0, { pf = null } = {}) {
     if (e.target.dataset.k === "desc") {      // picked from the product list → fill HSN, GST and price
       const it = q.items[+e.target.dataset.i], p = findProduct(e.target.value), box = e.target;
       // product removed / another one put in its place → the old product's description goes with it (defaultValue = the name before this change)
-      if (it.details && otherProduct(box.defaultValue, box.value, p)) {
-        const old = it.details; it.details = ""; setTimeout(redraw, 0);
-        toastAction(L("Purane product ka description hata diya", "The old product's description was removed"), L("Wapas lao", "Undo"), () => { if (q.items.includes(it) && m.isConnected) { it.details = old; drawItems(); } }, 10000);
+      // … and so does the Lic. Qty, when the new product isn't sold per licence
+      const lic = needsLic(box.value);
+      if ((it.details || (it.lic && !lic)) && otherProduct(box.defaultValue, box.value, p)) {
+        const old = { details: it.details || "", lic: it.lic || "" }; it.details = ""; if (!lic) it.lic = ""; setTimeout(redraw, 0);
+        toastAction(old.details ? L("Purane product ka description hata diya", "The old product's description was removed") : L("Purane product ki Lic. Qty hata di", "The old product's Lic. Qty was removed"),
+          L("Wapas lao", "Undo"), () => { if (q.items.includes(it) && m.isConnected) { Object.assign(it, old); drawItems(); } }, 10000);
       }
+      e.target.closest("td").querySelector(".qlic").hidden = !(it.lic || lic);
       box.defaultValue = box.value;
       if (p && (it._pid !== p.id)) {
         it._pid = p.id; if (!it.hsn) it.hsn = p.hsn || ""; it.tax = +p.gst_rate; it.unit = p.unit || it.unit || "";
