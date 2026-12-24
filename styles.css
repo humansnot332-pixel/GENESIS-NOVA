@@ -738,9 +738,9 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qamc-h { font-weight: 650; font-size: 13.5px; }
 .qamc-g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
 .qadd-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.qdet { margin-top: 6px; }
+.qdet { margin-top: 8px; }
 .qdet textarea { min-height: 52px; font-size: 12.5px; }
-.qrow-x { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 3px; }
+.qrow-x { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: 600 12px Inter, system-ui, sans-serif; cursor: pointer; }
 .qhint { font-size: 11.5px; color: var(--info); }
 .qro { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
@@ -872,9 +872,18 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .input.bad, .input[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent); }
 
 /* ---------- quotation: line table in the reference format ---------- */
-.qmeta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 5px; }
-.qmeta label { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--mu); }
-.qmeta .input { height: 28px; width: 92px; font-size: 12px; padding: 3px 7px; }
+.qmeta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.qmeta label { display: block; min-width: 0; font-size: 11.5px; color: var(--mu); }
+.qmeta label span { display: block; margin-bottom: 3px; }
+.qmeta .input { height: 32px; width: 100%; font-size: 12.5px; padding: 4px 8px; }
+.qdet-add { width: 100%; min-height: 32px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12.5px; text-align: center; }
+.qdet-add:hover { border-color: var(--accent); }
+/* quotation items: HSN / qty / rate sit on the product-name line; on a phone the table scrolls sideways instead of squeezing the boxes */
+#qi tbody td { vertical-align: top; }
+#qi tbody td.qchk, #qi tbody td.qamt { padding-top: 19px; }
+@media (max-width: 760px) { #qi td:nth-child(2) { min-width: 286px; } .qmeta .input { padding: 4px 6px; }
+  .qmeta .input::-webkit-calendar-picker-indicator { display: none !important; } #qi td:nth-child(3), #qi td:nth-child(5) { min-width: 108px; } #qi td:nth-child(4) { min-width: 84px; } #qi td:nth-child(6) { min-width: 96px; }
+  .qbar > div { min-width: 0; } .qbar .qval { flex-wrap: wrap; } }
 .qdoc .qlines { font-size: 11px; }
 .qdoc .qlines th { font-size: 10.5px; vertical-align: middle; }
 .qdoc .qlines td { vertical-align: middle; }
