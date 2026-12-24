@@ -3260,3 +3260,11 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .hr-fask { display: flex; flex-wrap: wrap; gap: 6px; }
 .hr-fask .btn svg { width: 14px; height: 14px; }
 .hr-fask .btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--line)); }
+
+/* phones / tablets: iPhone zooms the page when a field with text under 16px is tapped → every field is 16px there;
+   a quick double tap doesn't zoom either (pinch with two fingers still works) */
+@media (pointer: coarse) {
+  * { touch-action: manipulation; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"] { font-size: 16px !important; }
+}
+@media (max-width: 480px) { .qbar > div:nth-child(n+3) { grid-column: 1 / -1; } }
