@@ -211,7 +211,7 @@ function warmPages() {
 }
 function stopApp() {
   bootRest = null; earlyBoot = null; earlyUid = null;
-  timers.forEach(clearInterval); timers = [];
+  timers.forEach(clearInterval); timers = []; TKA?.then((m) => m.stopTaskAlerts(), () => {}); TKA = null;
   if (channel) { sb.removeChannel(channel); channel = null; }
   started = false; closeModal(); closeDrawer();
 }
@@ -321,6 +321,8 @@ async function start() {
     olWipe = true; await sb.auth.signOut({ scope: "local" }).catch(() => {});
     renderLogin("login", L("🚪 Is device se aapko bahar kar diya gaya hai. Dobara login karo — aap nahi the toh password badlo.", "🚪 This device was signed out. Log in again — if that wasn't you, change your password."));
   });
+  { const p = TKA = import("./taskalert.js");      // ⏰ a card when my task / follow-up reaches its time
+    p.then((m) => setTimeout(() => TKA === p && m.startTaskAlerts(), 2500), () => { if (TKA === p) TKA = null; }); }
   if (isMgr()) {      // 5:50 pm day summary pops up once a day on this device
     const ds = () => import("./daysum.js").then((m) => m.popupSummary()).catch(() => {});
     setTimeout(ds, 3000); timers.push(setInterval(() => !document.hidden && ds(), 60e3));
@@ -337,6 +339,7 @@ HOOK.newQuote = (q0) => quoteEditor(q0);
 HOOK.openTicket = (t) => ticketForm(t, (row) => row?.id && ticketView(row.id));
 HOOK.go = (link) => { if (location.hash === link) route(); else location.hash = link; };
 
+let TKA = null;       // taskalert.js, once it is loading
 let olWipe = false;   // set by a deliberate logout (button / kicked out), not by the idle timer
 const reportErr = SF.catchErrors(() => S.route);
 sb.auth.onAuthStateChange((ev, session) => {
@@ -766,6 +769,7 @@ function subscribeRealtime() {
       else if (["leads", "today", "tasks"].includes(S.route) && (onScreen("leads", id) || (S.route === "leads" && p.eventType === "INSERT"))) liveRefresh(1500);
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${S.me.id}` }, (p) => {
+      if (p.new.kind === "task_due" && TKA) { TKA.then((m) => m.checkDue(), () => toast(p.new.title)); badgesSoon(300); return; }   // its card opens instead of the small message
       // team chat: no pop-up while that very chat is open on screen
       if (!(String(p.new.kind).startsWith("chat") && S.route === "chat" && location.hash === "#/chat/" + p.new.ref_id && document.visibilityState === "visible"))
         toast(p.new.title + (p.new.body ? " — " + p.new.body : ""));
