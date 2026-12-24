@@ -41,7 +41,13 @@ function rateOf(r, qty) {
   return 0;
 }
 function lineOf(r) {
-  const qty = num(r.qty) || 1, price = rateOf(r, qty);
+  let qty = num(r.qty) || 1, price = rateOf(r, qty);
+  // some lines are priced per licence: Qty 1 · Lic. Qty 4 · Price 1,04,160 → Taxable 4,16,640. Then the 4 licences are the quantity;
+  // any other line whose Taxable isn't Qty × Price keeps the ERP's own Taxable amount
+  const tv = num(r.taxable_value), lic0 = num(r.lic_qty);
+  if (tv > 0 && Math.abs(qty * price - tv) > Math.max(1, qty * 0.006)) {
+    if (lic0 > 1 && Math.abs(qty * lic0 * price - tv) <= 1) qty *= lic0; else price = r2(tv / qty);
+  }
   const u = clean(r.unit), it = {
     desc: clean(r.product).slice(0, 300), details: String(r.description || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1000),
     hsn: clean(r.hsn).replace(/[^0-9A-Za-z]/g, "").slice(0, 12), qty, unit: UNIT[u.toLowerCase()] || u || "Nos", price, tax: taxOf(r),
