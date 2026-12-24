@@ -1132,23 +1132,18 @@ async function quoteRep(q) {
   const erp = String(q.note_internal || "").match(/Banayi:\s*([^·]+)/);
   return erp ? { name: erp[1].trim() } : null;
 }
-// the file name says what is inside: "Quotation PR-26-19013 - Acme Architects - AutoCAD LT + 2 more.pdf"
-// (company without Pvt Ltd / LLP; the product = the biggest line by value; 2 products both when short, else "+ N more")
+// the file name is short: "Acme Architects - AutoCAD LT.pdf" = the company (without Pvt Ltd / LLP) + the first product;
+// the quotation number is in the PDF and the mail
 const fileBit = (v, n) => {
   let t = String(v || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
   if (t.length > n) t = t.slice(0, n).replace(/\s+\S*$/, "") || t.slice(0, n);
   return t.replace(/[\s,.;&+–—-]+$/, "").trim();
 };
 const pdfName = (q) => {
-  const no = String(q.quote_no || "draft").replace(/[\\/:*?"<>|]+/g, "-");
-  const co = fileBit(String(q.to_party?.name || "").replace(/\b(pvt|private|ltd|limited|llp|opc)\b\.?/gi, " ").replace(/\(\s*\)/g, " "), 40);
-  const prodName = (it) => { const t = String(it.desc || "").split("\n")[0], cut = t.indexOf("("); return fileBit(cut > 5 ? t.slice(0, cut) : t, 40); };
-  const lines = (q.items || []).filter((it) => !it.opt && prodName(it))
-    .map((it, i) => ({ n: prodName(it), v: (+it.qty || 0) * (+it.price || 0), i })).sort((a, b) => b.v - a.v || a.i - b.i);
-  const names = [...new Set(lines.map((x) => x.n))];
-  const prod = !names.length ? "" : names.length === 1 ? names[0]
-    : names.length === 2 && (names[0] + names[1]).length <= 50 ? `${names[0]} + ${names[1]}` : `${names[0]} + ${names.length - 1} more`;
-  return [`Quotation ${no}`, co, prod].filter(Boolean).join(" - ") + ".pdf";
+  const co = fileBit(String(q.to_party?.name || "").replace(/\b(pvt|private|ltd|limited|llp|opc)\b\.?/gi, " ").replace(/\(\s*\)/g, " "), 32);
+  const prodName = (it) => { const t = String(it.desc || "").trim().split("\n")[0], cut = t.indexOf("("); return fileBit(cut > 5 ? t.slice(0, cut) : t, 32); };
+  const its = (q.items || []).filter(prodName), first = its.find((it) => !it.opt) || its[0];
+  return ([co, first ? prodName(first) : ""].filter(Boolean).join(" - ") || `Quotation ${String(q.quote_no || "draft").replace(/[\\/:*?"<>|]+/g, "-")}`) + ".pdf";
 };
 /** the quotation as a PDF that looks exactly like the customer's online page (quote.html, drawn in a hidden
  *  frame in preview mode — no view counted); the customer ticks / unticks items and the totals with GST
@@ -1265,7 +1260,7 @@ HOOK.proformaPdf = async (pi, q, { mailAt = null } = {}) => {
   const rep = await quoteRep(q), L = officeLayout();
   const r = L ? await tplPdf(doc, L, { rep, ref, title: "PROFORMA INVOICE", noLabel: "Proforma No.", pdfTitle: "Proforma Invoice " + (doc.quote_no || "") })
     : await htmlToPdf((root) => quoteDoc(doc, root, { rep, ref, title: "PROFORMA INVOICE" }), { title: "Proforma Invoice " + (doc.quote_no || "") });
-  return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q).replace(/^Quotation/i, "Proforma Invoice") };
+  return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: "Proforma - " + pdfName(q) };
 };
 // ---- Invoice preview (Orders & payments): the invoice's own lines, number, date and due date — layout/rep from its quotation (if any)
 HOOK.invoicePdf = async (inv) => {
