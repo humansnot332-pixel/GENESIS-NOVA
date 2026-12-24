@@ -770,8 +770,10 @@ function subscribeRealtime() {
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${S.me.id}` }, (p) => {
       if (p.new.kind === "task_due" && TKA) { TKA.then((m) => m.checkDue(), () => toast(p.new.title)); badgesSoon(300); return; }   // its card opens instead of the small message
+      const obf = p.new.kind === "obf" && TKA;                          // the same for an OBF: to approve / approved / sent back
+      if (obf) TKA.then((m) => m.checkDue(), () => toast(p.new.title));
       // team chat: no pop-up while that very chat is open on screen
-      if (!(String(p.new.kind).startsWith("chat") && S.route === "chat" && location.hash === "#/chat/" + p.new.ref_id && document.visibilityState === "visible"))
+      if (!obf && !(String(p.new.kind).startsWith("chat") && S.route === "chat" && location.hash === "#/chat/" + p.new.ref_id && document.visibilityState === "visible"))
         toast(p.new.title + (p.new.body ? " — " + p.new.body : ""));
       badgesSoon(300);
       if (p.new.kind === "access") reloadMe(true);
@@ -800,8 +802,9 @@ function subscribeRealtime() {
       if (["sent", "failed"].includes(p.new.status) && S.route === "inbox") liveRefresh(500);
     });
   // everything else: any add / edit / delete on another device shows up here within a second or two
+  let obfT = 0; const obfSoon = () => { clearTimeout(obfT); obfT = setTimeout(() => TKA?.then((m) => m.checkDue(), () => {}), 700); };      // decided by somebody: its card goes everywhere
   for (const [table, routes] of Object.entries(LIVE)) {
-    channel.on("postgres_changes", { event: "*", schema: "public", table }, (p) => onLive(table, routes, p));
+    channel.on("postgres_changes", { event: "*", schema: "public", table }, (p) => { onLive(table, routes, p); if (table === "obfs") obfSoon(); });
   }
   channel.on("postgres_changes", { event: "DELETE", schema: "public", table: "leads" }, (p) => onLive("leads", [], p));
   let liveDropped = false;
