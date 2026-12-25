@@ -364,9 +364,14 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
   const ctl = new AbortController();   // closing the window stops a video that is being made
   let pdfRes = null, pdfJob = null, pdfVer = 0, timer = 0;
   const w = layer(title || L("📎 Files bhejo — tools apne aap", "📎 Send files — tools by themselves"), `
-    <div class="chv-drop" id="cvDrop">${h(L("Photo / PDF / Excel / Video — koi bhi file yahan chhodo, ya", "Photo / PDF / Excel / Video — drop any file here, or"))} <button class="btn sm" id="cvPick">${h(L("Chuno", "Choose"))}</button>
-      <button class="btn sm" id="cvCam">📷 ${h(L("Camera", "Camera"))}</button>${navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder ? `<button class="btn sm" id="cvRec">🎥 ${h(L("Screen record", "Screen record"))}</button>` : ""}</div>
-    ${make ? `<div class="tv-mk">${h(L("Ya banao:", "Or make:"))} <button class="btn sm" id="mkQr">🔳 UPI QR</button><button class="btn sm" id="mkGst">🧮 ${h(L("GST / margin", "GST / margin"))}</button></div>` : ""}
+    <div class="chv-drop" id="cvDrop">
+      <span class="cvd-ic">${ic("upload")}</span>
+      <div class="cvd-t"><b><span class="cvd-pc">${h(L("Files yahan chhodo", "Drop files here"))}</span><span class="cvd-ph">${h(L("Files jodo", "Add files"))}</span><span class="cvd-more">${h(L("Aur files jodo", "Add more files"))}</span></b><small>${h(L("Photo, PDF, Excel ya video — ek saath kai files", "Photo, PDF, Excel or video — several at once"))}</small></div>
+      <div class="cvd-b"><button type="button" class="btn primary" id="cvPick">${ic("folder")}${h(L("Files chuno", "Choose files"))}</button>
+        <button type="button" class="btn" id="cvCam">${ic("camera")}${h(L("Camera", "Camera"))}</button>${navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder ? `<button type="button" class="btn" id="cvRec">${ic("video")}${h(L("Screen record", "Screen record"))}</button>` : ""}</div></div>
+    ${make ? `<div class="cvd-or"><span>${h(L("ya naya banao", "or make"))}</span></div>
+    <div class="cvd-mk"><button type="button" id="mkQr"><i>${ic("qr")}</i><span><b>UPI QR</b><small>${h(L("Customer scan karke pay kare", "The customer scans to pay"))}</small></span></button>
+      <button type="button" id="mkGst"><i>${ic("calc")}</i><span><b>${h(L("GST / margin", "GST / margin"))}</b><small>${h(L("Rate ka hisaab lagao", "Work out a rate"))}</small></span></button></div>` : ""}
     <div id="cvList"></div><div id="cvTools"></div>
     ${text ? `<input class="input" id="cvText" maxlength="4000" placeholder="${h(L("Saath mein message (optional)", "A message with it (optional)"))}" style="margin-top:10px">` : ""}
     <p class="mu" id="cvNote" style="font-size:12px;margin:8px 0 0"></p>
@@ -469,6 +474,7 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
   const chip = (k, on, t, attr) => `<span class="tv-chip ${on ? "on" : ""}" ${attr}="${h(k)}" role="button" tabindex="0">${t}</span>`;
   const auto = (t) => `<div class="tv-auto">✨ <span>${t}</span></div>`;
   function draw() {
+    $1("#cvDrop", w).classList.toggle("has", items.length > 0);   // files are in → the box gets small
     const imgs = of("img"), pdfs = of("pdf"), xls = of("xls"), P = st.pdf, merge = P.merge && pdfs.length > 1;
     $1("#cvList", w).innerHTML = items.map((p, i) => {
       const grip = p.kind === "pdf" && !p.err && merge;
@@ -733,7 +739,8 @@ export function openFiles({ start = null, send, text = true, make = false, rec =
   $1("#mkGst", w)?.addEventListener("click", () => gstCalc({ send }));
   const drop = $1("#cvDrop", w);
   ["dragover", "dragenter"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("on"); }));
-  drop.addEventListener("dragleave", () => drop.classList.remove("on"));
+  drop.addEventListener("dragleave", (e) => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("on"); });
+  drop.addEventListener("click", (e) => { if (!e.target.closest("button")) $1("#cvIn", w).click(); });
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("on"); add([...e.dataTransfer.files]); });
   $1("#cvGo", w).onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "⏳ " + L("Ban raha hai…", "Working…");

@@ -2385,8 +2385,26 @@ details.at-rules:not([open]) > summary { border-bottom: 0; }
 .ch-pp .sp { flex: 1; } label.ch-pp { cursor: pointer; } label.ch-pp input { accent-color: var(--accent); width: 17px; height: 17px; flex: none; }
 .ch-ppl { max-height: 46vh; overflow-y: auto; margin-top: 8px; }
 .ch-roles { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.chv-drop { border: 2px dashed var(--line-2); border-radius: 12px; padding: 16px; text-align: center; color: var(--mu); font-size: 13px; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
-.chv-drop.on { border-color: var(--accent); background: var(--accent-soft); }
+.chv-drop { border: 1.5px dashed var(--line-2); border-radius: 14px; padding: 20px 16px 18px; background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.chv-drop:hover { border-color: var(--accent); }
+.chv-drop.on { border-color: var(--accent); border-style: solid; background: var(--accent-soft); }
+.cvd-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; } .cvd-ic svg { width: 22px; height: 22px; }
+.chv-drop.on .cvd-ic { background: var(--accent); color: var(--on-accent); }
+.cvd-t b { display: block; font-size: 15px; color: var(--tx); } .cvd-t small { display: block; text-wrap: balance; font-size: 12.5px; color: var(--tx-2); margin-top: 2px; } .cvd-ph { display: none; }
+.cvd-b { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; } .cvd-b .btn { cursor: pointer; }
+.cvd-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-size: 12px; color: var(--mu); } .cvd-or::before, .cvd-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.cvd-mk { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cvd-mk button { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; text-align: left; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; transition: border-color .15s, background .15s; }
+.cvd-mk button:hover { border-color: var(--accent); background: var(--accent-soft); }
+.cvd-mk i { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; } .cvd-mk svg { width: 18px; height: 18px; }
+.cvd-mk span { min-width: 0; } .cvd-mk b { display: block; font-size: 13.5px; } .cvd-mk small { display: block; font-size: 12px; color: var(--tx-2); line-height: 1.35; }
+/* files are in: one slim row, so the list and its tools get the room */
+.chv-drop.has { flex-direction: row; flex-wrap: wrap; padding: 10px 12px; gap: 10px; text-align: left; } .chv-drop.has .cvd-ic, .chv-drop.has .cvd-t small { display: none; } .chv-drop.has .cvd-t { flex: 1; min-width: 110px; } .chv-drop.has .cvd-t b { font-size: 13px; font-weight: 600; }
+.chv-drop.has .cvd-b .btn { height: 30px; padding: 0 10px; font-size: 13px; } .chv-drop.has .cvd-b .btn.primary { background: var(--surface); border-color: var(--line-2); color: var(--tx); box-shadow: none; }
+.cvd-more { display: none; } .chv-drop.has .cvd-more { display: inline; } .chv-drop.has .cvd-pc, .chv-drop.has .cvd-ph { display: none; }
+.chv-drop.has ~ .cvd-or, .chv-drop.has ~ .cvd-mk { display: none; }
+@media (hover: none) { .cvd-pc { display: none; } .chv-drop:not(.has) .cvd-ph { display: inline; } }
+@media (max-width: 480px) { .chv-drop:not(.has) .cvd-b { width: 100%; } .chv-drop:not(.has) .cvd-b .btn { flex: 1 1 0; justify-content: center; height: 40px; } .cvd-mk button { padding: 10px; gap: 8px; } .cvd-mk small { display: none; } .cvd-mk i { width: 28px; height: 28px; } .cvd-mk b { white-space: nowrap; font-size: 13px; } }
 .chv-fl { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .chv-fl img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
 .chv-fl .fi { font-size: 26px; text-align: center; } .chv-fl > div { display: grid; min-width: 0; } .chv-fl b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; } .chv-fl .ok { color: var(--good); }
