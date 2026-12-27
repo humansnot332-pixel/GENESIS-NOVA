@@ -400,7 +400,7 @@ const D = [
   // Tally, imports, settings
   ["Tally connector key galat hai", "Wrong Tally connector key"], ["Tally ka jawab bahut bada hai", "Tally's reply is too big"],
   ["XML padh nahi paye:", "Couldn't read the XML:"], ["pehle se CRM mein", "already in the CRM"], ["Kind sahi chuno", "Pick a valid kind"],
-  ["Dates sahi chuno", "Pick valid dates"], ["Sirf Admin key daal sakta hai", "Only an Admin can set the key"], ["Ye key sahi nahi lagti", "This key doesn't look right"],
+  ["Dates sahi chuno", "Pick valid dates"], ["Sirf Admin key daal sakta hai", "Only an Admin can set the key"], ["Ye key sahi nahi lagti", "This key doesn't look right"], ["Ye client secret nahi hai (Value lagbhag 40 characters ki hoti hai), purana secret waise hi rakha hai", "This is not a client secret (the Value is about 40 characters); the saved secret is unchanged"],
   ["Sirf Admin dusre ka Outlook band kar sakta hai", "Only an Admin can turn off someone else's Outlook"],
   ["Outlook sirf woh banda khud login karke on kar sakta hai", "Only that person can turn on Outlook, by signing in themselves"],
   ["Animated photo ki permission sirf Admin de sakta hai", "Only an Admin can allow animated photos"],

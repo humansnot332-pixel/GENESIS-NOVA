@@ -556,7 +556,7 @@ function outlookCard(o, ro) {
         <li>${L("Directory (tenant) ID upar bhara hona chahiye", "The Directory (tenant) ID above must be filled")}${o.tenant_id ? " ✔" : ` — <b style="color:var(--bad)">${L("abhi khaali hai", "empty right now")}</b>`}</li>
         <li><b>${L("Server sync test karo", "Test server sync")}</b> — ${L("pass hote hi har minute apne aap chalega", "once it passes it runs every minute by itself")}</li></ol>
       <div class="row" style="gap:8px;align-items:flex-end">
-        <div style="flex:1;min-width:220px"><label class="f">Client secret (Value)</label><input class="input mono" id="olSec" type="password" autocomplete="off" maxlength="300" placeholder="${L("yahan paste karo — save ke baad dikhta nahi", "paste here — hidden once saved")}"></div>
+        <div style="flex:1;min-width:220px"><label class="f">Client secret (Value)</label><input class="input mono" id="olSec" type="text" style="-webkit-text-security:disc" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore maxlength="300" placeholder="${L("yahan paste karo — save ke baad dikhta nahi", "paste here — hidden once saved")}"></div>
         <button class="btn" id="olSecSave">${L("Secret save karo", "Save secret")}</button>
         <button class="btn primary" id="olSrvTest"${ok ? "" : " disabled"}>${L("Server sync test karo", "Test server sync")}</button></div>
       <div id="olSrvSt" class="mu" style="font-size:12.5px;margin-top:8px"></div>
@@ -606,6 +606,9 @@ function wireOutlookCard(el, o) {
   if (/^[0-9a-f-]{36}$/i.test(o.client_id || "")) olDraftStatus(el).catch(() => {});
   $("#olSecSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = $("#olSec", el).value.trim(); if (!v) return toast(L("Pehle secret ki Value paste karo", "Paste the secret's Value first"), true);
+    if (v.length < 30 || /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)) { $("#olSec", el).value = ""; return toast(L("Ye client secret nahi hai: Value lagbhag 40 characters ki hoti hai (Secret ID nahi). Purana secret waise hi hai.", "This is not a client secret: the Value is about 40 characters (not the Secret ID). The saved secret is unchanged."), true); }
+    const { data: now } = await sb.rpc("outlook_server_status");
+    if (now?.secret && !(await confirmBox(L("Naya secret purane ki jagah aa jayega, aur purana wapas nahi aayega. Save karun?", "The new secret replaces the saved one, and the old one cannot be brought back. Save it?"), L("Haan, save karo", "Yes, save")))) return;
     const { error } = await sb.rpc("set_integration_key", { p_name: "ms_client_secret", p_value: v }); if (error) throw error;
     $("#olSec", el).value = ""; toast(L("Secret vault mein save ✔ — ab test karo", "Secret saved in the vault ✔ — now test it")); olSrvStatus(el);
   }));
