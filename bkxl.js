@@ -232,13 +232,16 @@ export function buildWorkbook(XLSX, dump, meta) {
 //  (edge functions only get 2 s of CPU — far too little for a big workbook).
 // ---------------------------------------------------------------------
 
-export async function backupToExcel(blob) {
+export async function backupToExcel(bytes) {
   await loadScript("xlsx-style.min.js");
   const XLSX = window.XLSX;
   if (!XLSX?.utils) throw new Error("Excel library did not load");
-  const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-  const gz = head[0] === 0x1f && head[1] === 0x8b;                     // the browser may already have unzipped it
-  const text = await new Response(gz ? blob.stream().pipeThrough(new DecompressionStream("gzip")) : blob).text();
+  const gz = bytes[0] === 0x1f && bytes[1] === 0x8b;                   // the browser may already have unzipped it
+  // straight from memory (no temporary browser file), in small steps
+  let i = 0; const src = new ReadableStream({ pull(c) { if (i >= bytes.length) return c.close(); c.enqueue(bytes.subarray(i, i += 262144)); } });
+  const rd = (gz ? src.pipeThrough(new DecompressionStream("gzip")) : src).pipeThrough(new TextDecoderStream()).getReader(), parts = [];
+  for (;;) { const { value, done } = await rd.read(); if (done) break; parts.push(value); }
+  const text = parts.join("");
   const j = JSON.parse(text);
   const xl = buildWorkbook(XLSX, j.data || {}, { taken_at: j.taken_at, by: j.by || "nightly" });
   return new Blob([xl.buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });

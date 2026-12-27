@@ -638,6 +638,32 @@ function wireOutlookCard(el, o) {
     S.settings.outlook = v; toast(L("Outlook setup saved ✔ — ab test button dabao", "Outlook setup saved ✔ — now press the test button")); VIEWS.company(el); startOutlookAutoSync();
   }));
 }
+// a big file in 2 MB pieces: a piece that breaks on the way is asked for again (up to 5 times), not the whole file
+async function fetchPieces(url, size, onPct) {
+  const STEP = 2 * 1048576, out = new Uint8Array(size), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  if (!size) { const r = await fetch(url); if (!r.ok) throw new Error("Backup download failed (" + r.status + ")"); return new Uint8Array(await r.arrayBuffer()); }
+  let at = 0;
+  while (at < size) {
+    const end = Math.min(at + STEP, size) - 1;
+    for (let n = 1; ; n++) {
+      try {
+        const r = await fetch(url, { headers: { Range: `bytes=${at}-${end}` }, cache: "no-store", signal: AbortSignal.timeout(90000) });
+        if (r.status !== 206 && r.status !== 200) throw Object.assign(new Error("Backup download failed (" + r.status + ")"), { stop: r.status < 500 && r.status !== 429 });
+        const part = new Uint8Array(await r.arrayBuffer());
+        if (r.status === 200 && part.length === size) { onPct(100); return part; }          // the server sent the whole file at once
+        if (part.length !== end - at + 1) throw new Error("short piece");
+        out.set(part, at); break;
+      } catch (e) {
+        if (e.stop) throw e;
+        if (n >= 5) throw new Error(L(`Backup file poori nahi aayi (${Math.round(at / 1048576)} / ${Math.round(size / 1048576)} MB). VPN ya download manager band karke dobara dabao.`,
+          `The backup file did not arrive fully (${Math.round(at / 1048576)} of ${Math.round(size / 1048576)} MB). Turn off any VPN or download manager and press again.`));
+        await wait(600 * n);
+      }
+    }
+    at = end + 1; onPct(Math.floor(at / size * 100));
+  }
+  return out;
+}
 // ---- backups (Admin): list, download, back up now ----
 async function wireBackupCard(el) {
   const box = $("#bkList", el); if (!box) return;
@@ -656,7 +682,7 @@ async function wireBackupCard(el) {
       <div class="hlist">${(() => { const row = ([base, g]) => { const [d, t, k] = base.split("_");
         return `<div class="hrow"><div class="hmain"><div class="hsum">📦 ${h(new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }))} · ${h(t.slice(0, 2) + ":" + t.slice(2))}
           ${k === "manual" ? `<span class="badge">${L("haath se", "manual")}</span>` : `<span class="badge good">auto</span>`}</div><div class="mu" style="font-size:12px">${[g.x ? "Excel " + kb(g.x) : "", g.j ? "JSON " + kb(g.j) : ""].filter(Boolean).join(" · ")}</div></div>
-          ${g.x ? `<button class="btn sm primary" data-bk="${h(g.x.name)}">${ic("download")} Excel</button>` : g.j ? `<button class="btn sm primary" data-bkx="${h(g.j.name)}" title="${h(L("Is backup se Excel banake download karo", "Make an Excel file from this backup and download it"))}">${ic("download")} Excel</button>` : ""}
+          ${g.x ? `<button class="btn sm primary" data-bk="${h(g.x.name)}">${ic("download")} Excel</button>` : g.j ? `<button class="btn sm primary" data-bkx="${h(g.j.name)}" data-sz="${+g.j.metadata?.size || 0}" title="${h(L("Is backup se Excel banake download karo", "Make an Excel file from this backup and download it"))}">${ic("download")} Excel</button>` : ""}
           ${g.j ? `<button class="btn sm" data-bk="${h(g.j.name)}" title="${h(L("Poora data (restore ke liye)", "Full data (for restore)"))}">${ic("download")} JSON</button>` : ""}
           <button class="btn sm ghost icon" data-bkdel="${h(base)}" data-bkf="${h([g.x?.name, g.j?.name].filter(Boolean).join("|"))}" title="${h(L("Ye backup delete karo", "Delete this backup"))}" aria-label="Delete backup">${ic("trash")}</button></div>`; };
         // the newest 5 in view, the rest one click away (like Run history)
@@ -668,12 +694,13 @@ async function wireBackupCard(el) {
   }));
   // Excel made in the browser from the JSON backup (the server only writes the JSON — it has 2 s of CPU)
   $$("[data-bkx]", box).forEach((b) => b.onclick = () => busy(b, async () => {
-    const { data: u, error: e } = await sb.storage.from("backups").createSignedUrl(b.dataset.bkx, 300);
+    const { data: u, error: e } = await sb.storage.from("backups").createSignedUrl(b.dataset.bkx, 900);
     if (e) throw e;
-    const res = await fetch(u.signedUrl); if (!res.ok) throw new Error("Backup download failed (" + res.status + ")");
-    const blob = await res.blob();
-    const { backupToExcel } = await import("./bkxl.js");
-    const xl = await backupToExcel(blob);
+    const bytes = await fetchPieces(u.signedUrl, +b.dataset.sz || 0, (p) => { b.textContent = p + "%"; });
+    b.textContent = L("Excel ban raha hai…", "Making Excel…");
+    // the Excel maker is a separate file: a missed load is tried again under a fresh address
+    const { backupToExcel } = await import("./bkxl.js").catch(() => import("./bkxl.js?r=" + Date.now())).catch(() => { throw new Error(L("Excel banane wali file load nahi hui. Page refresh karke dobara dabao.", "The Excel maker did not load. Refresh the page and press again.")); });
+    const xl = await backupToExcel(bytes);
     const a = document.createElement("a"); a.href = URL.createObjectURL(xl); a.download = b.dataset.bkx.replace(/\.json\.gz$/, ".xlsx");
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }));
