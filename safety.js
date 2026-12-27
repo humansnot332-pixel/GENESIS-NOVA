@@ -120,6 +120,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) hidde
 // a new CRM version downloading in the background (~60 files right after a deploy) also slows the page down
 // for that one load — not the page's fault, so it isn't sent either
 let swBusyAt = -1e9;
+// the browser keeps only 250 request timings, then stops noting them: a long session reported "0 requests"
+try { performance.setResourceTimingBufferSize(1000); performance.addEventListener("resourcetimingbufferfull", () => performance.clearResourceTimings()); } catch {}
 const swBusy = () => { swBusyAt = performance.now(); };
 navigator.serviceWorker?.addEventListener("controllerchange", swBusy);
 navigator.serviceWorker?.getRegistration?.().then((r) => r?.addEventListener("updatefound", swBusy), () => {});

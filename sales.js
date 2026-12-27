@@ -25,7 +25,7 @@ function periods() {
   ];
 }
 const F = { p: "all", from: "", to: "", q: "", cat: "", owner: "", find: "", show: 100 };   // remembered while the CRM is open
-let CATS = null, SEQ = 0;
+let CATS = null, SEQ = 0, catP = null;
 // v228 · answers are kept for a few minutes per filter set, so going back to a period is instant;
 // "All time" takes the server ~2 s, the other periods well under 0.1 s.
 const CACHE = new Map(), TTL = 3 * 60e3;
@@ -44,10 +44,12 @@ const argsFor = (pk) => { const c = periods().find((x) => x[0] === pk); const fr
 export async function viewSales(el, { barChart, openLead }) {
   const mgr = isMgr(), seq = ++SEQ;
   const P = periods(), args = argsFor(F.p), from = args.p_from || "", to = args.p_to || "";
-  const [cats, r] = await Promise.all([
-    CATS ? null : import("./biz.js").then((m) => m.loadProducts()).then((ps) => ({ data: ps || [] })).catch(() => ({ data: [] })),   // all products (paged; 1,000+ after the ERP import)
-    fetchSales(args)]);
-  if (cats) CATS = [...new Set((cats.data || []).map((x) => x.category).filter(Boolean))].sort();
+  // the category list needs all products (paged, 1,000+): it fills in when it comes, the page does not wait for it
+  if (!CATS && !catP) catP = import("./biz.js").then((m) => m.loadProducts()).then((ps) => {
+    CATS = [...new Set((ps || []).map((x) => x.category).filter(Boolean))].sort();
+    const s = document.getElementById("slCat"); if (s && s.options.length < 2) CATS.forEach((c) => s.add(new Option(c, c, false, c === F.cat)));
+  }).catch(() => {}).finally(() => { catP = null; });
+  const r = await fetchSales(args);
   if (seq !== SEQ || !el.isConnected) return;   // a newer click already asked for other dates: drop this answer
   el.classList.remove("sl-busy");
   const T = r?.total || {}, all = r?.customers || [], find = F.find.toLowerCase().trim();
