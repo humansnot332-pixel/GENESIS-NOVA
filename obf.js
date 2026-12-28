@@ -58,7 +58,7 @@ export async function viewObf(el) {
   const f = el.dataset.f || (ap ? "pending" : "mine"), q0 = el.dataset.q || "";
   const tabs = [["pending", ap ? L("⏳ Meri approval chahiye", "⏳ Waiting for my approval") : L("⏳ Director ke paas", "⏳ With the Director")],
     ["draft", L("Draft / wapas aaye", "Drafts / sent back")], ["approved", "✅ Approved"], ["mine", L("Mere", "Mine")], ["all", L("Sab", "All")]];
-  el.innerHTML = `<div class="toolbar"><div class="chips">${tabs.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-of="${k}">${h(l)}</button>`).join("")}</div>
+  el.innerHTML = `<div class="toolbar"><div class="chips boxes">${tabs.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-of="${k}" aria-pressed="${f === k}">${h(l)}</button>`).join("")}</div>
     <input class="input grow obf-q" id="obQ" type="search" maxlength="80" autocomplete="off" value="${h(q0)}" aria-label="${h(L("OBF dhoondo", "Search OBFs"))}"
       placeholder="${h(L("OBF no., customer, PO no. ya vendor PO…", "OBF no., customer, PO no. or vendor PO…"))}">
     ${dateBarHtml("obf", OD)}<span class="mu tb-note">📋 ${L("Customer quotation accept kare → OBF apne aap ban jaata hai", "A customer accepts a quotation → the OBF is made by itself")}</span></div>
