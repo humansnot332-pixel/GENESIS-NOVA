@@ -104,7 +104,7 @@ VIEWS.quotes = async (el, soft) => {
       <div class="qprod-w"><span class="qprod-ic" aria-hidden="true">🏷</span><input class="input ${QF.p ? "on" : ""}" id="qprod" type="search" maxlength="60" autocomplete="off" list="qprodL" value="${h(QF.p)}"
         aria-label="${h(L("Product se dhoondo", "Filter by product"))}" placeholder="${h(L("Product — jaise autocad, laptop, m365", "Product — e.g. autocad, laptop, m365"))}"><datalist id="qprodL"></datalist></div>
       <span id="qdb" ${QF.v === "ren" ? "hidden" : ""}>${dateBarHtml("quotes", QD)}</span>
-      <div class="qf-g"><div class="chips" id="qst" role="group" aria-label="Status">${ST.map(([k, t]) => `<button class="chip ${QF.st === k ? "on" : ""}" data-st="${k}" aria-pressed="${QF.st === k}">${h(t)}</button>`).join("")}</div>
+      <div class="qf-g"><div class="chips boxes one" id="qst" role="group" aria-label="Status">${ST.map(([k, t]) => `<button class="chip ${QF.st === k ? "on" : ""}" data-st="${k}" aria-pressed="${QF.st === k}">${h(t)}</button>`).join("")}</div>
       <select class="input" id="qsrc" style="width:auto" aria-label="${h(L("Kahan se", "Source"))}">
         <option value="">CRM + ERP</option><option value="crm" ${QF.src === "crm" ? "selected" : ""}>${L("Sirf CRM", "CRM only")}</option><option value="erp" ${QF.src === "erp" ? "selected" : ""}>${L("Sirf ERP (purani)", "ERP only (old)")}</option></select>
       <button class="btn ghost" id="qclr" hidden>✕ ${L("Filters hatao", "Clear filters")}</button></div>

@@ -930,8 +930,8 @@ export async function viewTemplates(el) {
   const list = (await loadTemplates(true)).filter((t) => t.channel === ch && (lf === "all" || (t.lang || "en") === lf));
   const sample = tplContext({ lead: { company: "Sample Technologies Pvt Ltd", contact_name: "Mr. Sharma", city: "Mumbai", products: ["HP Workstations"] }, rfq: null });
   el.innerHTML = `
-    <div class="toolbar"><div class="chips"><button class="chip ${ch === "email" ? "on" : ""}" data-ch="email">✉️ Email</button><button class="chip ${ch === "whatsapp" ? "on" : ""}" data-ch="whatsapp">💬 WhatsApp</button></div>
-      <div class="chips">${[["hinglish", "Hinglish"], ["en", "English"], ["all", L("Dono languages", "Both languages")]].map(([k, l]) => `<button class="chip ${lf === k ? "on" : ""}" data-lf="${k}">${l}</button>`).join("")}</div>
+    <div class="toolbar"><div class="chips boxes"><button class="chip ${ch === "email" ? "on" : ""}" data-ch="email">✉️ Email</button><button class="chip ${ch === "whatsapp" ? "on" : ""}" data-ch="whatsapp">💬 WhatsApp</button></div>
+      <div class="chips boxes one">${[["hinglish", "Hinglish"], ["en", "English"], ["all", L("Dono languages", "Both languages")]].map(([k, l]) => `<button class="chip ${lf === k ? "on" : ""}" data-lf="${k}">${l}</button>`).join("")}</div>
       <span class="sp" style="flex:1"></span><button class="btn primary" id="tNew">${ic("plus")} Naya template</button></div>
     <div class="queue">${list.map((t) => `
       <div class="card" style="padding:14px 16px;min-width:0"><div class="row tpl-row" style="flex-wrap:nowrap">
@@ -1982,7 +1982,7 @@ export async function toggleNotifications(anchor, filter) {
       </div>${n.is_read ? "" : '<span class="n-dot" aria-label="unread"></span>'}</div>`;
   const p = old || document.createElement("div"); p.id = "notifPanel"; p.className = "notif-panel card"; p.setAttribute("role", "dialog");
   p.innerHTML = `<div class="card-h"><h3>Notifications</h3>${unread ? `<span class="n-count">${unread}</span>` : ""}<span class="sp"></span>${unread ? `<button class="btn sm ghost" id="nAll">✓ ${L("Sab read", "Mark all read")}</button>` : ""}</div>
-    <div class="n-tabs"><button class="chip ${filter === "all" ? "on" : ""}" data-nf="all">${L("Sab", "All")}</button><button class="chip ${filter === "unread" ? "on" : ""}" data-nf="unread">${L("Unread", "Unread")}${unread ? ` (${unread})` : ""}</button></div>
+    <div class="n-tabs boxes"><button class="chip ${filter === "all" ? "on" : ""}" data-nf="all">${L("Sab", "All")}</button><button class="chip ${filter === "unread" ? "on" : ""}" data-nf="unread">${L("Unread", "Unread")}${unread ? ` (${unread})` : ""}</button></div>
     <div class="notif-list">${groups.map((g) => `<div class="n-group"><div class="n-day"><span>${h(g.k)}</span><span class="n-dc">${g.items.length}</span></div>${g.items.map(item).join("")}</div>`).join("")
       || `<div class="empty">${filter === "unread" ? L("🎉 Sab padh liya — koi unread nahi", "🎉 All caught up") : L("Koi notification nahi", "No notifications")}</div>`}</div>`;
   if (!old) {

@@ -3330,7 +3330,18 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 /* Outlook draft: what is missing / the ready draft, inside the mail window */
 .ol-err, .ol-ok { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border-color: transparent; }
 .ol-err { background: var(--warn-soft); } .ol-ok { background: var(--good-soft); } .ol-err > div:first-child, .ol-ok > div { flex: 1 1 260px; } .ol-b { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-/* filter tabs as boxes (OBF page): same height as the search box; two per row on a phone */
-.chips.boxes { gap: 8px; }
-.chips.boxes .chip { justify-content: center; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; }
-@media (max-width: 640px) { .chips.boxes { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .chips.boxes .chip { height: 42px; padding: 0 8px; } .chips.boxes .chip:first-child { grid-column: 1 / -1; } }
+/* filter tabs as boxes on every page: same height as the search box; two per row on a phone (an odd first one takes the full row); .one = short names, all in one row */
+.boxes { gap: 8px; }
+.boxes .chip { justify-content: center; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.boxes + .boxes { margin-left: 14px; }
+.n-tabs.boxes .chip { height: 32px; }
+.vcat-panel .chip { height: 30px; border-radius: 8px; }
+@media (max-width: 640px) {
+  .chips.boxes { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .chips.boxes .chip { height: auto; min-height: 42px; padding: 4px 8px; line-height: 1.25; text-align: center; }
+  .chips.boxes .chip:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .boxes + .boxes { margin-left: 0; }
+  .boxes .at-dsep { display: none; }
+  .chips.boxes.one { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .chips.boxes.one .chip, .chips.boxes.one .chip:first-child:nth-last-child(odd) { grid-column: auto; padding: 4px; }
+}

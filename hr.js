@@ -764,7 +764,7 @@ function drawDesk(el) {
   el.innerHTML = `<div class="hr-desk">
     <div class="hr-tiles">${FL.map(([k, i, t, fn, cnt]) => { const n = cnt ? cnt(rows) : rows.filter(fn).length; return `<button type="button" class="card hr-tile ${DK.f === k ? "on" : ""} ${n ? "has" : ""}" data-f="${k}"><span>${i}</span><b>${n}</b><i>${h(t)}</i></button>`; }).join("")}</div>
     <div class="toolbar"><input class="input grow" id="hrQ" type="search" placeholder="${h(L("Naam / code / department dhoondo", "Search name / code / department"))}" value="${h(DK.q)}">
-      <div class="chips"><button type="button" class="chip ${DK.f === "all" ? "on" : ""}" data-f="all">${h(L("Sab", "Everyone"))}</button><button type="button" class="chip ${DK.f === "exited" ? "on" : ""}" data-f="exited">${h(L("Exit ho chuke", "Exited"))}</button></div>
+      <div class="chips boxes"><button type="button" class="chip ${DK.f === "all" ? "on" : ""}" data-f="all">${h(L("Sab", "Everyone"))}</button><button type="button" class="chip ${DK.f === "exited" ? "on" : ""}" data-f="exited">${h(L("Exit ho chuke", "Exited"))}</button></div>
       <button type="button" class="btn" id="f16Bulk">🧾 ${h(L("Form 16 bulk upload", "Form 16 bulk upload"))}</button></div>
     <div class="card"><div class="tbl-wrap"><table class="tbl hr-tbl"><thead><tr><th>${h(L("Employee", "Employee"))}</th><th>${h(L("Code", "Code"))}</th><th>${h(L("Joining", "Joined"))}</th><th>${h(L("Documents", "Documents"))}</th><th>${h(L("Letters", "Letters"))}</th><th>${h(L("Status", "Status"))}</th></tr></thead>
     <tbody>${list.map((r) => {

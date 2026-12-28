@@ -884,12 +884,12 @@ async function historyPanel(scope) {
   const binBar = bin ? `<div class="binf">
       <select class="input" id="bfKind" aria-label="${L("Kya delete hua", "What was deleted")}"><option value="">${L("Sab cheezein", "Everything")}</option>${BIN_KINDS.map(([k, n]) => `<option value="${k}" ${BINF.kind === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       <select class="input" id="bfWho" aria-label="${L("Kisne delete kiya", "Deleted by")}"><option value="">${L("Sab log", "Everyone")}</option>${people.map((u) => `<option value="${u.id}" ${BINF.actor === u.id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>
-      <div class="chips">${[[1, L("Aaj", "Today")], [7, L("7 din", "7 days")], [30, L("30 din", "30 days")]].map(([d, n]) => `<button class="chip ${BINF.days === d ? "on" : ""}" data-bd="${d}">${n}</button>`).join("")}</div>
+      <div class="chips boxes one">${[[1, L("Aaj", "Today")], [7, L("7 din", "7 days")], [30, L("30 din", "30 days")]].map(([d, n]) => `<button class="chip ${BINF.days === d ? "on" : ""}" data-bd="${d}">${n}</button>`).join("")}</div>
       <input class="input" id="bfQ" type="search" placeholder="${L("Dhoondo: customer, quotation no…", "Search: customer, quote no…")}" value="${h(BINF.q)}">
       <button class="btn sm ghost" id="bfClear" ${binFiltered() ? "" : "hidden"}>✕ ${L("Filter hatao", "Clear filters")}</button></div>` : "";
   const m = modal({
     title: L("↶ Undo · Recent changes", "↶ Undo · Recent changes"), wide: true,
-    body: `<div class="chips" style="margin:8px 0 12px"><button class="chip ${scope === "mine" ? "on" : ""}" data-hs="mine">${L("Mere changes (24 ghante)", "My changes (24 hours)")}</button>
+    body: `<div class="chips boxes" style="margin:8px 0 12px"><button class="chip ${scope === "mine" ? "on" : ""}" data-hs="mine">${L("Mere changes (24 ghante)", "My changes (24 hours)")}</button>
       ${mgr ? `<button class="chip ${scope === "team" ? "on" : ""}" data-hs="team">${L("Poori team (30 din)", "Whole team (30 days)")}</button><button class="chip ${bin ? "on" : ""}" data-hs="bin">🗑 Recycle bin</button>` : ""}</div>
       ${binBar}<div id="hList"><div class="empty">Loading…</div></div>
       <p class="mu" style="font-size:12.5px;margin-top:12px">⌨️ <b>Ctrl+Z</b> = ${L("apna aakhri change undo", "undo your last change")} · <b>Ctrl+Y</b> = redo. ${L("Undo kabhi kisi aur ka baad wala change overwrite nahi karta.", "Undo never overwrites a change someone made later.")}</p>`,
@@ -2004,7 +2004,7 @@ VIEWS.pipeline = async (el) => {
   const { data, error } = await q; if (error) throw error;
   const by = Object.fromEntries(PCOLS.map((k) => [k, []])); data.forEach((l) => by[l.status]?.push(l));
   el.innerHTML = `
-    <div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${mineOnly ? "" : "on"}" data-pm="0">Team</button><button class="chip ${mineOnly ? "on" : ""}" data-pm="1">Mine</button></div>` : ""}
+    <div class="toolbar">${isMgr() ? `<div class="chips boxes"><button class="chip ${mineOnly ? "" : "on"}" data-pm="0">Team</button><button class="chip ${mineOnly ? "on" : ""}" data-pm="1">Mine</button></div>` : ""}
       <span class="mu">Card ko drag karke status badlo · har column max 100 dikhte hain</span></div>
     <div class="board">${PCOLS.map((k) => `<div class="col" data-col="${k}">
       <div class="col-h">${statusBadge(k)} <span>${by[k].length}</span><small>${inrShort(by[k].reduce((a, l) => a + Number(l.deal_value || 0), 0))}</small></div>
@@ -2373,7 +2373,7 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
     const overHtml = (showAll ? over : over.slice(0, OVER_MAX)).map((i) => line(i, i.ren ? `<span class="badge warn">📞 ${L("Call baaki", "Call pending")} · ${h(ago(i.at))}</span>` : followBadge(i.at))).join("")
       + (over.length > OVER_MAX && !showAll ? `<button class="btn ghost tk-more" data-tkover>${L(`Baaki ${over.length - OVER_MAX} bhi dikhao`, `Show the other ${over.length - OVER_MAX}`)}</button>` : "");
     const tile = (id, ic0, n, label, tone = "") => `<button type="button" class="${tone}" data-tkgo="${id}"><b>${ic0} ${n}</b><span>${label}</span></button>`;
-    el.innerHTML = `<div class="toolbar">${isMgr() ? `<div class="chips"><button class="chip ${all ? "" : "on"}" data-ta="0">Mere</button><button class="chip ${all ? "on" : ""}" data-ta="1">Team</button></div>` : ""}${srchBox("tkq", s, L("Search — company, task, quotation no., product…", "Search — company, task, quotation no., product…"))}<button class="btn primary" data-act="newTask">${ic("plus")} Task</button></div>
+    el.innerHTML = `<div class="toolbar">${isMgr() ? `<div class="chips boxes"><button class="chip ${all ? "" : "on"}" data-ta="0">Mere</button><button class="chip ${all ? "on" : ""}" data-ta="1">Team</button></div>` : ""}${srchBox("tkq", s, L("Search — company, task, quotation no., product…", "Search — company, task, quotation no., product…"))}<button class="btn primary" data-act="newTask">${ic("plus")} Task</button></div>
     <div class="tk-sum">
       ${tile("tkToday", "🟡", today.length, L("Aaj karna hai", "To do today"), today.length ? "warn" : "")}
       ${tile("tkQuote", "📨", qs.length, L("Quotation follow-up", "Quotation follow-ups"))}

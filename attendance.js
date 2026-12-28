@@ -674,7 +674,7 @@ function doneCard(rows) {
   const chip = (g, v, t) => `<button type="button" class="chip ${D[g] === v ? "on" : ""}" data-dn="${g}:${v}">${t}</button>`;
   return `<div class="card sec at-done"><div class="card-h"><h3>✅ ${L("Approve / reject kiye hue", "Approved & rejected")} <span class="badge">${rows.length}</span></h3><span class="sp"></span>
       <label class="srch at-dq"><input class="input" id="dnQ" type="search" placeholder="${h(L("Naam se dhoondo…", "Search by name…"))}" value="${h(D.q)}"></label></div>
-    <div class="card-b"><div class="chips at-dnf"><button type="button" class="chip ${!D.k && !D.s ? "on" : ""}" data-dn="all">${L("Sab", "All")}</button><span class="at-dsep"></span>${chip("k", "leave", "🌴 " + L("Leaves", "Leaves"))}${chip("k", "ticket", "🎫 " + L("Tickets", "Tickets"))}<span class="at-dsep"></span>${chip("s", "approved", "✓ " + L("Approved", "Approved"))}${chip("s", "rejected", "✕ " + L("Rejected", "Rejected"))}${chip("s", "cancelled", L("Baad mein cancel", "Cancelled later"))}</div>
+    <div class="card-b"><div class="chips boxes at-dnf"><button type="button" class="chip ${!D.k && !D.s ? "on" : ""}" data-dn="all">${L("Sab", "All")}</button><span class="at-dsep"></span>${chip("k", "leave", "🌴 " + L("Leaves", "Leaves"))}${chip("k", "ticket", "🎫 " + L("Tickets", "Tickets"))}<span class="at-dsep"></span>${chip("s", "approved", "✓ " + L("Approved", "Approved"))}${chip("s", "rejected", "✕ " + L("Rejected", "Rejected"))}${chip("s", "cancelled", L("Baad mein cancel", "Cancelled later"))}</div>
       <div id="dnList"></div></div></div>`;
 }
 function doneList(rows) {
