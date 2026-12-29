@@ -236,7 +236,7 @@ async function productForm(p, done) {
   }));
   $$("[data-vdel]", m).forEach((b) => b.onclick = () => busy(b, async () => {
     if (!(await confirmBox(L("Ye vendor price hatana hai?", "Remove this vendor price?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
-    await sb.from("vendor_prices").delete().eq("id", +b.dataset.vdel); await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done);
+    const { error } = await sb.from("vendor_prices").delete().eq("id", +b.dataset.vdel); if (error) throw error; await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done);
   }));
 }
 
@@ -248,37 +248,44 @@ function importProducts(done) {
     foot: `<button class="btn" id="psample">${ic("download")} Sample</button><span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="pgo" disabled>Import</button>`,
   });
   let rows = [];
+  const key = (p) => [p.brand, p.name, p.model].map((x) => String(x || "").trim().toLowerCase()).join("|");
   $("#psample", m).onclick = () => download("products-sample.csv", "brand,name,model,category,hsn,gst_rate,unit,cost_price,sell_price\nHP,Z2 G9 Tower Workstation,i7-13700/32GB/1TB,Workstation,8471,18,Nos,118000,142000\nAutodesk,AutoCAD LT,1 year subscription,Software,997331,18,Nos,44000,52000\n");
   $("#pf", m).onchange = async (e) => {
     const t = await e.target.files[0]?.text(); if (!t) return;
     const all = parseCSV(t); const hd = (all.shift() || []).map((x) => String(x).trim().toLowerCase().replace(/[^a-z_]/g, "_"));
-    const ix = (k) => hd.indexOf(k), money = (v) => { const n = Number(String(v ?? "").replace(/[^\d.]/g, "")); return String(v ?? "").trim() === "" || isNaN(n) ? null : n; };
+    const ix = (k) => hd.indexOf(k);
+    // empty → null (nothing given) · not a number, or below 0 → NaN (the row is left out and shown, never saved as 0)
+    const money = (v) => { const x = String(v ?? "").replace(/₹|rs\.?|inr|%|\/-|[,\s]/gi, ""); if (x === "" || x === "-") return null; return /^\d*\.?\d+$/.test(x) ? +x : NaN; };
     rows = all.filter((r) => r.some((x) => String(x).trim())).map((r) => ({
       brand: r[ix("brand")]?.trim() || null, name: (r[ix("name")] || r[ix("product")] || "").trim(), model: r[ix("model")]?.trim() || null,
       category: r[ix("category")]?.trim() || null, hsn: r[ix("hsn")]?.trim() || null,
-      gst_rate: [0, 5, 12, 18, 28].includes(+money(r[ix("gst_rate")])) ? +money(r[ix("gst_rate")]) : 18, unit: r[ix("unit")]?.trim() || "Nos",
+      gst_rate: ((g) => (g == null || [0, 5, 12, 18, 28].includes(g) ? g : NaN))(money(r[ix("gst_rate")])), unit: r[ix("unit")]?.trim() || null,
       cost_price: money(r[ix("cost_price")]), sell_price: money(r[ix("sell_price")]),
     })).filter((r) => r.name);
-    $("#pinfo", m).textContent = L(`${rows.length} products mile`, `${rows.length} products found`); $("#pgo", m).disabled = !rows.length;
+    const bad = rows.filter((r) => [r.gst_rate, r.cost_price, r.sell_price].some(Number.isNaN)), n0 = rows.length - bad.length;
+    rows = [...new Map(rows.filter((r) => !bad.includes(r)).map((r) => [key(r), r])).values()];   // the same product twice in the file → the last row counts
+    $("#pinfo", m).textContent = L(`${rows.length} products mile`, `${rows.length} products found`) + (n0 > rows.length ? L(` · ${n0 - rows.length} line do baar thi (aakhri wali li)`, ` · ${n0 - rows.length} repeated (the last one is used)`) : "")
+      + (bad.length ? L(` · ⚠ ${bad.length} chhod diye — price ya GST galat hai: `, ` · ⚠ ${bad.length} left out — the price or GST is wrong: `) + bad.slice(0, 5).map((r) => r.name).join(", ") + (bad.length > 5 ? "…" : "") : "");
+    $("#pgo", m).disabled = !rows.length;
   };
   $("#pgo", m).onclick = (e) => busy(e.target, async () => {
     await loadProducts(true);
-    const key = (p) => [p.brand, p.name, p.model].map((x) => String(x || "").trim().toLowerCase()).join("|");
-    const have = new Map(PROD.map((p) => [key(p), p.id])); let ins = 0, upd = 0;
+    const have = new Map(PROD.map((p) => [key(p), p.id])); let ins = 0, upd = 0, miss = 0;
     const fresh = rows.filter((r) => !have.has(key(r))), costs = [];
     for (let i = 0; i < fresh.length; i += 200) {
       const part = fresh.slice(i, i + 200);
-      const { data, error } = await sb.from("products").insert(part.map(({ cost_price, ...x }) => x)).select("id, brand, name, model"); if (error) throw error;
+      const { data, error } = await sb.from("products").insert(part.map(({ cost_price, ...x }) => ({ ...x, unit: x.unit || "Nos", gst_rate: x.gst_rate ?? 18 }))).select("id, brand, name, model"); if (error) throw error;
       ins += part.length; data.forEach((d) => have.set(key(d), d.id));
     }
     for (const r of rows) {
       const id = have.get(key(r)); if (r.cost_price != null && id) costs.push({ product_id: id, cost_price: r.cost_price });
       if (fresh.includes(r)) continue;
-      const u = {}; ["category", "hsn", "unit"].forEach((k) => r[k] && (u[k] = r[k])); if (r.sell_price != null) u.sell_price = r.sell_price; u.gst_rate = r.gst_rate;
-      const { error } = await sb.from("products").update(u).eq("id", id); if (!error) upd++;
+      const u = {}; ["category", "hsn", "unit"].forEach((k) => r[k] && (u[k] = r[k])); if (r.sell_price != null) u.sell_price = r.sell_price; if (r.gst_rate != null) u.gst_rate = r.gst_rate;   // no GST in the file → the product keeps its own
+      if (!Object.keys(u).length) { upd++; continue; }
+      const { error } = await sb.from("products").update(u).eq("id", id); if (error) { console.error(error); miss++; } else upd++;
     }
     if (costs.length) { const { error } = await sb.from("product_cost").upsert(costs); if (error) throw error; }
-    toast(L(`✔ ${ins} naye, ${upd} update`, `✔ ${ins} new, ${upd} updated`)); closeModal(); PROD = null; done?.();
+    toast(L(`✔ ${ins} naye, ${upd} update`, `✔ ${ins} new, ${upd} updated`) + (miss ? L(` · ⚠ ${miss} update nahi hue`, ` · ⚠ ${miss} not updated`) : ""), !!miss); closeModal(); PROD = null; done?.();
   });
 }
 
@@ -675,7 +682,7 @@ async function invoiceView(id, done) {
     closeModal(); toast(L(`🗑 Invoice ${i.invoice_no} delete ho gayi`, `🗑 Invoice ${i.invoice_no} deleted`)); done?.();
   });
   $("#icancel", m)?.addEventListener("click", (e) => busy(e.target, async () => { const { error: x } = await sb.from("invoices").update({ cancelled: !i.cancelled }).eq("id", id); if (x) throw x; closeModal(); done?.(); }));
-  $$("[data-pdel]", m).forEach((b) => b.onclick = () => busy(b, async () => { await sb.from("payments").delete().eq("id", +b.dataset.pdel); invoiceView(id, done); done?.(); }));
+  $$("[data-pdel]", m).forEach((b) => b.onclick = () => busy(b, async () => { const { error } = await sb.from("payments").delete().eq("id", +b.dataset.pdel); if (error) throw error; invoiceView(id, done); done?.(); }));
 }
 function paymentForm(i, done) {
   const m = modal({
@@ -826,7 +833,7 @@ export async function ticketView(id, done) {
     },
   })).catch(fail));
   $("#tkE", m)?.addEventListener("click", () => ticketForm(t, done));
-  $("#tkD", m)?.addEventListener("click", async () => { if (!(await confirmBox(L("Ticket delete karna hai?", "Delete this ticket?"), "Delete"))) return; await sb.from("tickets").delete().eq("id", id); closeModal(); done?.(); });
+  $("#tkD", m)?.addEventListener("click", async () => { if (!(await confirmBox(L("Ticket delete karna hai?", "Delete this ticket?"), "Delete"))) return; const { error } = await sb.from("tickets").delete().eq("id", id); if (error) return fail(error); closeModal(); done?.(); });
   $("#tkSave", m).onclick = (e) => busy(e.target, async () => {
     const body = $("#tkC", m).value.trim(), upd = {};
     if (can) { const s = $("#tkS", m).value, a = $("#tkA", m).value || null; if (s !== t.status) upd.status = s; if (a !== t.assignee_id) upd.assignee_id = a; }
@@ -928,7 +935,7 @@ export async function viewDuplicates(el, again) {
   $("#rescore", el).onclick = (e) => busy(e.target, async () => { const { data, error: x } = await sb.rpc("recompute_scores"); if (x) throw x; toast(L(`⚡ ${data} leads ka score update hua`, `⚡ ${data} lead scores updated`)); });
   $$("[data-merge]", el).forEach((b) => b.onclick = () => busy(b, async () => {
     const gi = +b.dataset.merge, g = groups[gi], keep = +$(`input[name=p${gi}]:checked`, el).value, others = g.ids.filter((x) => x !== keep);
-    if (!(await confirmBox(L(`${others.length} lead(s) ko "${all.get(keep)?.company}" mein merge karna hai? Ye wapas nahi hoga.`, `Merge ${others.length} lead(s) into "${all.get(keep)?.company}"? This cannot be undone.`), L("Merge karo", "Merge")))) return;
+    if (!(await confirmBox(L(`${others.length} lead(s) ko "${all.get(keep)?.company}" mein merge karna hai? Galti ho jaye toh Undo (Ctrl+Z) se wapas aa jayega.`, `Merge ${others.length} lead(s) into "${all.get(keep)?.company}"? If it was a mistake, Undo (Ctrl+Z) brings them back.`), L("Merge karo", "Merge")))) return;
     const card = b.closest(".dupg");
     const { error: x } = await sb.rpc("merge_leads", { p_primary: keep, p_others: others }); if (x) throw x;
     toast(L("🔗 Merge ho gaya", "🔗 Merged")); gone(card); HOOK.softRefresh();

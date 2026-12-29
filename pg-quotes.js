@@ -994,6 +994,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
   const saveSig = () => JSON.stringify([q.items, q.to_party, q.terms_html, q.annexure_html, q.note_customer, q.quote_date, q.validity_days, q.payment_terms, q.delivery, q.ref, q.site, q.amc, q.round_off, q.show_optional, !!q.festive_off], (k, v) => (k[0] === "_" ? undefined : v));
   let savedSig = null;
   if (q.id) requestAnimationFrame(() => { try { syncAll(); savedSig = saveSig(); } catch { /* editor closed */ } });
+  // closing by mistake: a new quotation = anything typed; a saved one = something really changed since it was opened
+  if (q.id) m._dirty = () => { if (locked || savedSig == null) return false; syncAll(); return saveSig() !== savedSig; };
   // a quotation that has gone to the customer (sent / won / lost, or a PDF / link was made) is locked:
   // only its status and the internal note change; "Revise" makes a new version (… -R1) to change anything
   let locked = !!(q.id && (q.status !== "draft" || q.sent_at));

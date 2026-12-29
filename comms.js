@@ -1239,7 +1239,7 @@ export async function viewInbox(el, params = {}) {
     $$("[data-sdel]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
       const { error } = await sb.from("email_messages").delete().eq("id", +b.dataset.sdel).eq("sent_state", "draft"); if (error) throw error;
       toast(L("Hata diya", "Removed")); viewInbox(el); }); });
-    $$("[data-ib]", el).forEach((d) => d.onclick = () => { $$(".ib-item", el).forEach((x) => x.classList.remove("on")); d.classList.add("on"); d.classList.remove("unread"); IB.open = d.dataset.ib; history.replaceState(null, "", "#/inbox/" + d.dataset.ib); readMail(+d.dataset.ib, $("#ibRead", el), () => viewInbox(el, { id: d.dataset.ib })); });
+    $$("[data-ib]", el).forEach((d) => d.onclick = () => { $$(".ib-item", el).forEach((x) => x.classList.remove("on")); d.classList.add("on"); d.classList.remove("unread"); IB.open = d.dataset.ib; history.replaceState(history.state, "", "#/inbox/" + d.dataset.ib); readMail(+d.dataset.ib, $("#ibRead", el), () => viewInbox(el, { id: d.dataset.ib })); });
     $$("[data-fu]", el).forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await followupFor(+b.dataset.fu); });
     $$("tr[data-lid]", el).forEach((tr) => tr.onclick = () => (tr.dataset.lid ? HOOK.openLead(+tr.dataset.lid) : tr.dataset.rid && HOOK.go("#/rfqs/" + tr.dataset.rid)));
   }
@@ -1465,7 +1465,7 @@ async function readMail(id, pane, refresh) {
       const { data: gone, error: de } = await sb.from("email_messages").delete().eq("id", id).select("id");
       if (de) return fail(de);
       if (!gone?.length) return toast(L("Delete nahi hua — sirf apni mail delete kar sakte ho", "Not deleted — you can only delete your own mail"), true);
-      history.replaceState(null, "", "#/inbox"); HOOK.refreshBadges(); return refresh();
+      history.replaceState(history.state, "", "#/inbox"); HOOK.refreshBadges(); return refresh();
     }
     if (!lead || !(await ensureWork("lead", lead))) return;
     if (a === "wa") return openComposer({ channel: "whatsapp", lead });
@@ -2059,8 +2059,7 @@ export function askRelease({ force = false, holder = "", used = 0 } = {}) {
       if (!force && !v) { inp.focus(); return toast(L("Ek wajah chuno — agle bande ke kaam aayegi", "Pick a reason — it helps the next person"), true); }
       closeModal(); fin(v || null);
     };
-    $$("[data-close]", m).forEach((b) => b.addEventListener("click", () => fin(false)));
-    document.querySelector(".scrim.m")?.addEventListener("click", () => fin(false));
+    m._onclose = () => fin(false);          // Cancel, ✕, Esc or a click outside = no
   });
 }
 
@@ -2275,7 +2274,7 @@ export function pitchLine(lead, taken = []) {
           "Once you hold the line the number shows — you can call, email, add notes and tasks and send your own quotations. Only the holder changes the lead's status / details. The lock renews with every call / email.")}</p>`,
       foot: `<button class="btn" data-close>Cancel</button>${opts.length ? `<button class="btn primary" id="plGo">🧩 ${L("Line lock karo", "Take the line")}</button>` : ""}`,
     });
-    $$("[data-close]", m).forEach((b) => b.addEventListener("click", () => { if (!done) { done = true; res(false); } }));
+    m._onclose = () => { if (!done) { done = true; res(false); } };          // Cancel, ✕, Esc or a click outside = no
     $$("[data-pl]", m).forEach((b) => b.onclick = () => { $$("[data-pl]", m).forEach((x) => x.classList.toggle("on", x === b)); });
     $("#plGo", m)?.addEventListener("click", (e) => busy(e.target, async () => {
       const line = $("[data-pl].on", m)?.dataset.pl;

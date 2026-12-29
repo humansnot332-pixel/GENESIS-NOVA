@@ -84,6 +84,8 @@ export function leadSuggest(inp, opts = {}) {
     else if (e.key === "Escape") { e.stopPropagation(); close(); }
   });
   box.addEventListener("mousedown", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; e.preventDefault(); pick(+r.dataset.i); });
+  // typed before this list was wired up (slow net, fast fingers) → search what is already there
+  if (document.activeElement === inp && inp.value.trim().length >= minLen && inp.value !== inp.defaultValue) t = setTimeout(search, 60);
   addEventListener("resize", () => { if (!box.hidden) place(); });
   document.addEventListener("scroll", () => { if (!box.hidden) place(); }, true);
   return { close, search };

@@ -188,7 +188,7 @@ function openIn(el, v, id) {
   const app = $1("#chApp", el); app?.classList.add("open");
   v.open(id);
   $$1("[data-cv]", el).forEach((b) => b.classList.toggle("on", +b.dataset.cv === id));
-  if (location.hash !== "#/chat/" + id) history.replaceState(null, "", "#/chat/" + id);
+  if (location.hash !== "#/chat/" + id) history.replaceState(history.state, "", "#/chat/" + id);
 }
 const $$1 = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -394,7 +394,7 @@ function makeView(root, opt = {}) {
     if (opt.panel) { opt.panel.remove(); if (msg !== false) toast(L("🗑 Ye chat delete ho gaya", "🗑 This chat was deleted")); return; }
     opt.page?.classList.remove("open");
     root.innerHTML = `<div class="ch-empty"><i>🗑</i><b>${h(msg || L("Ye chat delete ho gaya", "This chat was deleted"))}</b></div>`;
-    if (/^#\/chat\/\d+/.test(location.hash)) history.replaceState(null, "", "#/chat");
+    if (/^#\/chat\/\d+/.test(location.hash)) history.replaceState(history.state, "", "#/chat");
   };
   v.drawTicks = () => { $$1("[data-tk]", root).forEach((s) => { const m = v.byId.get(+s.dataset.tk); if (m) s.outerHTML = ticksHtml(m); }); bindTicks(); };
   function ticksHtml(m) {

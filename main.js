@@ -2,7 +2,7 @@
 //  Genesis CRM — app shell, router and all screens
 // =====================================================================
 import {
-  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
+  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, askClose, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
 import { srchOr, srchBox, wireSrch, srchFilter } from "./core.js";
 
@@ -615,7 +615,24 @@ function route() {
 }
 // pages whose saved copy may be shown first: only the person's own file (Documents tab) and the RFQ inbox — no totals or lists an access change could alter
 const SNAP_FIRST = { myfile: (html) => /data-tab="documents" class="on"/.test(html), rfqs: () => true };
-addEventListener("hashchange", route);
+// Back (the phone's button / the browser's arrow) with a window, drawer or photo open closes THAT, as Esc does — it doesn't change the
+// page behind it. Every entry in the browser's history gets a number; landing on a smaller number = Back.
+let navI = history.state?.nav || 0, navHold = 0;
+const navStamp = () => { if (!history.state?.nav) history.replaceState({ ...history.state, nav: ++navI }, ""); else navI = history.state.nav; };
+navStamp();
+const somethingOpen = () => document.querySelector(".cfm-layer:not(.out), .chx-layer, .lbox, [data-modal], .drawer, #side.open");
+addEventListener("hashchange", () => {
+  if (navHold) { clearTimeout(navHold); navHold = 0; return; }        // back on the page we never left
+  const from = navI, to = history.state?.nav;
+  if (S.me && to && to < from && somethingOpen()) {
+    navHold = setTimeout(() => { navHold = 0; navStamp(); route(); }, 700);   // couldn't return → go where Back leads
+    history.go(from - to);
+    if ($("#side")?.classList.contains("open")) $("#side").classList.remove("open");
+    else document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    return;
+  }
+  navStamp(); route();
+});
 // shown while a page loads for the first time: grey bars in the shape of a toolbar + table
 const SKELETON = `<div class="skel" aria-busy="true" aria-label="Loading"><div class="sk-bar"><i></i><i></i><i></i></div>${'<div class="sk-row"><i></i><i></i><i></i><i></i></div>'.repeat(7)}</div>`;
 // cards fade up in sequence and whole-number KPIs count up — only when a page is opened
@@ -830,7 +847,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && S.me) { e.preventDefault(); ACT.palette(); }
-  if (e.key === "Escape") { if (document.querySelector("[data-modal]")) closeModal(); else closeDrawer(); }
+  if (e.key === "Escape") { if (document.querySelector("[data-modal]")) askClose(); else closeDrawer(); }
 });
 ACT.theme = toggleTheme;
 
@@ -1174,6 +1191,9 @@ VIEWS.dashboard = async (el) => {
       </div></div>
     </div>
   </div>`;
+  // a tile / link to a page this person can't open (e.g. Pipeline for a telecaller) is only a number, not a button
+  $$('[data-act="go"]', el).forEach((c) => { if (!canSee(c.dataset.go)) { c.removeAttribute("data-act"); c.style.cursor = "default"; } });
+  $$('.card-h a[href^="#/"]', el).forEach((c) => { if (!canSee(c.getAttribute("href").slice(2).split("/")[0])) c.remove(); });
   wireDateBar(el, "dash", DD, () => VIEWS.dashboard(el));
   if (fest) wireFestHero(el);
   attP.then((m) => m?.dashCard($("#dashAtt", el), attD)).catch(() => {});     // "Aaj office": who's off / not in / late
@@ -1542,7 +1562,8 @@ async function openLead(id, opt = {}) {
   });
   d.querySelector("[data-task]")?.addEventListener("click", () => taskForm({ lead_id: id, title: "Call back: " + l.company }, reopen));
   $$("[data-tdone]", d).forEach((c) => c.onchange = async () => {
-    await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); toast("Task done ✔"); reopen();
+    const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone);
+    if (e1) { c.checked = false; return fail(e1); } toast("Task done ✔"); reopen();
   });
   d.querySelector("[data-mkrfq]")?.addEventListener("click", () => rfqForm({ lead_id: id, company: l.company, contact: l.contact_name, phone: l.phone, email: l.email, city: l.city }));
   d.querySelector("[data-mkq]")?.addEventListener("click", () => quoteEditor({ lead_id: id, to_party: { name: l.company, contact: l.contact_name, email: l.email, address: l.address || [l.area, l.city].filter(Boolean).join(", "), state: l.state || "Maharashtra", gstin: l.gstin || "" }, items: [] }));
@@ -2226,7 +2247,7 @@ function rfqForm(r) {
     const { data, error } = await sb.from("rfqs").delete().eq("id", r.id).select("id");
     if (error) return fail(error);
     if (!data?.length) return toast(L("Delete nahi hua — sirf Admin delete kar sakta hai", "Not deleted — only an Admin can delete it"), true);
-    closeModal(); history.replaceState(null, "", "#/rfqs"); toast(L(`🗑 RFQ ${r.rfq_no} delete ho gaya`, `🗑 RFQ ${r.rfq_no} deleted`)); softRefresh();
+    closeModal(); history.replaceState(history.state, "", "#/rfqs"); toast(L(`🗑 RFQ ${r.rfq_no} delete ho gaya`, `🗑 RFQ ${r.rfq_no} deleted`)); softRefresh();
   });
   $("#rfQ", m)?.addEventListener("click", async () => { if (!(await ensureWork("rfq", r))) return; quoteEditor({ rfq_id: r.id, lead_id: r.lead_id, to_party: { name: r.company, contact: r.contact, email: r.email, address: r.city, state: "Maharashtra" }, items: [{ desc: [r.product, r.details].filter(Boolean).join(" — ").slice(0, 300), hsn: "", qty: parseFloat(r.qty) || 1, price: 0, tax: 18 }] }); });
   $("#rfS", m)?.addEventListener("click", (e) => busy(e.target, async () => {
@@ -2598,7 +2619,7 @@ ACT.palette = () => {
       const has = (r) => pages.some((p) => p.route === r), none = Promise.resolve({ data: [] });
       const desc = { ascending: false };
       const [{ data: ls }, { data: rs }, { data: qs }, { data: os }, { data: ords }, { data: rens }, { data: pos }, { data: tks }] = await Promise.all([
-        import("./lsearch.js").then((x) => x.findLeads(raw, 6)),          // v234 · smart, best match first
+        ["leads", "today", "quotes", "orders", "renewals", "support"].some(has) ? import("./lsearch.js").then((x) => x.findLeads(raw, 6)) : none,          // v234 · smart, best match first (HR has no sales pages → no customers)
         has("rfqs") ? srchOr(sb.from("rfqs").select("id, rfq_no, company, product"), raw, ["company", "rfq_no", "product", "contact"]).order("created_at", desc).limit(4) : none,
         has("quotes") ? srchOr(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date"), raw, ["search_text"]).order("quote_date", desc).order("id", desc).limit(5) : none,
         has("obf") ? srchOr(sb.from("obfs").select("id, obf_no, customer, status, grand_total"), raw, ["obf_no", "customer->>name", "po_no", "vendor_po"]).order("created_at", desc).limit(4) : none,

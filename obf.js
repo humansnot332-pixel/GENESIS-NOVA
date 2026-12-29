@@ -204,9 +204,10 @@ export async function openObf(id, done) {
 
   // ---- managers: costs from the vendor price list (cheapest valid price per product)
   $("#obSug", m)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const { data: prods } = await sb.from("products").select("id, brand, name, model");
+    const prods = [];          // the server gives 1,000 rows at a time — the price list is longer than that
+    for (let from = 0; from < 20000; from += 1000) { const { data, error } = await sb.from("products").select("id, brand, name, model").order("id").range(from, from + 999); if (error) throw error; prods.push(...data); if (data.length < 1000) break; }
     const lab = (p) => [p.brand, p.name, p.model].filter(Boolean).join(" ").toLowerCase();
-    const ids = new Map((prods || []).map((p) => [lab(p), p.id]));
+    const ids = new Map(prods.map((p) => [lab(p), p.id]));
     const want = o.items.map((it) => ids.get(String(it.desc || "").trim().toLowerCase())).filter(Boolean);
     if (!want.length) return toast(L("In items ke liye price list mein product nahi mila", "No matching products in the price list"), true);
     const { data: vp } = await sb.from("vendor_prices").select("product_id, vendor, price, valid_till").in("product_id", want);
@@ -237,7 +238,7 @@ export async function openObf(id, done) {
     if (bv >= 0) { $(`[data-i="${bv}"][data-f="vendor"]`, m)?.focus(); throw new Error(L("Vendor ke khaane mein naam likho, number nahi (cost alag khaane mein)", "Write the vendor's name in the Vendor box, not a number (cost has its own box)")); }
     const { error: e } = await sb.from("obfs").update(row()).eq("id", o.id); if (e) throw e;
   };
-  $("#obSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { await save(); toast(L("✔ Draft save ho gaya", "✔ Draft saved")); done?.(); }));
+  $("#obSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { await save(); m._typed?.clear(); toast(L("✔ Draft save ho gaya", "✔ Draft saved")); done?.(); }));
   $("#obSend", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     const miss = o.items.findIndex((it) => it.cost == null || it.cost === "");
     if (miss >= 0) { $(`[data-i="${miss}"][data-f="cost"]`, m)?.focus(); return toast(L("Har item ki cost bharo (service ho toh 0 likho) — Director ko contribution dikhana hai", "Fill the cost of every item (0 for services) — the Director needs the contribution"), true); }

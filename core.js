@@ -273,14 +273,32 @@ export function modal({ title, body, foot = "", wide = false, onMount }) {
   const m = document.createElement("div"); m.className = "modal" + (wide ? " wide" : ""); m.dataset.modal = "1";
   m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-label", title);
   m.innerHTML = `<div class="modal-h"><h3>${h(title)}</h3><button class="btn ghost icon right" data-close aria-label="Close">${ic("x")}</button></div><div class="modal-b">${body}</div>${foot ? `<div class="modal-f">${foot}</div>` : ""}`;
-  scrim.onclick = closeModal;
-  m.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeModal(); });
+  scrim.onclick = askClose;
+  m.addEventListener("click", (e) => { const c = e.target.closest("[data-close]"); if (c) (c.closest(".modal-h") ? askClose : closeModal)(); });
+  // what the person typed here (search boxes don't count) → closing by mistake (Esc, a click outside, ✕) asks first
+  if (foot) m.addEventListener("input", (e) => {
+    const t = e.target; if (!e.isTrusted || t.type === "search" || (!/^(text|email|tel|url|number|textarea|date|datetime-local)$/.test(t.type || "") && !t.isContentEditable)) return;
+    (m._typed ||= new Set()).add(t);
+  }, true);
   document.body.append(scrim, m);
   const f = m.querySelector("input:not([type=hidden]),select,textarea"); f?.focus();
   onMount?.(m);
   return m;
 }
-export const closeModal = () => document.querySelectorAll("[data-modal]").forEach((n) => n.remove());
+// a window can set m._onclose (runs however it was closed) and m._dirty (its own "is something unsaved?")
+export const closeModal = () => document.querySelectorAll("[data-modal]").forEach((n) => { n.remove(); if (n._onclose) queueMicrotask(n._onclose); });
+// Esc / a click outside / ✕: something typed and not saved → ask, so half a quotation isn't lost by one wrong tap
+let asking = false;
+export async function askClose() {
+  const m = document.querySelector(".modal[data-modal]"); if (!m) return closeModal();
+  if (asking) return;
+  // a field still on screen counts when it isn't empty; one that was redrawn (rows of a table) counts too
+  let dirty; try { dirty = m._dirty ? m._dirty() : [...(m._typed || [])].some((t) => !t.isConnected || String(t.value ?? t.textContent).trim()); } catch { dirty = false; }
+  if (!dirty) return closeModal();
+  asking = true;
+  try { if (await confirmBox(L("Aapne jo likha hai wo save nahi hua — band karoge toh chala jayega.", "What you typed isn't saved — closing will lose it."), L("Band karo", "Close without saving"),
+    { danger: true, title: L("Bina save kiye band karein?", "Close without saving?"), cancel: L("Wapas jao", "Keep editing") }) && m.isConnected) closeModal(); } finally { asking = false; }
+}
 
 // "Are you sure?" — opens ON TOP of whatever is open (the window behind stays as it is), always answers:
 // Esc / Cancel / click outside = no, Enter / the button = yes. opt: { danger, title, icon, cancel }

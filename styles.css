@@ -3301,6 +3301,8 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .tk-al { position: fixed; right: 20px; bottom: 20px; z-index: 1300; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 100px); overflow-y: auto; background: var(--surface); color: var(--tx);
   border: 1px solid var(--line); border-top: 4px solid var(--warn, #d97706); border-radius: 14px; box-shadow: var(--shadow-lg); animation: tk-al-in .28s ease-out; }
 @keyframes tk-al-in { from { opacity: 0; transform: translateY(24px); } }
+/* an open window goes on top of the reminder: it used to cover the window's Save button */
+body:has(> .modal) .tk-al { z-index: 75; }
 .tk-al-h { display: flex; align-items: center; gap: 8px; padding: 10px 8px 6px 14px; font-size: 15px; }
 .tk-al-h b { flex: 1; }
 .tk-al-x { width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--mu); font-size: 15px; cursor: pointer; }
