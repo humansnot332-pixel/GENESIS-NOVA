@@ -438,7 +438,7 @@ export async function viewRenewals(el) {
 async function renewalOutreach(r, channel) {
   const lead = await fullLead(r.lead_id); if (!lead) return toast(L("Lead nahi mila", "Lead not found"), true);
   if (!(await ensureWork("lead", lead))) return;
-  openComposer({ channel, lead, stage: "renewal", vars: { product: r.product, due_date: dOnly(r.end_date) } });
+  openComposer({ channel, lead, stage: "renewal", renewal: { due: r.end_date }, vars: { product: r.product } });
 }
 async function markRenewed(r, done) {
   // the next term was already made from this one → ask first, or the customer gets the same renewal twice
@@ -708,6 +708,14 @@ function paymentForm(i, done) {
 // =====================================================================
 //  QUOTATION helpers: share link, order from quote
 // =====================================================================
+export const amcEnd = (a) => { if (!a?.start) return ""; const d = new Date(a.start + "T00:00:00"), day = d.getDate(); d.setMonth(d.getMonth() + (+a.months || 12)); if (d.getDate() !== day) d.setDate(0); d.setDate(d.getDate() - 1); return d.toLocaleDateString("en-CA"); };   // 31 Jan + 1 month stays in February (same rule as the renewal the database makes)
+/** the dates for a renewal mail sent from a quotation: when the running term ends, and the new period the quotation is for */
+async function renewalDates(q) {
+  let id = q.renewal_id;
+  if (!id && q.revision_of) id = (await sb.from("quotations").select("renewal_id").eq("id", q.revision_of).maybeSingle()).data?.renewal_id;
+  const end = id ? (await sb.from("renewals").select("end_date").eq("id", id).maybeSingle()).data?.end_date : null;
+  return { due: end || q.amc?.start || "", from: q.amc?.start || "", to: amcEnd(q.amc) };
+}
 export const quoteUrl = (token) => new URL("quote.html#" + token, location.href.split("#")[0]).href;
 export async function shareQuote(q, channel, extra = {}) {
   // a mail: the link is made, but the quotation stays a draft until the mail is confirmed sent (migration 204)
@@ -718,12 +726,11 @@ export async function shareQuote(q, channel, extra = {}) {
   let lead = q.lead_id ? await fullLead(q.lead_id) : null;
   if (lead && !(await ensureWork("lead", lead))) return;
   if (!lead) lead = { company: q.to_party?.name || "", contact_name: q.to_party?.contact || "", email: q.to_party?.email || "", products: [] };
-  const prod = (q.items || []).filter((i) => !i.opt).map((i) => String(i.desc || "").split("\n")[0]).filter(Boolean).slice(0, 2).join(", ");
-  const pdfTicks = !!extra.attach;   // email with the PDF: the customer ticks items inside the PDF, no link
-  openComposer({ channel, lead, to: q.to_party?.email, stage: "quote", quote: { id: q.id }, attach: extra.attach ? extra.attach(link) : null, ...(extra.draft ? { draft: extra.draft } : {}), vars: pdfTicks ? {
-    quote_link: "", quote_link_en: " In the attached PDF you can tick / untick items — the total with GST changes by itself (open it in Google Chrome or Adobe Acrobat Reader; Microsoft Edge, Mac Preview and phone viewers don't update the total); save it and reply with it to confirm.",
-    quote_link_hi: " Attached PDF mein hi items tick / untick karein — GST ke saath total apne aap badlega (PDF Google Chrome ya Adobe Acrobat Reader mein kholein; Microsoft Edge, Mac Preview aur phone viewer mein total nahi badalta); PDF save karke reply mein bhej dein.",
-    quote_no: q.quote_no, ...(prod ? { product: prod } : {}) } : { quote_link: link, quote_link_en: ` You can also view it online — tick / untick items to see the total with GST, and accept it in one click: ${link}`, quote_link_hi: ` Online dekhein — items tick / untick karke GST ke saath total dekhein aur ek click mein accept karein: ${link}`, quote_no: q.quote_no, ...(prod ? { product: prod } : {}) } });
+  const prod = (q.items || []).filter((i) => !i.opt).map((i) => String(i.desc || "").split("\n")[0].trim()).filter(Boolean).slice(0, 2).join(", ");
+  openComposer({ channel, lead, to: q.to_party?.email, stage: "quote", quote: { id: q.id }, renewal: await renewalDates(q), attach: extra.attach ? extra.attach(link) : null, ...(extra.draft ? { draft: extra.draft } : {}), vars: {
+    // a mail has the PDF attached, no link; the customer cannot pick items in it or online, so no message says so
+    ...(extra.attach ? { quote_link: "" } : { quote_link: link, quote_link_en: ` You can also view it online and accept it in one click: ${link}`, quote_link_hi: ` Online dekhein aur ek click mein accept karein: ${link}` }),
+    quote_no: q.quote_no, ...(prod ? { product: prod } : {}) } });
   return link;
 }
 export function quoteTrackHtml(q) {

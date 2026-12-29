@@ -5,7 +5,7 @@ import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, as
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
-import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote } from "./biz.js";
+import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote, amcEnd } from "./biz.js";
 import { saveBlob, elementToPdf, htmlToPdf, pdfTab, showPdf } from "./qpdf.js";
 import { ensureWork, openComposer } from "./comms.js";
 import * as FX from "./fx.js";
@@ -40,7 +40,6 @@ const AMC_BILL = ["Yearly in advance", "Half-yearly in advance", "Quarterly in a
 const AMC_COVER = ["Comprehensive — spares + labour", "Non-comprehensive — labour only"];
 const niceDay = (s) => s ? new Date(s + (String(s).length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
 const addDaysIso = (s, n) => { const d = new Date((s || isoDay()) + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
-const amcEnd = (a) => { if (!a?.start) return ""; const d = new Date(a.start + "T00:00:00"), day = d.getDate(); d.setMonth(d.getMonth() + (+a.months || 12)); if (d.getDate() !== day) d.setDate(0); d.setDate(d.getDate() - 1); return isoDay(d); };   // 31 Jan + 1 month stays in February (same rule as the renewal the database makes)
 const AMC_BILL_BY = { 1: "Monthly in advance", 3: "Quarterly in advance", 6: "Half-yearly in advance" };   // the billing that fits a period (longer = yearly)
 // is this product sold per licence / user? (only then the Lic. Qty box is shown) — the product list's category decides; mixed categories and typed names go by the words
 const LIC_CAT = /^(design|creative|other) software$|^rendering|^microsoft/i, HARD_CAT = /^(parts|desktops|printers|displays|networking|cctv|training|professional|laptop|warranty|amc)/i;
@@ -1198,8 +1197,8 @@ HOOK.quoteFollowMail = async (id) => {
   const day = dOnly(q.sent_at || q.quote_date || q.created_at), en = L("hi", "en") === "en";
   return shareQuote(q, "email", { attach: (url) => ({ name: pdfName(q), make: () => quotePdf(q, url) }), draft: {
     subject: `Follow-up: Quotation ${q.quote_no} – Genesis Infoserve`,
-    body: en ? `Dear {{contact_name|Sir/Madam}},\n\nThis is a gentle follow-up on our quotation **${q.quote_no}** dated ${day}${q.grand_total ? ` for **${inr(q.grand_total)}** (including GST)` : ""}. The same quotation is attached again for your ready reference.\n\nMay we know if it meets your requirement? If you need any change in the items, quantity or price, simply reply to this email and we will send a revised quotation.\n\nWe look forward to your confirmation.`
-      : `Namaste {{contact_name|Sir/Madam}},\n\nHamari quotation **${q.quote_no}** (${day}${q.grand_total ? `, **${inr(q.grand_total)}** GST ke saath` : ""}) ke baare mein yaad dilana tha. Wahi quotation is mail ke saath phir se attach hai.\n\nKya ye aapki requirement ke hisaab se theek hai? Items, quantity ya price mein koi badlaav chahiye toh bas is mail ka reply karein — hum revised quotation bhej denge.\n\nAapke jawab ka intezaar rahega.` } });
+    body: en ? `Dear Sir/Madam,\n\nThis is a gentle follow-up on our quotation **${q.quote_no}** dated ${day}${q.grand_total ? ` for **${inr(q.grand_total)}** (including GST)` : ""}. The same quotation is attached again for your ready reference.\n\nMay we know if it meets your requirement? If you need any change in the items, quantity or price, simply reply to this email and we will send a revised quotation.\n\nWe look forward to your confirmation.`
+      : `Namaste Sir/Madam,\n\nHamari quotation **${q.quote_no}** (${day}${q.grand_total ? `, **${inr(q.grand_total)}** GST ke saath` : ""}) ke baare mein yaad dilana tha. Wahi quotation is mail ke saath phir se attach hai.\n\nKya ye aapki requirement ke hisaab se theek hai? Items, quantity ya price mein koi badlaav chahiye toh bas is mail ka reply karein — hum revised quotation bhej denge.\n\nAapke jawab ka intezaar rahega.` } });
 };
 // Inbox: "👁 PDF" on the quotation a customer replied to
 HOOK.quotePdfView = async (id) => {

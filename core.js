@@ -505,9 +505,12 @@ export function tplContext({ lead, rfq } = {}) {
     today: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
   };
 }
-export const TPL_VARS = ["company", "contact_name", "city", "product", "rfq_no", "qty_text", "my_name", "my_designation", "my_email", "my_phone", "our_website", "today", "quote_link", "quote_no", "due_date", "invoice_no", "amount_due"];
+export const TPL_VARS = ["company", "contact_name", "city", "product", "rfq_no", "qty_text", "my_name", "my_designation", "my_email", "my_phone", "our_website", "today", "quote_link", "quote_no", "due_date", "period_text", "invoice_no", "amount_due"];
+const DUE = String.raw`\{\{\s*due_date\s*\}\}`, NO_DUE = new RegExp(String.raw`\s*\([^()\n]*${DUE}[^()\n]*\)|\s+on\s+\*{0,2}${DUE}\*{0,2}|\s*\*{0,2}${DUE}\*{0,2}(\s+ko\b)?`, "gi");
 export function fillTemplate(text, ctx) {
-  return String(text || "").replace(/\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi, (_, k, fb) => {
+  let s = String(text || "");
+  if (!String(ctx.due_date ?? "").trim()) s = s.replace(NO_DUE, "");     // no date known: the words around it go too ("due on ****" once went to a customer)
+  return s.replace(/\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi, (_, k, fb) => {
     const v = ctx[k.toLowerCase()];
     return v != null && String(v).trim() !== "" ? String(v) : (fb ?? "");
   }).replace(/[ \t]+\n/g, "\n").replace(/\n{4,}/g, "\n\n\n");

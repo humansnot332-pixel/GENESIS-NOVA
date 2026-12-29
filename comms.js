@@ -541,6 +541,14 @@ export async function openComposer(opts) {
   const auto = pickAuto();
   const ctx = { ...tplContext({ lead: bulk ? null : lead, rfq }), ...(opts.vars || {}) };
   if (bulk) { ctx.company = L("aapki company", "your organization"); ctx.contact_name = ""; }
+  // renewal templates: the date the running term ends + the new period (from the renewal / the quotation; changed in the row under the template)
+  const ren = { due: "", from: "", to: "", ...(opts.renewal || {}) };
+  const usesDue = (t) => !!t && !bulk && !ctx.invoice_no && /\{\{\s*due_date\b/.test(t.body || "");
+  const renVars = (t) => {
+    if (!usesDue(t)) return;
+    ctx.due_date = ren.due ? dOnly(ren.due) : "";
+    ctx.period_text = ren.from && ren.to ? ((t.lang || "en") === "en" ? ` (new period: **${dOnly(ren.from)} to ${dOnly(ren.to)}**)` : ` (naya period: **${dOnly(ren.from)} se ${dOnly(ren.to)}**)`) : "";
+  };
   const isEmail = channel === "email";
   const lastMail = lead?.last_emailed_at || rfq?.last_emailed_at;
   const warn = [];
@@ -575,6 +583,7 @@ export async function openComposer(opts) {
     ${prodOn ? `<div class="cprod" id="cProd"></div><div id="cProdPick" hidden style="margin-top:8px"></div>` : ""}
     <div class="grid2"><div><label class="f" for="cTpl">Template</label><select class="input" id="cTpl">${tplOptions(list, auto?.id, autoLabel())}</select></div>
       ${isEmail ? `<div><label class="f" for="cSub">Subject</label><input class="input" id="cSub" maxlength="300"></div>` : `<div></div>`}</div>
+    <div class="cprod" id="cRen" hidden></div>
     <div class="row" style="margin:12px 0 4px"><label class="f" style="margin:0" for="cBody">Message</label><span class="sp" style="flex:1"></span>
       <button type="button" class="btn sm" id="cBold" title="Selected text bold"><b>B</b></button>
       <button type="button" class="btn sm" id="cPrev">👁 Preview</button>
@@ -616,6 +625,7 @@ export async function openComposer(opts) {
     });
   }
   const apply = (t) => {
+    renVars(t);
     if (t) { body.value = isEmail ? stripSignature(fillTemplate(t.body, ctx)) : fillTemplate(t.body, ctx); if (sub) sub.value = fillTemplate(t.subject || "", ctx); }
     else {
       body.value = isEmail
@@ -678,8 +688,38 @@ export async function openComposer(opts) {
   $("#cTpl", m).onchange = async (e) => {
     if (body.dataset.dirty && !(await confirmBox("Template badalne se aapke changes chale jayenge. Continue?", "Haan, badlo"))) { $("#cTpl", m).value = curT?.id ?? ""; return; }
     curT = e.target.value === "auto" ? genT() : list.find((t) => t.id === +e.target.value);
-    applyL(curT);
+    applyL(curT); drawRen();
   };
+  // ---- renewal templates: the dates, filled by themselves and changed right here ----
+  let renList = null;
+  const setRen = (v) => {
+    const line = (curT.body || "").split("\n").find((x) => /\{\{\s*due_date\b/.test(x)) || "", was = fillTemplate(line, ctx).trim();
+    Object.assign(ren, v); renVars(curT);
+    const now = fillTemplate(line, ctx).trim();
+    if (!body.dataset.dirty) applyL(curT);
+    else if (was && body.value.includes(was)) body.value = body.value.replace(was, () => now);
+    else if (was !== now) toast(L("Date wali line tumne badli hai — message mein date khud likh do", "You changed the line with the date — type the date in the message yourself"), true);
+  };
+  function drawRen() {
+    const box = $("#cRen", m); if (!box) return;
+    box.hidden = !usesDue(curT); if (box.hidden) return;
+    const f = (k, l) => `<label class="ren-d">${l} <input class="input" type="date" data-ren="${k}" value="${h(ren[k] || "")}"></label>`;
+    box.innerHTML = `🔁 ${f("due", `<b>${L("Renewal date", "Renewal date")}</b>`)} ${f("from", L("Naya period", "New period"))} ${f("to", L("se", "to"))}
+      ${renList?.length ? `<select class="input" id="cRenPick" aria-label="${h(L("Is customer ke renewals", "This customer's renewals"))}"><option value="">${L("Renewal chuno", "Pick a renewal")}…</option>${renList.map((r) => `<option value="${r.id}">${h(String(r.product).slice(0, 60))} · ${h(dOnly(r.end_date))}</option>`).join("")}</select>` : ""}
+      ${ren.due ? "" : `<span class="mu">⚠️ ${L("Date daalo — bina date ke message mein date nahi aayegi", "Enter the date — without it the message has no date")}</span>`}`;
+    $$("[data-ren]", box).forEach((i) => i.onchange = () => { setRen({ [i.dataset.ren]: i.value }); drawRen(); });
+    $("#cRenPick", box)?.addEventListener("change", (e) => { const r = renList.find((x) => x.id === +e.target.value); if (r) pickRen(r); });
+    // no date came along: this customer's renewals to pick from — the only one due about now is taken by itself
+    if (ren.due || renList || !lead?.id) return;
+    renList = [];
+    sb.from("renewals").select("id, product, end_date").eq("lead_id", lead.id).eq("status", "active").order("end_date").limit(60).then(({ data }) => {
+      renList = data || []; if (!m.isConnected || !usesDue(curT) || ren.due) return;
+      const soon = renList.filter((r) => Math.abs(new Date(r.end_date) - Date.now()) < 60 * 864e5);
+      if (soon.length === 1) pickRen(soon[0]); else drawRen();
+    });
+  }
+  const pickRen = (r) => { if (!opts.quote) ctx.product = r.product; setRen({ due: r.end_date }); drawRen(); };
+  drawRen();
   // ---- the lead's products: shown above the template, changed right here (saved to the lead too) ----
   if (prodOn) {
     let saveTimer = 0, picker = null;
@@ -690,7 +730,7 @@ export async function openComposer(opts) {
         ${note ? `<span class="mu" style="font-size:12px">${note}</span>` : ""}`;
       $("#cProdEd", m).onclick = () => { const pk = $("#cProdPick", m); pk.hidden = !pk.hidden; if (!pk.hidden && !picker) picker = productPicker(pk, prods, onProds); drawProd(); if (!pk.hidden) setTimeout(() => $(".ppick-q", pk)?.focus(), 30); };
     };
-    const regen = () => { curT = pickAuto(); $("#cTpl", m).innerHTML = tplOptions(list, curT?.id, autoLabel()); applyL(curT); };
+    const regen = () => { curT = pickAuto(); $("#cTpl", m).innerHTML = tplOptions(list, curT?.id, autoLabel()); applyL(curT); drawRen(); };
     const onProds = (sel) => {
       prods = [...sel];
       const keep = $("#cTpl", m).value;
@@ -929,6 +969,7 @@ export async function viewTemplates(el) {
   const ch = el.dataset.ch || "email", lf = el.dataset.lf || getLang();
   const list = (await loadTemplates(true)).filter((t) => t.channel === ch && (lf === "all" || (t.lang || "en") === lf));
   const sample = tplContext({ lead: { company: "Sample Technologies Pvt Ltd", contact_name: "Mr. Sharma", city: "Mumbai", products: ["HP Workstations"] }, rfq: null });
+  sample.due_date = dOnly(new Date(Date.now() + 30 * 864e5).toLocaleDateString("en-CA"));
   el.innerHTML = `
     <div class="toolbar"><div class="chips boxes"><button class="chip ${ch === "email" ? "on" : ""}" data-ch="email">✉️ Email</button><button class="chip ${ch === "whatsapp" ? "on" : ""}" data-ch="whatsapp">💬 WhatsApp</button></div>
       <div class="chips boxes one">${[["hinglish", "Hinglish"], ["en", "English"], ["all", L("Dono languages", "Both languages")]].map(([k, l]) => `<button class="chip ${lf === k ? "on" : ""}" data-lf="${k}">${l}</button>`).join("")}</div>
