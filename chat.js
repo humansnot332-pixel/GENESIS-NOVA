@@ -10,7 +10,7 @@
 //     a chat file → the lead's files / a ticket, search over every chat and file.
 //   All writes go through the chat_* RPCs; the page is one module, loaded the first time it is used.
 // =====================================================================
-import { sb, S, h, L, isEn, ic, toast, toastAction, fail, confirmBox, isAdmin, online, inr, HOOK } from "./core.js";
+import { sb, S, h, L, isEn, ic, toast, toastAction, fail, confirmBox, isAdmin, online, inr, HOOK, srchWords, quoteHits, onlyIds } from "./core.js";
 import { avatar, paintAvatars } from "./avatars.js";
 
 const BUCKET = "crm-files";
@@ -775,7 +775,7 @@ function makeView(root, opt = {}) {
     const [l, r, qq, o] = await Promise.all([
       import("./lsearch.js").then((x) => x.findLeads(q, 5)),
       sb.from("rfqs").select("id, rfq_no, company").or(`rfq_no.ilike.${like},company.ilike.${like}`).limit(4),
-      sb.from("quotations").select("id, quote_no, grand_total").ilike("quote_no", like).limit(4),
+      quoteHits(srchWords(q).join(" . ")).then((ids) => onlyIds(sb.from("quotations").select("id, quote_no, grand_total"), ids).ilike("quote_no", like).limit(4)),
       sb.from("obfs").select("id, obf_no, customer").ilike("obf_no", like).limit(3)]);
     (l.data || []).forEach((x) => out.push({ card: { t: "lead", id: x.id, label: x.company }, html: `👤 <b>${h(x.company)}</b> <span class="mu">${h([x.city, x.status].filter(Boolean).join(" · "))}</span>` }));
     (r.data || []).forEach((x) => out.push({ card: { t: "rfq", id: x.id, label: x.rfq_no || "RFQ" }, html: `📥 <b>${h(x.rfq_no || "RFQ #" + x.id)}</b> <span class="mu">${h(x.company || "")}</span>` }));

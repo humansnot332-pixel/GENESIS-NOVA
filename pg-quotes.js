@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-quotes.js · Quotations: list, editor, PDF, print (from main.js, loaded on first use)
 // =====================================================================
-import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, toastAction, confirmBox, closeModal, modal, dt, friendly, srchOr } from "./core.js";
+import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, toastAction, confirmBox, closeModal, modal, dt, friendly, srchOr, quoteHits, onlyIds } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
@@ -152,9 +152,10 @@ const QCOLS = ["search_text"];   // migration 184: number + customer + contact +
 const qFiltered = () => !!(QF.q || QF.p || QF.st || QF.src || QF.lead || dateActive(QD));
 const markClr = (el) => { const b = $("#qclr", el); if (b) b.hidden = !qFiltered(); };
 // the list's filters on a quotations query; all = false → no filters (everything this user may see — RLS decides)
-function quoteFilter(q, all = false) {
+function quoteFilter(q, all = false, ids = null) {
   q = q.eq("ren_draft", false);         // CRM's renewal drafts live in their own tab
   if (all) return q;
+  q = onlyIds(q, ids);                  // the search index already found these; the filters below stay as they are
   for (const w of prodWords(QF.p)) q = q.ilike("items_text", `%${w}%`);            // every word, in any order
   if (QF.st) q = q.eq("status", QF.st);
   q = applyDates(q, "quote_date", QD);
@@ -206,8 +207,9 @@ async function exportQuotes(b, all, fw, pf = false) {
   const COLS = pf ? "id, pi_no, created_at, sent_at, to_party, status, subtotal, tax_total, grand_total, owner_id, items"
     : "id, quote_no, quote_date, created_at, sent_at, to_party, status, subtotal, tax_total, grand_total, owner_id, view_count, customer_response, import_batch, note_internal, items, items_text, items_n";
   const T = pf ? "proformas" : "quotations", flt = pf ? pfFilter : quoteFilter;
+  const pw = pf || all ? [] : prodWords(QF.p), ids = !pf && !all && (QF.q || pw.length) ? await quoteHits(QF.q, pw) : null;
   // count first, then 1,000-row pages, 3 at a time (≈18k quotations ≈ 6 rounds)
-  const { count, error: ce } = await flt(sb.from(T).select("id", { count: "exact", head: true }), all);
+  const { count, error: ce } = await flt(sb.from(T).select("id", { count: "exact", head: true }), all, ids);
   if (ce) throw ce;
   const PAGE = 1000, pages = Math.ceil((count || 0) / PAGE), got = new Array(pages);
   let done = 0, next = 0;
@@ -215,7 +217,7 @@ async function exportQuotes(b, all, fw, pf = false) {
     while (next < pages) {
       const i = next++;
       const base = sb.from(T).select(COLS);
-      const { data, error } = await flt((pf ? base : base.order("quote_date", { ascending: false }).order("created_at", { ascending: false })).order("id", { ascending: false }).range(i * PAGE, i * PAGE + PAGE - 1), all);
+      const { data, error } = await flt((pf ? base : base.order("quote_date", { ascending: false }).order("created_at", { ascending: false })).order("id", { ascending: false }).range(i * PAGE, i * PAGE + PAGE - 1), all, ids);
       if (error) throw error;
       got[i] = data; done += data.length;
       b.textContent = `⏳ ${num(done)} / ${num(count)}`;
@@ -260,12 +262,23 @@ async function loadQuotes(el) {
   else box?.classList.add("qbusy");
   const ctl = qCtl = typeof AbortController === "function" ? new AbortController() : null;
   const sig = (x) => ctl && typeof x.abortSignal === "function" ? x.abortSignal(ctl.signal) : x;
+  const ids = QF.q || pw.length ? await quoteHits(QF.q, pw, ctl?.signal) : null;
+  if (seq !== qSeq || !$("#qbody", el)) return;
   // the rows first (≈10 ms in the database), the total after — the exact count of 18k quotations was what made the page slow
   const { data, error } = await sig(quoteFilter(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date, created_at, owner_id, lead_id, view_count, customer_response, import_batch, note_internal" + (pw.length ? ", items" : ""))
-    .order("quote_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1)));   // by the date the list shows
+    .order("quote_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1), false, ids));   // by the date the list shows
   if (seq !== qSeq || !$("#qbody", el)) return;
   $("#qbody", el).classList.remove("qbusy");
-  if (error) { if (ctl?.signal.aborted) return; throw error; }
+  if (error) {
+    if (ctl?.signal.aborted) return;
+    // never leave the previous search's rows standing under the new words
+    if (!old) {
+      $("#qbody", el).innerHTML = `<div class="empty"><b>${L("Server abhi busy hai, list nahi khuli", "The server is busy, the list did not load")}</b><button class="btn sm" id="qagain" style="margin-top:10px">↻ ${L("Dobara try karo", "Try again")}</button></div>`;
+      $("#qfoot", el).innerHTML = "";
+      $("#qagain", el).onclick = () => loadQuotes(el);
+    }
+    throw error;                          // Watchtower still hears about it
+  }
   // fewer rows than asked → that IS the total; else the last known total until the count comes
   const total = data.length < QF.n ? data.length : old?.count ?? null;
   drawQuotes(el, data, total, pw);
@@ -274,7 +287,7 @@ async function loadQuotes(el) {
   keep(total);
   // Watchtower #6: the exact count (≈0.4 s+ under RLS for 18k quotations) is not waited for — the page is open once the rows
   // are drawn; "100 / 18,003" fills in the footer when the count arrives
-  if (data.length >= QF.n) sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }))).then(({ count }) => {
+  if (data.length >= QF.n) sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }), false, ids)).then(({ count }) => {
     if (seq !== qSeq || !$("#qbody", el) || count == null) return;
     QF.cnt = count; drawFoot(el, data.length, count); keep(count);
   }, () => {});

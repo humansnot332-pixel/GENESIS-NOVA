@@ -21,6 +21,7 @@ function netState(down) {
   dispatchEvent(new CustomEvent("crm:net", { detail: { down } }));
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const timedOut = (res) => res.clone().json().then((e) => e?.code === "57014", () => false);
 async function netFetch(input, init) {
   const url = typeof input === "string" ? input : input.url, m = String(init.method || "GET").toUpperCase();
   const safe = m === "GET" || m === "HEAD" || READ_RPC.test(url);
@@ -29,6 +30,8 @@ async function netFetch(input, init) {
     try {
       const res = await fetch(input, init);
       if (api && res.status >= 502 && res.status <= 504 && safe && n < 2) { await sleep(n ? 3000 : 1200); continue; }
+      // the database was busy and stopped a read at its 8 s limit: one more try (its pages are in memory by then)
+      if (api && res.status === 500 && safe && n < 1 && await timedOut(res)) { await sleep(800); init?.signal?.throwIfAborted?.(); continue; }
       if (api) netState(res.status >= 502 && res.status <= 504);
       return res;
     } catch (e) {
@@ -712,11 +715,25 @@ export const srchWords = (q) => {
 // a phone typed as a number ("98201 23456", "+91-98201…") → its last 10 digits, else ""
 export const srchPhone = (q) => { const s = String(q || "").trim(), d = s.replace(/\D/g, ""); return /^[\d\s+()-]+$/.test(s) && d.length >= 6 ? d.slice(-10) : ""; };
 // server side: each word is its own .or() over the columns → PostgREST ANDs them
+const srchTerms = (text) => { const ph = srchPhone(text); return ph ? [ph] : srchWords(text); };
 export const srchOr = (q, text, cols) => {
-  const ph = srchPhone(text), ws = ph ? [ph] : srchWords(text);
-  for (const w of ws) q = q.or(cols.map((c) => `${c}.ilike."*${w.replace(/["\\]/g, "")}*"`).join(","));
+  for (const w of srchTerms(text)) q = q.or(cols.map((c) => `${c}.ilike."*${w.replace(/["\\]/g, "")}*"`).join(","));
   return q;
 };
+// Watchtower #14: under row-level security the database cannot use its search index on quotations, so a search read all
+// 18k of them. This asks for the ids first (index, ~10x less to read); the list then narrows to them with onlyIds().
+// null = too common a word, only short words, or no answer → the list searches by itself, as before.
+export async function quoteHits(text, items = [], signal = null) {
+  const words = srchTerms(text);
+  if (![...words, ...items].some((w) => /[\p{L}\p{N}]{3}/u.test(w))) return null;
+  try {
+    let r = sb.rpc("quote_hits", { p_q: words.join(" "), p_items: items.join(" ") }, { get: true });
+    if (signal && typeof r.abortSignal === "function") r = r.abortSignal(signal);
+    const { data, error } = await r;
+    return error || !Array.isArray(data) ? null : data;
+  } catch { return null; }
+}
+export const onlyIds = (q, ids) => ids ? q.in("id", ids.length ? ids : [0]) : q;
 // client side: does this row (its text parts) match what was typed?
 export const srchHit = (text, ...parts) => {
   const ws = srchWords(text); if (!ws.length) return true;

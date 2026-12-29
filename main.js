@@ -4,7 +4,7 @@
 import {
   sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, askClose, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
-import { srchOr, srchBox, wireSrch, srchFilter } from "./core.js";
+import { srchOr, quoteHits, onlyIds, srchBox, wireSrch, srchFilter } from "./core.js";
 
 import * as FX from "./fx.js";
 import { applyFestUi, festUiNow, festHeroHtml, wireFestHero, festLoginHtml, wireFestLogin } from "./festui.js";
@@ -2628,7 +2628,7 @@ ACT.palette = () => {
       const [{ data: ls }, { data: rs }, { data: qs }, { data: os }, { data: ords }, { data: rens }, { data: pos }, { data: tks }] = await Promise.all([
         ["leads", "today", "quotes", "orders", "renewals", "support"].some(has) ? import("./lsearch.js").then((x) => x.findLeads(raw, 6)) : none,          // v234 · smart, best match first (HR has no sales pages → no customers)
         has("rfqs") ? srchOr(sb.from("rfqs").select("id, rfq_no, company, product"), raw, ["company", "rfq_no", "product", "contact"]).order("created_at", desc).limit(4) : none,
-        has("quotes") ? srchOr(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date"), raw, ["search_text"]).order("quote_date", desc).order("id", desc).limit(5) : none,
+        has("quotes") ? quoteHits(raw).then((ids) => srchOr(onlyIds(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date"), ids), raw, ["search_text"]).order("quote_date", desc).order("id", desc).limit(5)) : none,
         has("obf") ? srchOr(sb.from("obfs").select("id, obf_no, customer, status, grand_total"), raw, ["obf_no", "customer->>name", "po_no", "vendor_po"]).order("created_at", desc).limit(4) : none,
         has("orders") ? srchOr(sb.from("orders").select("*, leads(company)"), raw, ["order_no", "po_number", "notes"]).order("created_at", desc).limit(4) : none,
         has("renewals") ? srchOr(sb.from("renewals").select("*, leads(company)"), raw, ["product", "vendor", "notes"]).order("end_date").limit(4) : none,
