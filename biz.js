@@ -32,7 +32,7 @@ async function leadsById(ids) {
   const { data } = await sb.from("leads").select("id, company, contact_name, email, phone, alt_phones, owner_id, lock_until, locked_at, status, city, address, state, gstin, products, email_count, reply_count, last_emailed_at, next_follow_up, category").in("id", ids);
   return new Map((data || []).map((l) => [l.id, l]));
 }
-async function fullLead(id) { const { data } = await sb.from("leads").select("*").eq("id", id).single(); return data; }
+async function fullLead(id) { const { data } = await sb.from("leads").select("*").eq("id", id).maybeSingle(); return data; }
 
 // ---------- lead picker (type company → choose) ----------
 function leadPickerHtml(id, lead) {
@@ -586,7 +586,7 @@ export async function orderForm(o, done) {
   const view = !!o.id && !mayEdit(o.owner_id);
   const m = modal({
     title: o.id ? `📦 ${o.order_no}` : L("Naya order", "New order"), wide: true,
-    body: `${view ? viewNote(o.owner_id) : ""}<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead)}
+    body: `${view ? viewNote(o.owner_id) : ""}<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead || (o.lead_id ? { id: o.lead_id, company: L("Customer", "Customer") } : null))}
       <div class="grid3 sec"><div><label class="f">${L("Customer PO no.", "Customer PO no.")}</label><input class="input" name="po_number" value="${h(o.po_number || "")}" maxlength="80"></div>
       <div><label class="f">PO date</label><input class="input" type="date" name="po_date" value="${h(o.po_date || today())}" min="${h(o.po_date && o.po_date < today() ? o.po_date : today())}"></div>
       <div><label class="f">${L("Amount (GST ke saath)", "Amount (incl. GST)")} ₹ *</label><input class="input" type="number" min="0" name="amount" value="${h(o.amount ?? "")}"></div>
@@ -616,10 +616,12 @@ export async function invoiceForm(i, done) {
   const lead = i.lead_id ? await fullLead(i.lead_id) : null;
   let q = null;
   if (i.quotation_id) { const { data } = await sb.from("quotations").select("to_party, items, subtotal, tax_total, grand_total").eq("id", i.quotation_id).single(); q = data; }
+  // the customer's lead may be with someone else (not readable for me): the company still comes from the order / quotation
+  const shown = lead || (i.lead_id ? { id: i.lead_id, company: i.to_party?.name || q?.to_party?.name || L("Customer", "Customer") } : null);
   const terms = +(S.settings.payment_terms_days ?? 30);
   const m = modal({
     title: i.id ? `🧾 ${i.invoice_no}` : L("Naya invoice", "New invoice"),
-    body: `<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("iLead", lead)}
+    body: `<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("iLead", shown)}
       <div class="grid2 sec"><div><label class="f">${L("Invoice kahan bana?", "Where was the invoice raised?")}</label><select class="input" name="source" id="iSrc">${opt([["crm", L("CRM (auto number)", "CRM (auto number)")], ["tally", "Tally"], ["other", L("Dusra software", "Other software")]], i.source || "crm")}</select></div>
       <div id="iNoW" ${(i.source || "crm") === "crm" ? "hidden" : ""}><label class="f">Invoice no. *</label><input class="input" name="invoice_no" value="${h(i.source !== "crm" ? i.invoice_no || "" : "")}" maxlength="60" placeholder="GIPL/25-26/0142"></div>
       <div><label class="f">${L("Invoice date", "Invoice date")}</label><input class="input" type="date" name="invoice_date" value="${h(i.invoice_date || today())}"></div>
