@@ -284,6 +284,25 @@ export async function openObf(id, done) {
 }
 
 // ---------------------------------------------------------------- print / PDF — the GENINFO Order Booking Form
+// the name of the saved file, the way the office files them: "19114 - OBF - Mumbai Diabetes Care Foundation - HP All in One Desktop"
+// = number, OBF, company (without Pvt Ltd / LLP), first product; at most 80 letters, so no browser cuts it
+const nameBit = (v, n) => {
+  let t = String(v || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (t.length > n) t = t.slice(0, n + 1).replace(/\s+\S*$/, "").slice(0, n);
+  return t.replace(/[\s,.;&+–—-]+$/, "").trim();
+};
+export const obfFileName = (o) => {
+  const co = nameBit(String(o.customer?.name || "").replace(/\b(pvt|private|ltd|limited|llp|opc)\b\.?/gi, " ").replace(/\(\s*\)/g, " "), 32);
+  const item = (it) => { const t = String(it.desc || "").trim().split("\n")[0], cut = t.indexOf("("); return nameBit(cut > 5 ? t.slice(0, cut) : t, 28); };
+  return [nameBit(o.obf_no || "Draft", 14), "OBF", co, (o.items || []).map(item).find(Boolean)].filter(Boolean).join(" - ");
+};
+// "Save as PDF" names the file after the page title: the title is the file name while the print window is open
+let ownTitle = null, titleT = 0;
+function printAs(name) {
+  clearTimeout(titleT); ownTitle ??= document.title; document.title = name;
+  window.addEventListener("afterprint", () => { titleT = setTimeout(() => { if (document.title === name) document.title = ownTitle; ownTitle = null; }, 1000); }, { once: true });
+  window.print();
+}
 export function printObf(o) {
   const c = calc(o), cu = o.customer || {}, ct = cu.contact || {}, title = S.settings.obf?.title || "GENINFO - Order Booking Form";
   const vendors = [...new Set((o.items || []).map((it) => it.vendor).filter(Boolean))].join(", ");
@@ -335,5 +354,5 @@ export function printObf(o) {
         <div class="ob-f"><span class="ob-k">Approved by :</span><span class="ob-v">${o.status === "approved" ? `<b>${h(userName(o.decided_by))}</b> · ${h(dmy(String(o.decided_at || "").slice(0, 10)))} ✔` : ""}</span></div>
         <div class="ob-f" style="margin-top:10px"><span class="ob-k">Vendor Name :</span><span class="ob-v">${h(vendors)}</span></div></td></tr></table>
     ${o.remarks ? `<p class="ob-rem"><b>Note:</b> ${h(o.remarks)}</p>` : ""}</div>`;
-  window.print();
+  printAs(obfFileName(o));
 }
