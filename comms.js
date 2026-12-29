@@ -643,10 +643,8 @@ export async function openComposer(opts) {
     // a PDF with its own line (e.g. the invoice on a payment reminder) — mail and WhatsApp
     if (opts.attach && typeof opts.attach.line === "object" && (isEmail || opts.attach.wa)) { if (!body.value.includes("📎")) ins(en ? opts.attach.line.en : opts.attach.line.hi); return; }
     if (!isEmail) return;
-    if (opts.attach) {     // the PDF is attached — the mail only says how to confirm (no link)
-      if (opts.attach.line === false) return;
-      if (!/reply to this (e-?mail|mail)|is mail ka reply/i.test(body.value)) ins(en ? "📎 Please find our quotation attached. To confirm, simply reply to this email — or tell us any change you need and we will send a revised quotation."
-                                            : "📎 Quotation PDF attached hai. Confirm karne ke liye bas is mail ka reply karein — koi badlaav chahiye toh bata dein, hum revised quotation bhej denge.");
+    if (opts.attach) {     // the PDF is attached: nothing goes between the greeting and the template's first line; only a text that never says it gets one short line at its end
+      if (opts.attach.line !== false && !/attach|enclosed|\bPFA\b/i.test(body.value)) body.value = body.value.trimEnd() + "\n\n" + (en ? "Please find our quotation attached." : "Quotation PDF attach hai.");
       return;
     }
     const url = ctx.quote_link; if (!url) return;
