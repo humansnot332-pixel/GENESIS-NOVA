@@ -18,9 +18,8 @@
 //  • Our own triggers are switched off while loading (no "new lead" alerts,
 //    no audit rows, values kept exactly as they were), then switched on.
 //  • Sequences (lead / quotation numbers …) are moved past the highest id.
-//  • Login accounts are NOT in the file (passwords can't be exported): create
-//    the users again (same emails) before restoring "profiles" — the file's
-//    "_auth_users" list (if present) gives their ids + emails.
+//  • Passwords are NOT in the file. --create-logins makes the accounts from "_auth_users",
+//    or (nightly backups do not have that list) from the people in "profiles".
 //  Needs: npm i pg   (Node 18+)
 // =====================================================================
 import fs from "node:fs";
@@ -36,9 +35,11 @@ const exact = typeof JSON.rawJSON === "function" ? (k, v, c) => (typeof v === "n
 if (!exact) console.log("⚠ Node 22+ keeps numbers exactly (e.g. 710000.00); this Node may write 710000 — same value");
 const bk = JSON.parse((file.endsWith(".gz") ? zlib.gunzipSync(raw) : raw).toString("utf8"), exact);
 if (!bk?.data || typeof bk.data !== "object") throw new Error("not a Genesis Nova backup file");
+// the nightly backup has no login list: make it from the people in "profiles" (same ids + emails)
+if (!Array.isArray(bk.data._auth_users)) bk.data._auth_users = (bk.data.profiles || []).filter((p) => p.email).map((p) => ({ id: p.id, email: p.email, name: p.full_name, created_at: p.created_at }));
 console.log(`📦 ${file} · taken ${bk.taken_at} · by ${bk.by} · ${Object.keys(bk.data).length} tables`);
 
-const db = new pg.Client({ connectionString: url });
+const db = new pg.Client({ connectionString: url, ...(/@(localhost|127\.0\.0\.1)/.test(url) ? {} : { ssl: { rejectUnauthorized: false } }) });
 await db.connect();
 const q = (s, p) => db.query(s, p);
 const id = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -76,6 +77,8 @@ for (const t of load) pks[t] = (await q(`select coalesce(array_agg(a.attname::te
 
 await q("begin");
 try {
+  // our triggers off first: a new login would otherwise make its own employee code and clash with the backup
+  for (const t of load) await q(`alter table public.${id(t)} disable trigger user`);
   // --create-logins: bring the login accounts back with the SAME ids (no passwords — everyone uses "Forgot password")
   if (flags.includes("--create-logins") && Array.isArray(bk.data._auth_users)) {
     const ac = new Set((await q(`select column_name c from information_schema.columns where table_schema = 'auth' and table_name = 'users'`)).rows.map((r) => r.c));
@@ -88,6 +91,8 @@ try {
       add("raw_app_meta_data", JSON.stringify({ provider: "email", providers: ["email"] })); add("raw_user_meta_data", JSON.stringify({ full_name: u.name || "" }));
       add("created_at", u.created_at || new Date().toISOString()); add("updated_at", new Date().toISOString());
       add("instance_id", "00000000-0000-0000-0000-000000000000");
+      // Supabase login fails with "Database error querying schema" when these are null
+      for (const c of ["confirmation_token", "recovery_token", "email_change_token_new", "email_change"]) add(c, "");
       const r = await q(`insert into auth.users (${cols.map(id).join(", ")}) values (${cols.map((_, i) => "$" + (i + 1)).join(", ")}) on conflict do nothing`, vals);
       if (r.rowCount && hasId) await q(`insert into auth.identities (id, user_id, provider, provider_id, identity_data, created_at, updated_at)
         values (gen_random_uuid(), $1, 'email', $1::text, jsonb_build_object('sub', $1::text, 'email', $2::text, 'email_verified', true), now(), now()) on conflict do nothing`, [u.id, u.email]);
@@ -95,7 +100,6 @@ try {
     }
     console.log(`👤 logins: ${made} created (same ids), ${bk.data._auth_users.length - made} already there — each person sets a password with "Forgot password"`);
   }
-  for (const t of load) await q(`alter table public.${id(t)} disable trigger user`);
   if (wipe) { await q(`truncate ${load.map((t) => "public." + id(t)).join(", ")} cascade`); console.log("🧹 target tables emptied"); }
   // pass 1: rows in, optional links empty
   for (const t of order) {
@@ -105,7 +109,7 @@ try {
     const pk = pks[t], rest = cs.filter((c) => !pk.includes(c));
     const upsert = !pk.length ? "" : rest.length ? ` on conflict (${pk.map(id).join(", ")}) do update set ${rest.map((c) => `${id(c)} = excluded.${id(c)}`).join(", ")}` : ` on conflict (${pk.map(id).join(", ")}) do nothing`;
     for (let i = 0; i < rows.length; i += 1000) {
-      await q(`insert into public.${id(t)} (${list}) select ${pick} from jsonb_populate_recordset(null::public.${id(t)}, $1::jsonb) r${upsert}`, [JSON.stringify(rows.slice(i, i + 1000))]);
+      await q(`insert into public.${id(t)} (${list}) overriding system value select ${pick} from jsonb_populate_recordset(null::public.${id(t)}, $1::jsonb) r${upsert}`, [JSON.stringify(rows.slice(i, i + 1000))]);
     }
     console.log(`  ✔ ${t}: ${rows.length}`);
   }
