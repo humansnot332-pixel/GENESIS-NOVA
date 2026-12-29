@@ -818,7 +818,7 @@ VIEWS.company = async (el) => {
     ${crmFestCard(m.festive_ui || S.settings.festive_ui || {}, ro)}
     ${trackCard(m.mail_track || {}, ro)}
     ${isMgr() ? `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>📦 ${L("Purana ERP data", "Old ERP data")}</h3></div><div class="card-b">
-      <p class="mu" style="font-size:12.5px;margin-top:0">${L("Har employee ko sirf apni quotations, renewals aur OBF dikhte hain (Admin / Manager ko sab). ERP se aayi quotations aur renewals abhi sirf Admin / Manager dekh sakte hain. Chalu karoge toh sab employees (team wale bhi) inhe <b>dekh</b> sakenge — badal nahi sakenge. Automation → <b>Privacy</b> “Sirf apna data” ON ho toh har employee ko sirf <b>apne naam se bani</b> ERP quotations (ERP mein “Banayi: naam”) + apne customers ki ERP history dikhegi.", "Each employee sees only their own quotations, renewals and OBFs (Admin / Manager see all). Quotations and renewals from the old ERP are for Admin / Manager only. Turn this on and every employee (team members too) can <b>see</b> them — not change them. With Automation → <b>Privacy</b> “Own data only” on, each employee sees only the ERP quotations <b>made under their own name</b> (“Banayi: name” in the ERP) + the ERP history of their own customers.")}</p>
+      <p class="mu" style="font-size:12.5px;margin-top:0">${L("ERP se aayi quotations aur renewals abhi sirf Admin / Manager dekh sakte hain. Chalu karoge toh sab employees (team wale bhi) inhe <b>dekh</b> sakenge — badal nahi sakenge. Automation → <b>Privacy</b> “Sirf apna data” ON ho toh har employee ko sirf <b>apne naam se bani</b> ERP quotations (ERP mein “Banayi: naam”) + apne customers ki ERP history dikhegi.", "Quotations and renewals from the old ERP are for Admin / Manager only. Turn this on and every employee (team members too) can <b>see</b> them — not change them. With Automation → <b>Privacy</b> “Own data only” on, each employee sees only the ERP quotations <b>made under their own name</b> (“Banayi: name” in the ERP) + the ERP history of their own customers.")}</p>
       <label class="check"><input type="checkbox" id="erpPub" ${m.erp_access?.public ? "checked" : ""} ${ro ? "disabled" : ""}> ${L("ERP ka purana data sab employees ko dikhao", "Show the old ERP data to every employee")}</label></div></div>` : ""}
     ${brandCard(m.branding || {}, ro)}
     ${outlookCard(m.outlook || {}, ro)}
@@ -944,20 +944,23 @@ VIEWS.automation = async (el) => {
     <span class="badge ${ownOnly ? "good" : ""}" id="privBadge">${ownOnly ? L("Sirf apna data · ON", "Own data only · ON") : L("Sab ko sab · OFF", "Everyone sees all · OFF")}</span></div>
     <div class="card-b">
       <label class="switch-row"><input type="checkbox" id="ownOnly" ${ownOnly ? "checked" : ""} ${ro ? "disabled" : ""}><span class="sw" aria-hidden="true"></span>
-        <span><b>${L("Har employee sirf apna data dekhe", "Each employee sees only their own data")}</b><br><span class="mu" style="font-size:12.5px">${L("Admin aur Manager ko hamesha sab dikhega", "Admin and Manager always see everything")}${ro ? " · " + L("sirf Admin badal sakta hai", "only the Admin can change this") : ""}</span></span></label>
+        <span><b>${L("Har employee sirf apna data dekhe", "Each employee sees only their own data")}</b><br><span class="mu" style="font-size:12.5px">${L("Admin aur bina team wale Manager ko hamesha sab dikhega · team Manager ko apni team ka", "Admins and team-less Managers always see everything · a team's Manager sees their team")}${ro ? " · " + L("sirf Admin badal sakta hai", "only the Admin can change this") : ""}</span></span></label>
       <div class="priv-grid">
-        <div><b>✅ ${L("Employee ko dikhega", "An employee sees")}</b><ul>
+        <div><b>✅ ${L("ON: employee ko dikhega", "ON: an employee sees")}</b><ul>
           <li>${L("Apne leads + free pool (jo kisi ke naam nahi) — naya lead lock kar sake", "Own leads + the free pool (no owner) — to pick new leads")}</li>
           <li>${L("Apne RFQs + bina owner wale RFQs", "Own RFQs + unclaimed RFQs")}</li>
           <li>${L("Apni quotations, OBF, orders, renewals, emails, tasks, visits", "Own quotations, OBFs, orders, renewals, emails, tasks, visits")}</li>
           <li>${L("Purana ERP data: apne naam se bani quotations + apne customers ki history (naam CRM profile jaisa hi hona chahiye)", "Old ERP data: quotations made under their own name + their customers' history (the name must match the CRM profile)")}</li>
           <li>${L("Tickets: jo use diye gaye / usne banaye / apne customers ke / bina engineer wale", "Tickets: assigned to / made by them, their customers', unassigned")}</li></ul></div>
-        <div><b>🚫 ${L("Nahi dikhega", "Hidden")}</b><ul>
+        <div><b>🚫 ${L("ON: nahi dikhega", "ON: hidden")}</b><ul>
           <li>${L("Dusre employee ke leads, unki call history, unke RFQs", "Other employees' leads, their call history, their RFQs")}</li>
           <li>${L("Dusron ki quotations, OBF, renewals, ERP history", "Others' quotations, OBFs, renewals, ERP history")}</li>
           <li>${L("Search, Reports, Dashboard ki ginti mein bhi dusron ka data nahi aata", "Search, Reports and Dashboard counts leave others' data out too")}</li></ul></div>
+        <div style="grid-column:1/-1" id="privOff"><b>👁 ${L("OFF: sab ko sab dikhega", "OFF: everyone sees all")}</b><ul>
+          <li>${L("Har employee (team wale bhi) sab ke leads, call history, RFQs, quotations, renewals, orders, invoices, payments, proformas aur tickets <b>dekh</b> sakega — dusre ka record badal, bhej ya delete nahi sakega", "Every employee (team members too) can <b>see</b> everyone's leads, call history, RFQs, quotations, renewals, orders, invoices, payments, proformas and tickets — but not change, send or delete a colleague's")}</li>
+          <li>${L("Phir bhi private: OBF, vendor PO, kharid rate / margin, emails, chat, tasks, visits, attendance, HR. HR role ko sales data nahi dikhta", "Still private: OBFs, vendor POs, buying rates / margin, emails, chat, tasks, visits, attendance, HR. The HR role sees no sales data")}</li></ul></div>
       </div>
-      <p class="mu" style="font-size:12px;margin:8px 0 0">${L("Ye rule database mein laga hai — koi employee app ke bahar se bhi dusre ka data nahi nikaal sakta. Band karte hi sab pehle jaisa.", "This rule lives in the database — nobody can read others' data even from outside the app. Turning it off restores the old behaviour.")}</p>
+      <p class="mu" style="font-size:12px;margin:8px 0 0">${L("Ye rule database mein laga hai — app ke bahar se bhi koi isse zyada nahi dekh sakta.", "This rule lives in the database — nobody can see more than this even from outside the app.")}</p>
     </div></div>
   <div class="card sec" id="autoCard"><div class="card-h"><h3>⚡ ${L("Auto follow-up & reminders", "Auto follow-ups & reminders")}</h3><span class="sp"></span>${isAdmin() ? `<button class="btn sm" id="auRun">▶ ${L("Abhi chalao", "Run now")}</button>` : ""}</div><div class="card-b" id="auBody"><div class="mu">…</div></div></div>
   <div class="card sec" id="rfqSrc"><div class="card-h"><h3>📨 ${L("RFQ apne aap — 5 raaste", "RFQs automatically — 5 ways")}</h3></div><div class="card-b"><div class="grid2">
@@ -1035,7 +1038,7 @@ VIEWS.automation = async (el) => {
   $("#ownOnly", el)?.addEventListener("change", async (e) => {
     const on = e.target.checked, box = e.target;
     if (!(await confirmBox(on ? L("Har employee ko sirf apna data dikhega — sabke liye turant lagu. Karna hai?", "Each employee will see only their own data — for everyone, right away. Go ahead?")
-                              : L("Sab employees ko sab ka data dikhne lagega. Karna hai?", "Every employee will see everyone's data. Go ahead?"), L("Haan", "Yes"), { icon: "🔒" }))) { box.checked = !on; return; }
+                              : L("Sab employees ko sab ka data dikhne lagega (sirf dekhne ke liye). OBF, kharid rate aur mails private rahenge. Karna hai?", "Every employee will see everyone's data (view only). OBFs, buying rates and mails stay private. Go ahead?"), L("Haan", "Yes"), { icon: "🔒" }))) { box.checked = !on; return; }
     box.disabled = true;
     try {
       const { error } = await sb.from("settings").upsert({ key: "privacy", value: { own_only: on }, updated_by: S.me.id, updated_at: new Date().toISOString() });

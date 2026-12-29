@@ -16,7 +16,7 @@ export function teamsCardHtml() {
   const teams = S.teams || [];
   const members = (id) => S.team.filter((u) => u.team_id === id && u.active);
   return `<div class="card sec teams-card"><div class="card-h"><h3>👥 ${L("Teams", "Teams")}</h3>
-      <span class="mu" style="font-size:12.5px">${L("Manager ko sirf apni team ka data · Admin / Director / IT Head ko sab", "A Manager sees only his team's data · Admin / Director / IT Head see everything")}</span>
+      <span class="mu" style="font-size:12.5px">${L("Manager sirf apni team ka data badal sakta hai · Admin / Director / IT Head sab ka · kaun kya dekhe: Automation → Privacy", "A Manager changes only their team's data · Admin / Director / IT Head everyone's · who sees what: Automation → Privacy")}</span>
       <span class="sp" style="flex:1"></span><button class="btn sm soft" data-team="new">${ic("plus")} ${L("Nayi team", "New team")}</button></div>
     <div class="card-b">${teams.length ? `<div class="teams-grid">${teams.map((t) => {
       const ms = members(t.id), mgr = S.teamById.get(t.manager_id);

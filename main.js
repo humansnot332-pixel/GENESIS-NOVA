@@ -2,7 +2,7 @@
 //  Genesis CRM — app shell, router and all screens
 // =====================================================================
 import {
-  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, askClose, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
+  sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, bossOf, mayEdit, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, askClose, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
 import { srchOr, quoteHits, onlyIds, srchBox, wireSrch, srchFilter } from "./core.js";
 
@@ -1230,13 +1230,16 @@ ACT.announce = () => {
 //  TODAY — calling queue
 // ---------------------------------------------------------------------
 let queueIds = [];
+// free leads of my team's products (or without a product): the others can be seen with the Privacy switch OFF, but not locked
+const myPool = (q) => { const c = isAdmin() ? null : S.teamsById?.get(S.me.team_id)?.categories;
+  return c?.length ? q.or(`category.is.null,category.in.(${c.map((x) => `"${String(x).replace(/["\\]/g, "\\$&")}"`).join(",")})`) : q; };
 VIEWS.today = async (el) => {
   const end = new Date(); end.setHours(23, 59, 59, 999);
   const cols = "id, company, contact_name, phone, city, area, industry, category, status, score, next_follow_up, call_count, last_contacted, source";
   const [{ data: due }, { data: fresh }, { data: pool }, { data: st }] = await Promise.all([
     sb.from("leads").select(cols).eq("owner_id", S.me.id).in("status", OPEN_STATUSES).lte("next_follow_up", end.toISOString()).order("next_follow_up").limit(100),
     sb.from("leads").select(cols).eq("owner_id", S.me.id).eq("status", "new").is("next_follow_up", null).order("score", { ascending: false }).order("created_at", { ascending: false }).limit(60),
-    sb.from("leads").select(cols).is("owner_id", null).eq("status", "new").order("score", { ascending: false }).order("created_at", { ascending: false }).limit(30),
+    myPool(sb.from("leads").select(cols).is("owner_id", null).eq("status", "new")).order("score", { ascending: false }).order("created_at", { ascending: false }).limit(30),
     sb.rpc("dashboard_stats"),
   ]);
   const target = S.me.daily_target || 40, done = st?.my_calls_today || 0;
@@ -1328,8 +1331,8 @@ async function openLead(id, opt = {}) {
   const linesHtml = lk.free && !lines.length ? "" : `<div class="llines">
       ${lk.mine ? `<div class="llrow own"><span>🔒 ${L("Meri line", "My line")}</span><select class="input" id="ownLine" aria-label="${h(L("Meri product line", "My product line"))}"><option value="">${L("— sab / chuna nahi —", "— all / not set —")}</option>${CATEGORIES.filter((c) => c === ownLn || !lines.some((x) => x.line.toLowerCase() === c.toLowerCase())).map((c) => `<option ${c === ownLn ? "selected" : ""}>${h(c)}</option>`).join("")}</select><small>${L("Chuno to wo line koi aur nahi le payega", "Set it and nobody else can take that line")}</small></div>`
         : ownLn ? `<div class="llrow"><span>🔒 <b>${h(ownLn)}</b></span><span>${h(lk.holder)}</span></div>` : ""}
-      ${lines.map((x) => `<div class="llrow${x.owner_id === S.me.id ? " llme" : ""}"><span>🧩 <b>${h(x.line)}</b></span><span>${h(x.owner_id === S.me.id ? L("Aap", "You") : userName(x.owner_id))} · <small>${h(lineUntil(x.lock_until))}</small></span>${x.owner_id === S.me.id || isMgr() ? `<button class="btn sm ghost" data-llrel="${x.id}">🔓 ${x.owner_id === S.me.id ? L("Chhodo", "Release") : L("Hatao", "Remove")}</button>` : ""}</div>`).join("")}
-      ${lk.other && !mineLn && !isMgr() ? `<button class="btn sm" data-pitch>🧩 ${L("Apna product pitch karo", "Pitch my product")}</button>` : ""}
+      ${lines.map((x) => `<div class="llrow${x.owner_id === S.me.id ? " llme" : ""}"><span>🧩 <b>${h(x.line)}</b></span><span>${h(x.owner_id === S.me.id ? L("Aap", "You") : userName(x.owner_id))} · <small>${h(lineUntil(x.lock_until))}</small></span>${mayEdit(x.owner_id) ? `<button class="btn sm ghost" data-llrel="${x.id}">🔓 ${x.owner_id === S.me.id ? L("Chhodo", "Release") : L("Hatao", "Remove")}</button>` : ""}</div>`).join("")}
+      ${lk.other && !mineLn && !bossOf(l) ? `<button class="btn sm" data-pitch>🧩 ${L("Apna product pitch karo", "Pitch my product")}</button>` : ""}
     </div>`;
   // another person called / mailed / met this customer in the last day → say so before I call
   const recentOther = see ? (acts || []).find((a) => a.user_id && a.user_id !== S.me.id && ["call", "email", "whatsapp", "meeting"].includes(a.kind)
@@ -1351,7 +1354,7 @@ async function openLead(id, opt = {}) {
       ${lk.mine ? `<div class="lockbar mine">🔒 <div><b>Aap is lead pe kaam kar rahe ho</b><small>Lock ${lk.until && new Date(lk.until).getFullYear() > 9000 ? "permanent (won)" : h(lockTill(lk.until))} · har call / email pe apne aap badhta hai</small></div><button class="btn sm" data-lk="release">🔓 Release</button></div>`
       : lk.other && mineLn ? `<div class="lockbar mine">🧩 <div><b>${L(`Aap is customer pe ${h(mineLn.line)} bech rahe ho`, `You're selling ${h(mineLn.line)} to this customer`)}</b><small>${L(`Lead ${h(lk.holder)} ke paas hai — status / details wahi badlenge. Aapki line ${h(lineUntil(mineLn.lock_until))} · har call / email pe badhti hai.`, `The lead is with ${h(lk.holder)} — they change its status / details. Your line ${h(lineUntil(mineLn.lock_until))} · renews with every call / email.`)}</small></div></div>`
       : lk.other ? `<div class="lockbar other">🔒 <div><b>${h(lk.holder)} is lead pe kaam kar raha/rahi hai</b><small>${L(`Locked ${h(ago(l.locked_at))} · ${h(lockTill(lk.until))}. Aap dekh sakte ho, par call / email / edit sirf ${h(lk.holder)} karega — ya apna product pitch karo (🧩 neeche).`, `Locked ${h(ago(l.locked_at))} · ${h(lockTill(lk.until))}. You can view it, but only ${h(lk.holder)} can call / email / edit — or pitch your own product (🧩 below).`)}</small></div>
-          ${isMgr() ? `<button class="btn sm" data-lk="force">Force release</button>` : `<button class="btn sm primary" data-lk="request">🙋 Request access</button>`}</div>`
+          ${bossOf(l) ? `<button class="btn sm" data-lk="force">Force release</button>` : `<button class="btn sm primary" data-lk="request">🙋 Request access</button>`}</div>`
       : `<div class="lockbar free">🔓 <div><b>Free lead</b><small>Jo pehle lock karega, wahi kaam karega. Lock karte hi number dikhega.</small>${lastDrop ? `<small class="lastdrop">↩ ${L("Pichhli baar", "Last time")}: ${h(userName(lastDrop.from_user))} ${L("ne chhoda", "dropped it")} — “${h(lastDrop.reason)}” · ${h(ago(lastDrop.at))}</small>` : ""}</div><button class="btn sm primary" data-lk="claim">🔒 Lock karke shuru karo</button></div>`}
       ${linesHtml}
       ${recentOther ? `<div class="llwarn">⚠️ ${L(`<b>${h(userName(recentOther.user_id))}</b> ne ${h(ago(recentOther.created_at))} is customer se baat ki (${h(recentOther.kind)}) — call se pehle neeche Activity dekh lo`, `<b>${h(userName(recentOther.user_id))}</b> contacted this customer ${h(ago(recentOther.created_at))} (${h(recentOther.kind)}) — check the Activity below before you call`)}</div>` : ""}
@@ -1383,7 +1386,7 @@ async function openLead(id, opt = {}) {
 
       <div class="card sec"><div class="card-h"><h3>Details</h3><span class="sp"></span>${canEdit ? `<button class="btn sm" data-edit>Edit</button>` : ""}</div><div class="card-b" id="ldet">
         <dl class="kv">
-          <dt>Owner</dt><dd>${isMgr() ? `<select class="input" id="ownSel" style="height:30px">${'<option value="">— Unassigned —</option>' + assignable().map((u) => `<option value="${u.id}" ${u.id === l.owner_id ? "selected" : ""}>${h(u.full_name)} (${h(ROLE[u.role])})</option>`).join("")}</select>` : h(userName(l.owner_id))}</dd>
+          <dt>Owner</dt><dd>${bossOf(l) ? `<select class="input" id="ownSel" style="height:30px">${'<option value="">— Unassigned —</option>' + assignable().map((u) => `<option value="${u.id}" ${u.id === l.owner_id ? "selected" : ""}>${h(u.full_name)} (${h(ROLE[u.role])})</option>`).join("")}</select>` : h(userName(l.owner_id))}</dd>
           <dt>Status</dt><dd>${canEdit ? `<select class="input" id="stSel" style="height:30px">${STATUSES.map(([k, lab]) => `<option value="${k}" ${k === l.status ? "selected" : ""}>${lab}</option>`).join("")}</select>` : statusBadge(l.status)}</dd>
           <dt>Deal value</dt><dd>${l.deal_value ? inr(l.deal_value) : "—"}</dd>
           <dt>Industry</dt><dd>${h(l.industry || "—")}</dd>
@@ -2155,7 +2158,7 @@ function rfqForm(r) {
   const m = modal({
     title: isNew ? "Naya RFQ" : `${r.rfq_no} · ${r.company}`, wide: true,
     body: `${isNew ? "" : lk.mine ? `<div class="lockbar mine" style="margin-top:12px">🔒 <div><b>Ye RFQ aapke paas hai</b><small>Lock ${h(lockTill(lk.until))}</small></div><button type="button" class="btn sm" id="rfRel">🔓 Release</button></div>`
-      : lk.other ? `<div class="lockbar other" style="margin-top:12px">🔒 <div><b>${h(lk.holder)} is RFQ pe kaam kar raha/rahi hai</b><small>${L(`Aap dekh sakte ho, edit / quote / email sirf ${h(lk.holder)} karega.`, `You can view it, but only ${h(lk.holder)} can edit / quote / email.`)}</small></div>${isMgr() ? `<button type="button" class="btn sm" id="rfRel">Force release</button>` : `<button type="button" class="btn sm primary" id="rfReq">🙋 Request access</button>`}</div>`
+      : lk.other ? `<div class="lockbar other" style="margin-top:12px">🔒 <div><b>${h(lk.holder)} is RFQ pe kaam kar raha/rahi hai</b><small>${L(`Aap dekh sakte ho, edit / quote / email sirf ${h(lk.holder)} karega.`, `You can view it, but only ${h(lk.holder)} can edit / quote / email.`)}</small></div>${bossOf(r) ? `<button type="button" class="btn sm" id="rfRel">Force release</button>` : `<button type="button" class="btn sm primary" id="rfReq">🙋 Request access</button>`}</div>`
       : `<div class="lockbar free" style="margin-top:12px">🔓 <div><b>Free RFQ</b><small>Lock karo — phir sirf aap is pe kaam karoge.</small></div><button type="button" class="btn sm primary" id="rfClaim">🔒 Lock karo</button></div>`}
     ${isNew ? "" : '<div id="rfMails"></div>'}
     <form id="rf"><fieldset ${work ? "" : "disabled"} style="border:0;padding:0;margin:0"><div class="grid2">
@@ -2168,7 +2171,7 @@ function rfqForm(r) {
       <div><label class="f">Due date</label><input class="input" name="due_date" type="date" value="${h(r.due_date || isoDay(new Date(Date.now() + 3 * 864e5)))}"></div>
       <div><label class="f">Status</label><select class="input" name="status">${RFQ_STATUSES.map(([k, l]) => `<option value="${k}" ${k === (r.status || "new") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div><label class="f">Quoted value (₹)</label><input class="input" name="quoted_value" type="number" min="0" value="${h(r.quoted_value || "")}"></div>
-      <div><label class="f">Lock / owner</label>${isMgr() ? `<select class="input" name="owner_id"><option value="">— Free pool —</option>${assignable().map((u) => `<option value="${u.id}" ${u.id === r.owner_id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>` : `<input class="input" disabled value="${h(isNew ? "Aap (save pe)" : lk.free ? "Free" : lk.holder)}">`}</div>
+      <div><label class="f">Lock / owner</label>${bossOf(r) ? `<select class="input" name="owner_id"><option value="">— Free pool —</option>${assignable().map((u) => `<option value="${u.id}" ${u.id === r.owner_id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>` : `<input class="input" disabled value="${h(isNew ? "Aap (save pe)" : lk.free ? "Free" : lk.holder)}">`}</div>
     </div><label class="f">Details</label><textarea class="input" name="details" maxlength="5000">${h(r.details || "")}</textarea></fieldset>
     ${r.source && r.source !== "manual" ? `<p class="mu">Source: ${h(SOURCES[r.source] || r.source)} ${r.source_ref ? "· " + h(r.source_ref) : ""}</p>` : ""}</form>
     ${isNew ? "" : `<details class="card sec" id="rfH"><summary>🔐 ${L("Lock history", "Lock history")}</summary><div class="card-b" style="padding:4px 16px"><div class="mu">…</div></div></details>`}`,

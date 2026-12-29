@@ -404,6 +404,10 @@ export async function loadTeam() {
 }
 // a team Manager (role manager + a team) works only with his own people; Admins / team-less Managers with everyone
 export const teamMgr = () => S.me?.role === "manager" && !!S.me?.team_id;
+// who may CHANGE a record held by `uid` — the same people as the database's write rules: its owner, his team's Manager,
+// Admins and team-less Managers. Everyone else can only look at it (Privacy switch OFF, migration 230).
+export const mayEdit = (uid) => isAdmin() || (isMgr() && !teamMgr()) || (!!uid && (uid === S.me?.id || (teamMgr() && S.teamById?.get(uid)?.team_id === S.me.team_id)));
+export const viewNote = (uid) => `<div class="qlockbar" role="note" data-view><span class="qlk-i">👁</span><div class="qlk-t"><b>${uid ? L(`Ye ${h(userName(uid))} ka record hai — aap sirf dekh sakte ho.`, `This belongs to ${h(userName(uid))} — you can only view it.`) : L("Ye aapka record nahi hai — aap sirf dekh sakte ho.", "This is not your record — you can only view it.")}</b><span>${L("Badalna ya bhejna ho toh unse ya Manager se bolo.", "To change or send it, ask them or a Manager.")}</span></div></div>`;
 export const assignable = () => S.team.filter((u) => u.active && (!teamMgr() || u.team_id === S.me.team_id));
 
 // =====================================================================
@@ -417,8 +421,9 @@ export function lockOf(row) {
   const mine = !free && row.owner_id === S.me?.id;
   return { free, mine, other: !free && !mine, holder: free ? null : userName(row.owner_id), until: row?.lock_until };
 }
-export const canWork = (row) => isMgr() || lockOf(row).mine || !!row?._myLine;   // _myLine: I hold a product line on it (v238)
-export const ownsLead = (row) => isMgr() || lockOf(row).mine;                     // may change the lead itself (status, details)
+export const bossOf = (row) => isMgr() && (!row?.owner_id || mayEdit(row.owner_id));   // a team Manager is no boss over another team's lead / RFQ
+export const canWork = (row) => bossOf(row) || lockOf(row).mine || !!row?._myLine;   // _myLine: I hold a product line on it (v238)
+export const ownsLead = (row) => bossOf(row) || lockOf(row).mine;                     // may change the lead itself (status, details)
 // v238 · product-line locks on a lead: the active ones, and mine
 export const activeLines = (lines) => (lines || []).filter((x) => new Date(x.lock_until).getTime() > Date.now());
 export const myLine = (lines) => activeLines(lines).find((x) => x.owner_id === S.me?.id) || null;

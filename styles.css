@@ -1000,7 +1000,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qlockbar .qlk-t { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 .qlockbar .qlk-rev a { font-weight: 600; }
 .qlocked .qlk-ro { opacity: .78; }
-.qlocked .qlk-ro input, .qlocked .qlk-ro select, .qlocked .qlk-ro textarea { background: var(--surface-2); }
+.qlocked .qlk-ro input, .qlocked .qlk-ro select, .qlocked .qlk-ro textarea, .qlocked .input.qlk-ro { background: var(--surface-2); }
 :root[data-theme="dark"] .qlockbar { background: #3a2c12; border-color: #6b5020; color: #f3d9a6; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .qlockbar { background: #3a2c12; border-color: #6b5020; color: #f3d9a6; } }
 .ldup { border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; border: 1px solid; }

@@ -6,7 +6,7 @@
 // =====================================================================
 import {
   sb, S, h, ic, inr, inrShort, num, dt, dOnly, ago, toast, fail, modal, closeModal, confirmBox, busy, formData,
-  isMgr, isAdmin, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchFilter, srchBox, wireSrch, openTab,
+  isMgr, isAdmin, teamMgr, mayEdit, viewNote, userName, assignable, toCSV, download, parseCSV, HOOK, canWork, statusBadge, online, srchFilter, srchBox, wireSrch, openTab,
 } from "./core.js";
 import { pdfTab } from "./qpdf.js";
 import { openComposer, ensureWork } from "./comms.js";
@@ -395,10 +395,10 @@ export async function viewRenewals(el) {
     ${dFlag.size ? `<div class="ren-dwarn" role="alert">⚠ <div><b>${dFlag.size} ${L("renewal ki dates quotation se match nahi karti", dFlag.size === 1 ? "renewal's dates don't match its quotation" : "renewals' dates don't match their quotations")}</b><br>${L("Quotation mein dates badli thi — renewal ki dates bhi wahi kar do, warna reminder galat din aayega. Red line wale renewal pe “Quotation wali dates lagao” dabao.", "The quotation had different dates — set the same on the renewal, or the reminder comes on the wrong day. Press “Use the quotation's dates” on the red rows.")}</div></div>` : ""}
     <div class="card"><div class="tbl-wrap">${!data.length ? empty("Is filter mein koi renewal nahi", "No renewals in this filter") : `<table class="tbl"><thead><tr><th>${L("Company", "Company")}</th><th>Product</th><th class="ph-hide">${L("Type", "Type")}</th><th>${L("Expiry", "Expiry")}</th><th class="num">${L("Amount", "Amount")}</th><th>Owner</th><th></th></tr></thead><tbody>
     ${data.map((r) => { const l = leads.get(r.lead_id) || {}, df = dFlag.get(r.id); return `<tr data-rid="${r.id}" ${df ? 'class="ren-dbad"' : ""}><td class="co">${h(l.company || "#" + r.lead_id)}</td><td>${h(r.product)}${r.qty > 1 ? ` <span class="mu">× ${h(+r.qty)}</span>` : ""}${r.vendor ? `<div class="sub">${h(r.vendor)}</div>` : ""}${df ? `<div class="ren-dnote">⚠ ${L("Quotation", "Quotation")} ${h(df.no)}: <b>${h(dOnly(df.start))} → ${h(dOnly(df.end))}</b> · ${L("dates badli thi, yahan bhi badlo", "dates were changed, update them here")}
-        <button class="btn sm danger" data-rfix="${r.id}">${L("Quotation wali dates lagao", "Use the quotation's dates")}</button></div>` : ""}</td><td class="ph-hide">${h(RKIND.find((k) => k[0] === r.kind)?.[1] || r.kind)}</td>
+        ${mayEdit(r.owner_id) ? `<button class="btn sm danger" data-rfix="${r.id}">${L("Quotation wali dates lagao", "Use the quotation's dates")}</button>` : ""}</div>` : ""}</td><td class="ph-hide">${h(RKIND.find((k) => k[0] === r.kind)?.[1] || r.kind)}</td>
       <td>${h(dOnly(r.end_date))}<div>${renBadge(r)}</div></td><td class="num">${r.amount != null ? inr(r.amount) : "—"}</td><td>${h(userName(r.owner_id))}</td>
-      <td style="white-space:nowrap">${r.status === "unconfirmed" ? `<button class="btn sm primary" data-rok="${r.id}">✔ ${L("Haan, hai", "Yes, it's real")}</button> <button class="btn sm danger" data-rno="${r.id}">✕ ${L("Nahi hai", "Not a renewal")}</button>`
-        : r.status === "active" ? `<button class="btn sm" data-rmail="${r.id}" title="Email reminder">${ic("mail")}</button> <button class="btn sm" data-rwa="${r.id}" title="WhatsApp">${ic("wa")}</button> ${r.end_date <= renSoon ? `<button class="btn sm primary" data-rdone="${r.id}" title="${h(L("Customer ne renew kar diya → agla term banao", "The customer has renewed → create the next term"))}">🔁 ${h(L("Renew karo", "Renew"))}</button>` : ""}` : ""}</td></tr>`; }).join("")}</tbody></table>`}</div></div>
+      <td style="white-space:nowrap">${!mayEdit(r.owner_id) && !(r.import_batch && !r.owner_id) ? "" : r.status === "unconfirmed" ? !mayEdit(r.owner_id) ? "" : `<button class="btn sm primary" data-rok="${r.id}">✔ ${L("Haan, hai", "Yes, it's real")}</button> <button class="btn sm danger" data-rno="${r.id}">✕ ${L("Nahi hai", "Not a renewal")}</button>`
+        : r.status === "active" ? `<button class="btn sm" data-rmail="${r.id}" title="Email reminder">${ic("mail")}</button> <button class="btn sm" data-rwa="${r.id}" title="WhatsApp">${ic("wa")}</button> ${r.end_date <= renSoon && mayEdit(r.owner_id) ? `<button class="btn sm primary" data-rdone="${r.id}" title="${h(L("Customer ne renew kar diya → agla term banao", "The customer has renewed → create the next term"))}">🔁 ${h(L("Renew karo", "Renew"))}</button>` : ""}` : ""}</td></tr>`; }).join("")}</tbody></table>`}</div></div>
     <p class="mu" style="font-size:12.5px">🔔 ${h(L("Expiry se 30, 15, 7 din pehle aur expiry ke din owner ko notification + task apne aap. Renewed dabao toh agla term (1 saal) apne aap ban jata hai, aur iska bina bheja draft quotation hat jata hai.", "Owners get a notification + task 30, 15 and 7 days before expiry and on the day. Mark Renewed to create the next 1-year term automatically — its unsent draft quotation is removed."))}</p>`;
   $$("[data-rf]", el).forEach((b) => b.onclick = () => { el.dataset.rf = b.dataset.rf; viewRenewals(el); });
   $("#rProd", el).onchange = (e) => { el.dataset.rp = e.target.value; viewRenewals(el); };
@@ -462,12 +462,15 @@ async function markRenewed(r, done) {
     toast(L("Lost mark kiya", "Marked lost")); closeModal(); done?.();
   });
 }
+// a colleague's record (Privacy switch OFF): the same window, nothing can be typed or saved
+const VIEWFOOT = () => `<span style="flex:1"></span><button class="btn" data-close>${L("Band karo", "Close")}</button>`;
+const viewOnly = (m) => { m.classList.add("qlocked"); $$(".modal-b > *:not(.qlockbar)", m).forEach((x) => { x.inert = true; x.classList.add("qlk-ro"); }); };
 export async function renewalForm(r, done) {
-  const lead = r.lead_id ? (await leadsById([r.lead_id])).get(r.lead_id) : null;
+  const lead = r.lead_id ? (await leadsById([r.lead_id])).get(r.lead_id) : null, view = !!r.id && !mayEdit(r.owner_id);
   const m = modal({
     title: r.id ? `🔁 ${r.product}` : L("Naya renewal / AMC", "New renewal / AMC"), wide: true,
-    body: `${r.confirming ? `<div class="banner" style="margin:0 0 10px;background:var(--warn-soft);border-color:transparent">❓ <div>${L("Purane ERP ka andaza: <b>expiry date aur amount customer se confirm karke sahi karo</b>, phir Save. Save ke baad reminders isi date se chalenge.", "Guessed from the old ERP: <b>check the expiry date and amount with the customer</b>, then Save. Reminders then run from this date.")}</div></div>` : ""}
-      ${r.dateFlag ? `<div class="ren-dwarn">⚠ <div><b>${L("Quotation", "Quotation")} ${h(r.dateFlag.no)}: ${h(dOnly(r.dateFlag.start))} → ${h(dOnly(r.dateFlag.end))}</b><br>${L("Quotation mein dates badli thi — yahan Start / Expiry bhi wahi kar do.", "The quotation had other dates — set the same Start / Expiry here.")}
+    body: `${view ? viewNote(r.owner_id) : r.confirming ? `<div class="banner" style="margin:0 0 10px;background:var(--warn-soft);border-color:transparent">❓ <div>${L("Purane ERP ka andaza: <b>expiry date aur amount customer se confirm karke sahi karo</b>, phir Save. Save ke baad reminders isi date se chalenge.", "Guessed from the old ERP: <b>check the expiry date and amount with the customer</b>, then Save. Reminders then run from this date.")}</div></div>` : ""}
+      ${r.dateFlag && !view ? `<div class="ren-dwarn">⚠ <div><b>${L("Quotation", "Quotation")} ${h(r.dateFlag.no)}: ${h(dOnly(r.dateFlag.start))} → ${h(dOnly(r.dateFlag.end))}</b><br>${L("Quotation mein dates badli thi — yahan Start / Expiry bhi wahi kar do.", "The quotation had other dates — set the same Start / Expiry here.")}
         <button type="button" class="btn sm danger" id="rDfix" style="margin-top:6px">${L("Quotation wali dates bharo", "Fill the quotation's dates")}</button></div></div>` : ""}
       <label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("rLead", lead)}
       <div class="grid3 sec"><div><label class="f">Product *</label><input class="input" name="product" value="${h(r.product || "")}" maxlength="200" placeholder="Microsoft 365 Business Std, AMC – 20 PCs…"></div>
@@ -480,8 +483,9 @@ export async function renewalForm(r, done) {
       <div><label class="f">Owner</label><select class="input" name="owner_id">${opt(assignable().map((u) => [u.id, u.full_name]), r.owner_id || S.me.id)}</select></div>
       ${r.id ? `<div><label class="f">Status</label><select class="input" name="status">${opt([["active", "Active"], ["renewed", "Renewed"], ["lost", "Lost"], ["cancelled", "Cancelled"], ["unconfirmed", L("❓ ERP — confirm baaki", "❓ ERP — not confirmed")]], r.status)}</select></div>` : ""}</div>
       <label class="f">Notes</label><textarea class="input" name="notes" maxlength="1000">${h(r.notes || "")}</textarea>`,
-    foot: `${r.id ? `<button class="btn danger" id="rdel">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="rsave">Save</button>`,
+    foot: view ? VIEWFOOT() : `${r.id ? `<button class="btn danger" id="rdel">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="rsave">Save</button>`,
   });
+  if (view) return viewOnly(m);
   const pick = wireLeadPicker(m, "rLead");
   $("#rDfix", m)?.addEventListener("click", () => {
     m.querySelector('[name="start_date"]').value = r.dateFlag.start; m.querySelector('[name="end_date"]').value = r.dateFlag.end;
@@ -542,7 +546,7 @@ export async function viewOrders(el) {
       : (() => { const rows = tab === "due" ? sInv(live).sort((a, b) => (a.due_date || "9") < (b.due_date || "9") ? -1 : 1) : sInv(inv);
         return !rows.length ? oq ? empty("Is search se kuch nahi mila", "Nothing matches this search") : empty(tab === "due" ? "Koi payment baaki nahi 🎉" : "Abhi koi invoice nahi", tab === "due" ? "Nothing outstanding 🎉" : "No invoices yet") : `<table class="tbl"><thead><tr><th>Invoice</th><th>${L("Company", "Company")}</th><th>${L("Date", "Date")}</th><th>Due</th><th class="num">${L("Amount", "Amount")}</th><th class="num">${L("Mila", "Received")}</th><th class="num">${L("Baaki", "Balance")}</th><th>Status</th><th></th></tr></thead><tbody>
         ${rows.map((i) => `<tr data-iid="${i.id}"><td class="mono">${h(i.invoice_no)}${i.source === "tally" ? ` <span class="badge">Tally</span>` : ""}</td><td class="co">${h(name(i))}</td><td class="sub">${h(dOnly(i.invoice_date))}</td><td class="sub">${i.due_date ? h(dOnly(i.due_date)) + (i.pay_status === "overdue" ? `<div style="color:var(--bad)">${age(i)} ${L("din late", "days late")}</div>` : "") : "—"}</td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td class="num"><b>${inr(Math.max(0, i.balance))}</b></td><td><span class="badge ${PAYB[i.pay_status]}">${h(i.pay_status)}</span></td>
-          <td style="white-space:nowrap"><button class="btn sm" data-iview="${i.id}" title="${h(L("Invoice preview (PDF)", "Invoice preview (PDF)"))}">👁</button> ${i.pay_status !== "paid" && !i.cancelled ? `<button class="btn sm primary" data-pay="${i.id}">₹ ${L("Payment", "Payment")}</button> <button class="btn sm" data-iwa="${i.id}" title="WhatsApp reminder">${ic("wa")}</button> <button class="btn sm" data-imail="${i.id}" title="Email reminder">${ic("mail")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`; })()}
+          <td style="white-space:nowrap"><button class="btn sm" data-iview="${i.id}" title="${h(L("Invoice preview (PDF)", "Invoice preview (PDF)"))}">👁</button> ${i.pay_status !== "paid" && !i.cancelled && mayEdit(i.owner_id) ? `<button class="btn sm primary" data-pay="${i.id}">₹ ${L("Payment", "Payment")}</button> <button class="btn sm" data-iwa="${i.id}" title="WhatsApp reminder">${ic("wa")}</button> <button class="btn sm" data-imail="${i.id}" title="Email reminder">${ic("mail")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`; })()}
     </div></div>
     <p class="mu" style="font-size:12.5px">💡 ${h(L("Invoice Tally mein banate ho toh “Invoice” mein Tally ka number daal do — CRM sirf payment track karega. Warna CRM khud INV number dega. Due date nikalte hi owner ko 💰 notification jata hai.", "If you raise invoices in Tally, enter the Tally number in “Invoice” — the CRM only tracks payment. Otherwise the CRM assigns its own INV number. Owners get a 💰 notification the day after the due date."))}</p>`;
   $$("[data-tab]", el).forEach((b) => b.onclick = () => { el.dataset.otab = b.dataset.tab; viewOrders(el); });
@@ -579,9 +583,10 @@ export async function orderForm(o, done) {
   const lead = o.lead_id ? (await leadsById([o.lead_id])).get(o.lead_id) : null;
   let invs = [];
   if (o.id) { const { data } = await sb.from("invoice_balances").select("*").eq("order_id", o.id); invs = data || []; }
+  const view = !!o.id && !mayEdit(o.owner_id);
   const m = modal({
     title: o.id ? `📦 ${o.order_no}` : L("Naya order", "New order"), wide: true,
-    body: `<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead)}
+    body: `${view ? viewNote(o.owner_id) : ""}<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead)}
       <div class="grid3 sec"><div><label class="f">${L("Customer PO no.", "Customer PO no.")}</label><input class="input" name="po_number" value="${h(o.po_number || "")}" maxlength="80"></div>
       <div><label class="f">PO date</label><input class="input" type="date" name="po_date" value="${h(o.po_date || today())}" min="${h(o.po_date && o.po_date < today() ? o.po_date : today())}"></div>
       <div><label class="f">${L("Amount (GST ke saath)", "Amount (incl. GST)")} ₹ *</label><input class="input" type="number" min="0" name="amount" value="${h(o.amount ?? "")}"></div>
@@ -590,8 +595,9 @@ export async function orderForm(o, done) {
       <div><label class="f">Status</label><select class="input" name="status">${opt(ORDST, o.status || "open")}</select></div></div>
       <label class="f">Notes</label><textarea class="input" name="notes" maxlength="2000">${h(o.notes || "")}</textarea>
       ${o.id ? `<div class="sec"><div class="sec-t">Invoices</div>${invs.map((i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="mono">${h(i.invoice_no)}</span><span>${inr(i.amount)}</span><span class="badge ${PAYB[i.pay_status]}">${h(i.pay_status)}</span><span class="mu">${L("baaki", "balance")} ${inr(Math.max(0, i.balance))}</span></div>`).join("") || `<div class="mu">${L("Abhi invoice nahi bana", "No invoice yet")}</div>`}</div>` : ""}`,
-    foot: `${o.id && isMgr() ? `<button class="btn danger" id="odel">${ic("trash")}</button>` : ""}${o.id ? `<button class="btn" id="oinv">🧾 ${L("Invoice banao", "Create invoice")}</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="osave">Save</button>`,
+    foot: view ? VIEWFOOT() : `${o.id && isMgr() && !teamMgr() ? `<button class="btn danger" id="odel">${ic("trash")}</button>` : ""}${o.id ? `<button class="btn" id="oinv">🧾 ${L("Invoice banao", "Create invoice")}</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="osave">Save</button>`,
   });
+  if (view) return viewOnly(m);
   const pick = wireLeadPicker(m, "oLead");
   const save = async () => {
     const f = formData(m), lead_id = pick();
@@ -661,17 +667,18 @@ async function invoiceView(id, done) {
   if (error) return fail(error);
   const { data: full } = await sb.from("invoices").select("*").eq("id", id).single();
   const lead = i.lead_id ? (await leadsById([i.lead_id])).get(i.lead_id) : null;
+  const can = mayEdit(i.owner_id);
   const m = modal({
     title: `🧾 ${i.invoice_no}`,
-    body: `<dl class="kv"><dt>${L("Company", "Company")}</dt><dd>${lead ? `<a href="#/leads/${lead.id}">${h(lead.company)}</a>` : h(i.to_party?.name || "—")}</dd><dt>Source</dt><dd>${h(i.source)}</dd>
+    body: `${can ? "" : viewNote(i.owner_id)}<dl class="kv"><dt>${L("Company", "Company")}</dt><dd>${lead ? `<a href="#/leads/${lead.id}">${h(lead.company)}</a>` : h(i.to_party?.name || "—")}</dd><dt>Source</dt><dd>${h(i.source)}</dd>
       <dt>${L("Date", "Date")}</dt><dd>${h(dOnly(i.invoice_date))}</dd><dt>Due</dt><dd>${h(i.due_date ? dOnly(i.due_date) : "—")}</dd>
       <dt>${L("Amount", "Amount")}</dt><dd><b>${inr(i.amount)}</b></dd><dt>${L("Mila", "Received")}</dt><dd>${inr(i.paid)}</dd><dt>${L("Baaki", "Balance")}</dt><dd><b>${inr(Math.max(0, i.balance))}</b> <span class="badge ${PAYB[i.pay_status]}">${h(i.pay_status)}</span></dd>
       ${full?.notes ? `<dt>Notes</dt><dd>${h(full.notes)}</dd>` : ""}</dl>
-      <div class="sec-t">${L("Payments", "Payments")}</div>${(pays || []).map((p) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${inr(p.amount)}</b><span>${h(p.mode)}</span><span class="mu">${h(dOnly(p.paid_on))}${p.reference ? " · " + h(p.reference) : ""}</span><span class="mu right">${h(userName(p.created_by))}</span>${isMgr() ? `<button class="btn ghost icon sm" data-pdel="${p.id}" aria-label="Delete">${ic("x")}</button>` : ""}</div>`).join("") || `<div class="mu">${L("Abhi koi payment nahi", "No payments yet")}</div>`}`,
-    foot: `${isAdmin() ? `<button class="btn danger" id="idel" title="${h(L("Admin: invoice aur uske payments hamesha ke liye hatao", "Admin: delete the invoice and its payments for good"))}">${ic("trash")}</button>` : ""}${isMgr() ? `<button class="btn danger" id="icancel">${i.cancelled ? L("Un-cancel", "Restore") : L("Cancel invoice", "Cancel invoice")}</button>` : ""}<button class="btn" id="iedit">Edit</button><button class="btn" id="iview">👁 ${L("Preview", "Preview")}</button><span style="flex:1"></span>${!i.cancelled && i.pay_status !== "paid" ? `<button class="btn primary" id="ipay">₹ ${L("Payment mila", "Record payment")}</button>` : `<button class="btn" data-close>OK</button>`}`,
+      <div class="sec-t">${L("Payments", "Payments")}</div>${(pays || []).map((p) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${inr(p.amount)}</b><span>${h(p.mode)}</span><span class="mu">${h(dOnly(p.paid_on))}${p.reference ? " · " + h(p.reference) : ""}</span><span class="mu right">${h(userName(p.created_by))}</span>${isMgr() && !teamMgr() ? `<button class="btn ghost icon sm" data-pdel="${p.id}" aria-label="Delete">${ic("x")}</button>` : ""}</div>`).join("") || `<div class="mu">${L("Abhi koi payment nahi", "No payments yet")}</div>`}`,
+    foot: `${isAdmin() ? `<button class="btn danger" id="idel" title="${h(L("Admin: invoice aur uske payments hamesha ke liye hatao", "Admin: delete the invoice and its payments for good"))}">${ic("trash")}</button>` : ""}${isMgr() && can ? `<button class="btn danger" id="icancel">${i.cancelled ? L("Un-cancel", "Restore") : L("Cancel invoice", "Cancel invoice")}</button>` : ""}${can ? `<button class="btn" id="iedit">Edit</button>` : ""}<button class="btn" id="iview">👁 ${L("Preview", "Preview")}</button><span style="flex:1"></span>${can && !i.cancelled && i.pay_status !== "paid" ? `<button class="btn primary" id="ipay">₹ ${L("Payment mila", "Record payment")}</button>` : `<button class="btn" data-close>OK</button>`}`,
   });
   $("#ipay", m)?.addEventListener("click", () => paymentForm(i, done));
-  $("#iedit", m).onclick = () => invoiceForm(full, done);
+  $("#iedit", m)?.addEventListener("click", () => invoiceForm(full, done));
   $("#iview", m).onclick = (e) => invoicePreview(e.currentTarget, id, full);
   $("#idel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(L(`Invoice ${i.invoice_no} permanently delete karni hai? Iske ${(pays || []).length} payment bhi hat jaayenge. Ye wapas nahi aayegi. (Sirf band karna ho toh "Cancel invoice" dabao.)`,
@@ -812,7 +819,7 @@ export async function ticketView(id, done) {
   const [{ data: t, error }, { data: cm }, files] = await Promise.all([sb.from("tickets").select("*").eq("id", id).single(), sb.from("ticket_comments").select("*").eq("ticket_id", id).order("created_at"), loadFiles("ticket_id", id)]);
   if (error) return fail(error);
   const lead = t.lead_id ? (await leadsById([t.lead_id])).get(t.lead_id) : null;
-  const can = isMgr() || t.assignee_id === S.me.id || t.created_by === S.me.id;
+  const can = mayEdit(t.assignee_id) || mayEdit(t.created_by);
   const m = modal({
     title: `🛠 ${t.ticket_no} — ${t.title}`, wide: true,
     body: `<div class="row">${tBadge(t.status)}<span class="badge">${h(TPRI.find((p) => p[0] === t.priority)?.[1])}</span><span class="badge">${h(TCAT.find((c) => c[0] === t.category)?.[1])}</span>

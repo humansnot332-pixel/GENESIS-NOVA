@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-quotes.js · Quotations: list, editor, PDF, print (from main.js, loaded on first use)
 // =====================================================================
-import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, busy, assignable, fail, toast, toastAction, confirmBox, closeModal, modal, dt, friendly, srchOr, quoteHits, onlyIds } from "./core.js";
+import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, mayEdit, viewNote, busy, assignable, fail, toast, toastAction, confirmBox, closeModal, modal, dt, friendly, srchOr, quoteHits, onlyIds } from "./core.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
@@ -303,7 +303,7 @@ function drawQuotes(el, data, count, pw) {
   $("#qbody", el).innerHTML = !data.length ? (filtered ? `<div class="empty"><b>${L("Kuch nahi mila", "Nothing found")}</b>${L("Search ya filter badal ke dekho", "Try another search or filter")}</div>`
       : `<div class="empty"><b>Abhi koi quotation nahi</b>Lead ya RFQ se “Quotation banao” dabao.</div>`)
     : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th>Status</th><th class="num">Total</th><th>Owner</th><th class="ph-hide">Date</th><th></th></tr></thead><tbody>
-  ${data.map((q) => `<tr data-act="quote" data-id="${q.id}"><td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div>${hit(q)}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${isMgr() || q.owner_id === S.me.id ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+  ${data.map((q) => `<tr data-act="quote" data-id="${q.id}"><td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div>${hit(q)}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${mayEdit(q.owner_id) ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   drawFoot(el, data.length, count);
 }
 // "100 / 18,003 dikh rahi hain" — total null = still counting (the button shows while a full page came back)
@@ -333,7 +333,7 @@ async function loadRenDrafts(el, seq) {
     <span>${L("Jis renewal ki date 30 din ke andar hai, uska draft yahan apne aap aata hai. Price bharo, owner do, phir customer ko bhejo — bhejte hi ye main list mein chala jayega. Renewal ko Renewed / Lost kiya toh bina bheja draft apne aap hat jata hai.",
       "Every renewal due within 30 days gets a draft here automatically. Fill the price, give it an owner, then send it — once sent it moves to the main list. Mark the renewal Renewed / Lost and its unsent draft goes away by itself.")}</span>
     ${rows.length ? `<span class="ren-st">${noPrice ? `<span class="badge warn">₹0 · ${num(noPrice)} ${L("mein price bharna hai", "need a price")}</span>` : ""}${noOwner ? ` <span class="badge warn">👤 ${num(noOwner)} ${L("ka owner nahi", "have no owner")}</span>` : ""}</span>` : ""}</div></div>`;
-  const ownerCell = (x) => isMgr()
+  const ownerCell = (x) => isMgr() && mayEdit(x.owner_id)
     ? `<select class="input sm ren-own" data-rown="${x.id}" aria-label="Owner"><option value="">⚡ CRM — ${L("owner do", "assign")}</option>${assignable().map((u) => `<option value="${u.id}" ${u.id === x.owner_id ? "selected" : ""}>${h(u.full_name)}</option>`).join("")}</select>`
     : x.owner_id ? h(userName(x.owner_id)) : `<span class="badge">⚡ CRM</span>`;
   const dueBadge = (d) => d == null ? "" : d < 0 ? `<span class="badge bad">${L(`${-d} din pehle khatam`, `ended ${-d}d ago`)}</span>`
@@ -346,7 +346,7 @@ async function loadRenDrafts(el, seq) {
       <td class="co">${h(x.to_party?.name || "")}</td><td class="sub" style="max-width:280px">${h(x.rn.product || "")}</td>
       <td class="num">${+x.grand_total > 0 ? inr(x.grand_total) : `<span class="badge warn" title="${h(L("Kholo aur price bharo", "Open it and fill the price"))}">₹0 · ${L("price bharo", "fill price")}</span>`}</td>
       <td>${ownerCell(x)}</td><td class="mono sub">${h(x.quote_no)}</td>
-      <td style="width:44px">${isMgr() || x.owner_id === S.me.id ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${x.id}" data-no="${h(x.quote_no)}" data-co="${h(x.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+      <td style="width:44px">${mayEdit(x.owner_id) ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${x.id}" data-no="${h(x.quote_no)}" data-co="${h(x.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   $("#qfoot", el).innerHTML = "";
   $$("[data-rown]", el).forEach((s) => {
     s.onclick = (e) => e.stopPropagation();
@@ -382,7 +382,7 @@ async function loadProformas(el, seq) {
       <td class="sub" style="max-width:320px">${h(itemsOf(p).slice(0, 160))}</td><td class="num">${h(inr(+p.grand_total))}</td>
       <td>${p.status === "sent" ? `<span class="badge good">🏆 ${L("Bheja · Won", "Sent · Won")}</span>` : p.status === "cancelled" ? `<span class="badge">Cancelled</span>` : `<span class="badge warn">${L("Draft — bheja nahi", "Draft — not sent")}</span>`}</td>
       <td class="sub">${h(userName(p.owner_id))}</td><td class="sub">${h(dOnly(p.sent_at || p.created_at))}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="${h(L("Proforma PDF", "Proforma PDF"))}">👁</button> <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>${p.status === "draft" ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${isMgr() || p.owner_id === S.me.id ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+      <td style="white-space:nowrap"><button class="btn sm" data-pfv="${p.id}" title="${h(L("Proforma PDF", "Proforma PDF"))}">👁</button>${mayEdit(p.owner_id) ? ` <button class="btn sm" data-pfm="${p.id}">✉️ ${L("Mail", "Mail")}</button>` : ""}${p.status === "draft" && mayEdit(p.owner_id) ? ` <button class="btn sm" data-pfs="${p.id}" title="${h(L("Customer ko bhej diya (WhatsApp / haath se) — quotation Won karo", "Sent to the customer (WhatsApp / by hand) — mark the quotation Won"))}">✅ ${L("Bhej diya", "Mark sent")}</button>` : ""}${mayEdit(p.owner_id) ? ` <button class="btn ghost icon sm danger" data-pfd="${p.id}" title="${h(L("Proforma delete karo", "Delete proforma"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
   const total = count ?? data.length;
   QF.cnt = total;
   $("#qfoot", el).innerHTML = data.length ? `<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><span class="mu">${L(`${num(data.length)} / ${num(total)} dikh rahe hain · bhejte hi quotation apne aap Won`, `Showing ${num(data.length)} of ${num(total)} · sending one marks its quotation Won`)}</span></div>` : "";
@@ -531,6 +531,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
   await Promise.all([loadProducts().catch(() => {}), loadQTpl().catch(() => {})]);
   const q = structuredClone(q0); q.items = q.items?.length ? q.items : [{ desc: "", hsn: "", qty: 1, price: 0, tax: 18 }]; q.to_party ||= {};
   const tp = q.to_party;
+  // a colleague's quotation (Privacy switch OFF): look and print only. An old ERP one nobody holds yet can still be sent (share_quote takes it over)
+  const view = !!q.id && !mayEdit(q.owner_id) && !(q.import_batch && !q.owner_id);
   const m = modal({
     title: pf ? `🧾 Proforma ${pf.pi_no || q.quote_no}` : q.id ? `Quotation ${q.quote_no}` : "Nayi quotation", wide: true,
     body: `<div class="grid3 qcust">
@@ -572,8 +574,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
     <div class="grid2 sec qtc">${qtBox("annexure", q)}${qtBox("terms", q)}</div>
     <div id="qtplEd"></div>`,
     // footer: row 1 = send / share · row 2 = next steps, with Cancel / Save at its right; Delete alone on the far left, away from Save
-    foot: `${q.id ? `<div class="qf-row"><button class="btn${pf ? " primary" : ""}" id="qp">${pf ? `${ic("receipt")} ${L("Proforma PDF", "Proforma PDF")}` : `${ic("print")} Print / PDF`}</button><button class="btn" id="qmail">${ic("mail")} Email</button><button class="btn" id="qwa">${ic("wa")} WhatsApp</button><button class="btn" id="qlink" title="${L("Online link copy karo", "Copy online link")}">${ic("link")} Link</button><button class="btn" data-recchat="quote:${q.id}">${ic("chat")} Chat</button></div>` : ""}`
-      + `<div class="qf-row">${q.id && (isMgr() || q.owner_id === S.me.id) ? `<button class="btn ghost danger qf-del" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}" title="${h(L("Quotation delete karo", "Delete the quotation"))}">${ic("trash")} Delete</button><span class="qf-sep" aria-hidden="true"></span>` : ""}${q.id ? `<button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">${ic("copy")} Copy</button>${q.status !== "lost" ? `<button class="btn" id="qpf" title="${h(L("Customer ne kuch / saare items approve kiye → Proforma + mail", "Customer approved some / all items → Proforma + mail"))}">${ic("receipt")} Proforma</button><button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">${ic("clipboard")} OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">${ic("box")} ${L("Order banao", "Create order")}</button>` : ""}` : ""}<span class="qf-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="qsave">Save</button></span></div>`,
+    foot: `${q.id ? `<div class="qf-row"><button class="btn${pf ? " primary" : ""}" id="qp">${pf ? `${ic("receipt")} ${L("Proforma PDF", "Proforma PDF")}` : `${ic("print")} Print / PDF`}</button>${view ? "" : `<button class="btn" id="qmail">${ic("mail")} Email</button><button class="btn" id="qwa">${ic("wa")} WhatsApp</button><button class="btn" id="qlink" title="${L("Online link copy karo", "Copy online link")}">${ic("link")} Link</button>`}<button class="btn" data-recchat="quote:${q.id}">${ic("chat")} Chat</button></div>` : ""}`
+      + `<div class="qf-row">${q.id && mayEdit(q.owner_id) ? `<button class="btn ghost danger qf-del" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no || "")}" data-co="${h(q.to_party?.name || "")}" title="${h(L("Quotation delete karo", "Delete the quotation"))}">${ic("trash")} Delete</button><span class="qf-sep" aria-hidden="true"></span>` : ""}${q.id && !view ? `<button class="btn" id="qcopy" title="${h(L("Isi jaisi nayi quotation", "A new quotation like this one"))}">${ic("copy")} Copy</button>${q.status !== "lost" ? `<button class="btn" id="qpf" title="${h(L("Customer ne kuch / saare items approve kiye → Proforma + mail", "Customer approved some / all items → Proforma + mail"))}">${ic("receipt")} Proforma</button><button class="btn" id="qobf" title="${h(L("Customer ne approve kiya → Order Booking Form", "Customer approved → Order Booking Form"))}">${ic("clipboard")} OBF</button>` : ""}${q.status !== "lost" && isMgr() ? `<button class="btn" id="qord">${ic("box")} ${L("Order banao", "Create order")}</button>` : ""}` : ""}<span class="qf-end"><button class="btn" data-close>${view ? L("Band karo", "Close") : "Cancel"}</button>${view ? "" : `<button class="btn primary" id="qsave">Save</button>`}</span></div>`,
   });
   const hooks = { items: () => {} };
   const redraw = () => { const a = document.activeElement, i = a?.dataset?.i, k = a?.dataset?.k; drawItems(); if (i && k) $(`[data-i="${i}"][data-k="${k}"]`, m)?.focus(); };   // the field being typed in keeps the focus
@@ -744,7 +746,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
   if (q._costs?.length) costsIn(q._costs);
   drawItems();
   // a saved quotation: its private buying rates (only its owner and managers get them); a revision starts with the ones of the version before
-  if (q.id && (isMgr() || q.owner_id === S.me.id)) Promise.resolve(sb.from("quote_costs").select("quotation_id, lines").in("quotation_id", [q.id, q.revision_of].filter(Boolean))).then(({ data }) => {
+  if (q.id && mayEdit(q.owner_id)) Promise.resolve(sb.from("quote_costs").select("quotation_id, lines").in("quotation_id", [q.id, q.revision_of].filter(Boolean))).then(({ data }) => {
     const own = data?.find((x) => x.quotation_id === q.id); costsWere = !!own;
     if (m.isConnected && costsIn((own || data?.[0])?.lines)) $$(".qk-b", m).forEach((b) => b.classList.toggle("on", !!+q.items[+b.dataset.calc]?._c?.v));
   }, () => {});
@@ -1010,7 +1012,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
   if (q.id) m._dirty = () => { if (locked || savedSig == null) return false; syncAll(); return saveSig() !== savedSig; };
   // a quotation that has gone to the customer (sent / won / lost, or a PDF / link was made) is locked:
   // only its status and the internal note change; "Revise" makes a new version (… -R1) to change anything
-  let locked = !!(q.id && (q.status !== "draft" || q.sent_at));
+  let locked = view || !!(q.id && (q.status !== "draft" || q.sent_at));
   const shared = async (ch) => {
     if (!locked && ch && q.id && savedSig != null) {
       syncAll();
@@ -1029,6 +1031,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
     if (pf) { const tab = pdfTab(); return busy(e.target, async () => {     // opened from the Proforma tab → the proforma's PDF (PROFORMA INVOICE), not the quotation's
       try { const a = await HOOK.proformaPdf(pf, q0); tab.show(a.blob, a.name); } catch (err) { tab.close(); throw err; }
     }); }
+    if (view) return HOOK.quotePdfView(q.id, pdfTab());     // no online link is made for a colleague's quotation
     syncAll();
     if (!locked && savedSig != null && saveSig() !== savedSig) return toast(L("Pehle Save dabao — PDF saved quotation ka banta hai", "Press Save first — the PDF is made from the saved quotation"), true);
     const tab = pdfTab();          // the viewer tab opens now (while it is still a click); the PDF goes to it when ready
@@ -1074,8 +1077,12 @@ async function quoteEditor(q0, { pf = null } = {}) {
         $$("[data-qrv]", box).forEach((x) => x.onclick = (e) => { e.preventDefault(); closeModal(); ACT.quote({ dataset: { id: x.dataset.qrv } }); });
       }, () => {});
   }
-  if (locked) lockQuote();
-  $("#qsave", m).onclick = (e) => busy(e.target, async () => {
+  if (view) {
+    m.classList.add("qlocked");
+    $(".modal-b", m).insertAdjacentHTML("afterbegin", viewNote(q.owner_id));
+    $$(".modal-b > *:not(.qlockbar):not(.qtrack)", m).forEach((x) => { x.inert = true; x.classList.add("qlk-ro"); });
+  } else if (locked) lockQuote();
+  if (!view) $("#qsave", m).onclick = (e) => busy(e.target, async () => {
     if (locked) {      // only the status and the internal note — the rest is locked (the database refuses it too)
       const res = await sb.from("quotations").update({ status: $("#qs", m).value, note_internal: ($("#qni", m).value || "").trim().slice(0, 3000) || null }).eq("id", q.id).select("*").single();
       if (res.error) throw res.error;
@@ -1120,7 +1127,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
     if (res.error) throw res.error;
     // buying rates (PC Builder / 🧮 calculator) + vendors go to the private quote_costs (the OBF reads them), never on the quotation
     const costs = costsOut();
-    if ((costs.length || costsWere) && (!q.id || isMgr() || q.owner_id === S.me.id)) {
+    if ((costs.length || costsWere) && (!q.id || mayEdit(q.owner_id))) {
       const { error: ce } = await sb.from("quote_costs").upsert({ quotation_id: res.data.id, lines: costs });
       if (ce) toast(L("Quotation save ho gayi, par kharid rate save nahi hue: ", "Quotation saved, but the buying rates were not saved: ") + friendly(ce), true);
     }
@@ -1214,11 +1221,13 @@ HOOK.quoteFollowMail = async (id) => {
       : `Namaste Sir/Madam,\n\nHamari quotation **${q.quote_no}** (${day}${q.grand_total ? `, **${inr(q.grand_total)}** GST ke saath` : ""}) ke baare mein yaad dilana tha. Wahi quotation is mail ke saath phir se attach hai.\n\nKya ye aapki requirement ke hisaab se theek hai? Items, quantity ya price mein koi badlaav chahiye toh bas is mail ka reply karein — hum revised quotation bhej denge.\n\nAapke jawab ka intezaar rahega.` } });
 };
 // Inbox: "👁 PDF" on the quotation a customer replied to
-HOOK.quotePdfView = async (id) => {
-  const { data: q, error } = await sb.from("quotations").select("*").eq("id", id).single();
-  if (error) throw error;
-  const a = await quotePdfPrint(q);
-  showPdf(a.blob, a.name);
+HOOK.quotePdfView = async (id, tab = null) => {
+  try {
+    const { data: q, error } = await sb.from("quotations").select("*").eq("id", id).single();
+    if (error) throw error;
+    const a = await quotePdfPrint(q);
+    if (tab) tab.show(a.blob, a.name); else showPdf(a.blob, a.name);
+  } catch (err) { tab?.close(); throw err; }
 };
 // Inbox: "🧾 Proforma" on a quotation that has one — its latest proforma (same number as the quotation, so it must not open the quotation)
 HOOK.proformaView = async (qid) => {
