@@ -6,6 +6,8 @@
   var KEY = "__KEY__", VERSION = "__VERSION__", TO = "__URL__";
   if (window.pulse) return;
   var q = [], seen = {}, total = 0, timer = 0, W = window, D = document;
+  // <script src="pulse.js" data-notice="#/owner,#/staff">: the renewal line shows only on these screens, never to the client's own customers
+  var tag = D.currentScript, SCREENS = String(tag && tag.getAttribute("data-notice") || "").split(",").filter(Boolean), line = "";
   var id = ""; try { id = localStorage.getItem("pulse_id") || ""; } catch (e) { /* private window */ }
   if (!id) { id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); try { localStorage.setItem("pulse_id", id); } catch (e) { /* ignore */ } }
   var NOISE = /ResizeObserver loop|^Script error\.?$|AbortError|aborted a request|user aborted|(chrome|moz|safari-web)-extension/i;
@@ -112,14 +114,19 @@
 
   // the renewal line (only if the developer switched it on for this app)
   function notice(t) {
-    if (D.getElementById("pulse-notice") || !D.body) return;
-    var b = D.createElement("div"), x = D.createElement("button"); b.id = "pulse-notice"; b.setAttribute("role", "status");
+    if (t) line = String(t).slice(0, 200);
+    var b = D.getElementById("pulse-notice"), at = location.pathname + location.hash;
+    if (!line || (SCREENS.length && !SCREENS.some(function (x) { return at.indexOf(x) >= 0; }))) { if (b) b.parentNode.removeChild(b); return; }
+    if (b || !D.body) return;
+    var x = D.createElement("button"), css = D.createElement("style"); b = D.createElement("div"); b.id = "pulse-notice"; b.setAttribute("role", "status");
     b.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;max-width:560px;margin:auto;z-index:2147483000;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:#0b0b10;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)";
-    var s = D.createElement("span"); s.style.flex = "1"; s.textContent = String(t).slice(0, 200);
+    css.textContent = "@media print{#pulse-notice{display:none!important}}";   // never on a printed bill
+    var s = D.createElement("span"); s.style.flex = "1"; s.textContent = line;
     x.type = "button"; x.textContent = "OK"; x.style.cssText = "font:600 14px system-ui,sans-serif;border:0;border-radius:8px;padding:8px 14px;background:#fff;color:#0b0b10;cursor:pointer";
-    x.onclick = function () { b.parentNode.removeChild(b); };
-    b.appendChild(s); b.appendChild(x); D.body.appendChild(b);
+    x.onclick = function () { line = ""; b.parentNode.removeChild(b); };
+    b.appendChild(css); b.appendChild(s); b.appendChild(x); D.body.appendChild(b);
   }
+  W.addEventListener("hashchange", function () { if (line) notice(); });
 
   function flush() {                                                      // the tab is closing: hand over what is left
     again(); if (!q.length || !navigator.sendBeacon) return;
