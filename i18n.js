@@ -253,6 +253,7 @@ const D = [
   ["30 din se purana change undo nahi hota", "Changes older than 30 days can't be undone"], ["Sirf apne changes undo kar sakte ho", "You can only undo your own changes"],
   ["24 ghante se purana change — Manager se bolo", "Older than 24 hours — ask a Manager"], ["Ye lead ab aapke paas nahi hai", "This lead is no longer yours"], ["Ye pehle se undo ho chuka hai", "This was already undone"],
   ["Undo nahi hua — ye cheez baad mein kisi ne badal di ya hata di hai", "Couldn't undo — someone changed or removed it afterwards"], ["Redo ke liye pehle undo hona chahiye", "Undo something first, then redo"],
+  ["Wapas nahi aaya:", "Not restored:"], ["iska phone ya number ab kisi naye record par hai. Pehle naya wala delete ya merge karo", "its phone or number is now on a newer record. Delete or merge the newer one first"],
   ["Undo karne ke liye koi change nahi", "Nothing to undo"], ["Redo karne ke liye kuch nahi", "Nothing to redo"],
   // ---------- auto-leads (011/018/019 + auto-ingest) ----------
   ["nahi mila (website bhi check ki)", "not found (website checked too)"], ["Pehle se CRM mein hai (duplicate)", "Already in the CRM (duplicate)"], ["company website se mila", "found on the company website"],

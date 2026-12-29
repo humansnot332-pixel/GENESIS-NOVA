@@ -855,7 +855,14 @@ ACT.theme = toggleTheme;
 //  UNDO / REDO  (server keeps the history; see migration 017)
 // ---------------------------------------------------------------------
 const afterUndo = () => { closeDrawer(); softRefresh(150); refreshBadges(); };
-const undoMsg = (r, verb) => `${verb}: ${String(r?.summary || "").split("\n")[0]}${r?.conflicts ? " · " + L(`${r.conflicts} field baad mein badle gaye the, wo nahi chhede`, `${r.conflicts} field(s) changed later were left as they are`) : ""}`;
+const undoMsg = (r, verb) => {
+  const m = [`${verb}: ${String(r?.summary || "").split("\n")[0]}`];
+  // the OBF number had been given to a newer OBF meanwhile (migration 227)
+  for (const x of r?.moved || []) m.push(x.who === "new" ? L(`naya draft OBF ${x.no} ab ${x.to} hai`, `the newer draft OBF ${x.no} is now ${x.to}`) : L(`number ${x.no} naye OBF ke paas hai, isliye ye ${x.to} ban kar aaya`, `number ${x.no} is on a newer OBF, so this one came back as ${x.to}`));
+  if (r?.restored && r?.skipped) m.push(L(`${r.skipped} record wapas nahi aaye (phone / number naye record par hai)`, `${r.skipped} record(s) stayed out (their phone / number is on a newer record)`));
+  if (r?.conflicts) m.push(L(`${r.conflicts} field baad mein badle gaye the, wo nahi chhede`, `${r.conflicts} field(s) changed later were left as they are`));
+  return m.join(" · ");
+};
 async function doUndo(tx) {
   const { data, error } = tx ? await sb.rpc("undo_tx", { p_tx: tx }) : await sb.rpc("undo_mine");
   if (error) return toast(friendly(error), true);

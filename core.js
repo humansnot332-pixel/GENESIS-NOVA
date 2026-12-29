@@ -259,6 +259,7 @@ export function friendly(e) {
   if (/duplicate key.*phone/i.test(m)) return "Ye phone number pehle se kisi lead mein hai";
   if (/row-level security|permission denied/i.test(m)) return "Aapko ye karne ki permission nahi hai";
   if (/Failed to fetch|NetworkError/i.test(m)) return "Internet / server se connect nahi ho paya";
+  if (/insert or update on table .*violates foreign key/i.test(m)) return isEn() ? "A record this belongs to has been deleted. Refresh the page and try again." : "Isse juda record delete ho chuka hai. Page refresh karke dobara karo.";
   if (/PGRST116|0 rows|multiple \(or no\) rows/i.test(m)) return "Ye record ab aapke paas locked nahi hai (ya mila nahi) — refresh karo";
   if (/Lock badalne/i.test(m)) return m;
   if (/TKWIN: /.test(m)) { const n = m.match(/\((\d+) din\)/)?.[1] || "4"; return isEn() ? `This day's ticket window is closed (${n} days) — write a request first; once it's approved you can raise the ticket.` : m.replace(/^.*TKWIN: /, ""); }
