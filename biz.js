@@ -515,14 +515,11 @@ const PAYB = { paid: "good", partial: "info", unpaid: "", overdue: "bad", cancel
 const ORDST = [["open", "Open"], ["delivered", "Delivered"], ["invoiced", "Invoiced"], ["closed", "Closed"], ["cancelled", "Cancelled"]];
 export async function viewOrders(el) {
   const tab = el.dataset.otab || "due";
-  const [{ data: inv, error }, { data: ords }, { data: pays }] = await Promise.all([
-    applyDates(sb.from("invoice_balances").select("*").order("invoice_date", { ascending: false }).limit(2000), "invoice_date", ORD_D),
-    applyDates(sb.from("orders").select("*").order("created_at", { ascending: false }).limit(1000), "created_at", ORD_D, true),
-    applyDates(sb.from("payments").select("amount, paid_on").limit(5000), "paid_on", ORD_D),
-  ]);
-  const dr = dateRange(ORD_D), drOn = dateActive(ORD_D), recd = (pays || []).reduce((a, x) => a + (+x.amount || 0), 0);
+  // invoices + orders + payments + company names in ONE request (migration 232); it was 4, the last waiting for the others (Watchtower #16)
+  const dr = dateRange(ORD_D), drOn = dateActive(ORD_D);
+  const { data: pg, error } = await sb.rpc("orders_page", { p_from: dr.from, p_to: dr.to });
   if (error) throw error;
-  const leads = await leadsById([...inv.map((i) => i.lead_id), ...ords.map((o) => o.lead_id)]);
+  const inv = pg.inv, ords = pg.ord, recd = +pg.pay.sum || 0, leads = new Map(pg.leads.map((l) => [l.id, l]));
   const live = inv.filter((i) => !i.cancelled && +i.balance > 0.5);
   const age = (i) => i.due_date ? -daysTo(i.due_date) : 0;
   const bucket = [["0–30", (a) => a <= 30], ["31–60", (a) => a > 30 && a <= 60], ["61–90", (a) => a > 60 && a <= 90], ["90+", (a) => a > 90]];
@@ -537,7 +534,7 @@ export async function viewOrders(el) {
       <div class="card kpi"><div class="l">Overdue</div><div class="v" style="color:var(--bad)">${inrShort(od.reduce((a, i) => a + +i.balance, 0))}</div><div class="s">${od.length} invoices</div></div>
       ${bucket.map(([l, f]) => { const xs = od.filter((i) => f(age(i))); return `<div class="card kpi"><div class="l">${L("Overdue", "Overdue")} ${l} ${L("din", "days")}</div><div class="v">${inrShort(xs.reduce((a, i) => a + +i.balance, 0))}</div><div class="s">${xs.length}</div></div>`; }).join("")}
       <div class="card kpi"><div class="l">${L("Open orders", "Open orders")}</div><div class="v">${ords.filter((o) => ["open", "delivered"].includes(o.status)).length}</div><div class="s">${inrShort(ords.filter((o) => ["open", "delivered"].includes(o.status)).reduce((a, o) => a + +o.amount, 0))}</div></div>
-      <div class="card kpi"><div class="l">${L("Payment aaya", "Received")} · ${h(dr.label)}</div><div class="v" style="color:var(--good)">${inrShort(recd)}</div><div class="s">${(pays || []).length} ${L("payments", "payments")}</div></div></div>
+      <div class="card kpi"><div class="l">${L("Payment aaya", "Received")} · ${h(dr.label)}</div><div class="v" style="color:var(--good)">${inrShort(recd)}</div><div class="s">${pg.pay.n} ${L("payments", "payments")}</div></div></div>
     <div class="toolbar"><div class="chips boxes one">${[["due", L("Payment baaki", "Payment due")], ["inv", L("Saare invoices", "All invoices")], ["ord", "Orders"]].map(([k, l]) => `<button class="chip ${tab === k ? "on" : ""}" data-tab="${k}">${h(l)}</button>`).join("")}</div>
       ${srchBox("oq", oq, L("Order / invoice no., company, PO…", "Order / invoice no., company, PO…"))}<button class="btn tint-xl" id="oexp" title="${h(L("Orders + invoices + payments — is date range aur search ke saath", "Orders + invoices + payments — with this date range and search"))}">${ic("download")} Excel</button><button class="btn" id="iadd">${ic("plus")} Invoice</button><button class="btn primary" id="oadd">${ic("plus")} Order</button></div>
     <div class="card"><div class="tbl-wrap">${tab === "ord"

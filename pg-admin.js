@@ -923,16 +923,35 @@ async function autoCard(root) {
 }
 // one auto-lead run (Automation → Run history); the numbers never get cut off on a narrow card
 const runRow = (r) => `<details class="run-row"><summary class="row"><span class="badge ${r.status === "ok" ? "good" : r.status === "running" ? "info" : "bad"}">${h(r.status)}</span><span class="run-d">${h(dt(r.started_at))}</span><span class="mono run-n">+${r.leads_added}L +${r.rfqs_added}R</span></summary><div class="mu" style="font-size:12px;margin-top:6px">${h(r.trigger)} · ${r.assigned} assigned</div><pre class="log">${h((r.log || []).join("\n"))}</pre></details>`;
+// "Lead quality check" card (its own request: the page does not wait for it)
+async function lqCard(el) {
+  const { data: lq, error } = await sb.rpc("lead_quality"), box = $("#lqCard .card-b", el); if (!box) return;
+  if (error || !lq) { box.innerHTML = `<p class="mu" style="margin:0">${L("Abhi load nahi hua", "Couldn't load")}</p>`; return; }
+  box.innerHTML = `
+        <p class="mu" style="margin-top:0">${L("Auto-lead CRM mein tabhi aata hai jab: <b>phone + email + website + address</b> chaaron ho, <b>website khule</b>, <b>company ka naam website pe ho</b>, aur <b>email company ke domain ka ho ya website pe likha ho</b>. Kuch kam ho to system website (aur Contact page) se dhoondhta hai; phir bhi na mile to reject.", "An automatic lead enters the CRM only when it has <b>phone + email + website + address</b>, the <b>website opens</b>, the <b>company name is on the website</b> and the <b>email is on the company domain or written on the website</b>. Missing details are looked up on the website (and its Contact page); otherwise it is rejected.")}</p>
+        <div class="lq"><div><b>${num(lq.added_7d)}</b><span>${L("poore leads add (7 din)", "complete leads added (7 days)")}</span></div><div><b>${num(lq.from_site_7d)}</b><span>${L("website se details mili", "completed from website")}</span></div>
+          <div><b>${num(lq.rejected_7d)}</b><span>${L("adhure reject", "incomplete, rejected")}</span></div><div><b>${num(lq.waiting)}</b><span>${L("check ho rahe hain", "being checked")}</span></div></div>
+        ${lq.recent_rejected?.length ? `<details style="margin-top:10px"><summary class="mu" style="cursor:pointer">${L("Haal ke reject (kyun)", "Recent rejections (why)")}</summary>
+          <div style="margin-top:6px">${lq.recent_rejected.map((x) => `<div class="mu" style="font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line)"><b style="color:var(--tx)">${h(x.company)}</b>${x.city ? " · " + h(x.city) : ""} — ${h(x.reason || "")}</div>`).join("")}</div></details>` : ""}`;
+}
+// A card further down asks for its data only when it comes near the screen: opening the page used to send ~17 requests at once and
+// the small database answered all of them late (Watchtower #15). A card already seen loads straight away when the page is redrawn.
+function onSight(el, sel, load) {
+  const c = $(sel, el); if (!c) return;
+  const seen = (el.__seen ||= new Set()), go = () => { seen.add(sel); load(); };
+  if (seen.has(sel) || !("IntersectionObserver" in window)) return go();
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: "300px 0px" });
+  io.observe(c);
+}
 VIEWS.automation = async (el) => {
   // Autodesk / Overture / Tally cards: their code loads only with this page (not at every app start)
-  const [AD, { ovtCardHtml, wireOvt }, { tallyCardHtml, wireTally }, [{ data: s }, { data: runs }, { data: lq }, { data: pv }]] = await Promise.all([
+  const [AD, { ovtCardHtml, wireOvt }, { tallyCardHtml, wireTally }, [{ data: sets, error: setE }, { data: runs }]] = await Promise.all([
     import("./autodesk.js"), import("./ovt.js"), import("./tally.js"), Promise.all([
-    sb.from("settings").select("value").eq("key", "ingest").single(),
+    sb.from("settings").select("key, value").in("key", ["ingest", "privacy"]),
     sb.from("ingest_runs").select("*").order("started_at", { ascending: false }).limit(20),
-    sb.rpc("lead_quality"),
-    sb.from("settings").select("value").eq("key", "privacy").maybeSingle(),
   ])]);
-  const c = s?.value || {}, ro = !isAdmin(), ownOnly = !!pv?.value?.own_only;
+  if (setE) throw setE;      // never show (and maybe save) empty settings
+  const val = (k) => (sets || []).find((x) => x.key === k)?.value || {}, c = val("ingest"), ro = !isAdmin(), ownOnly = !!val("privacy").own_only;
   const nextRun = (() => { for (let i = 0; i < 8; i++) { const d = new Date(); d.setDate(d.getDate() + i); d.setHours(9, 0, 0, 0); if (d > new Date() && (c.days || []).includes(d.getDay())) return d; } return null; })();
   el.innerHTML = `
   <div class="kpis">
@@ -991,13 +1010,7 @@ VIEWS.automation = async (el) => {
       ${ro ? "" : `<div class="row" style="margin-top:14px"><button class="btn primary" id="aSave">Save settings</button></div>`}
     </fieldset></div></div>
     <div class="stack">
-      ${lq ? `<div class="card"><div class="card-h"><h3>✔ ${L("Lead quality check", "Lead quality check")}</h3></div><div class="card-b">
-        <p class="mu" style="margin-top:0">${L("Auto-lead CRM mein tabhi aata hai jab: <b>phone + email + website + address</b> chaaron ho, <b>website khule</b>, <b>company ka naam website pe ho</b>, aur <b>email company ke domain ka ho ya website pe likha ho</b>. Kuch kam ho to system website (aur Contact page) se dhoondhta hai; phir bhi na mile to reject.", "An automatic lead enters the CRM only when it has <b>phone + email + website + address</b>, the <b>website opens</b>, the <b>company name is on the website</b> and the <b>email is on the company domain or written on the website</b>. Missing details are looked up on the website (and its Contact page); otherwise it is rejected.")}</p>
-        <div class="lq"><div><b>${num(lq.added_7d)}</b><span>${L("poore leads add (7 din)", "complete leads added (7 days)")}</span></div><div><b>${num(lq.from_site_7d)}</b><span>${L("website se details mili", "completed from website")}</span></div>
-          <div><b>${num(lq.rejected_7d)}</b><span>${L("adhure reject", "incomplete, rejected")}</span></div><div><b>${num(lq.waiting)}</b><span>${L("check ho rahe hain", "being checked")}</span></div></div>
-        ${lq.recent_rejected?.length ? `<details style="margin-top:10px"><summary class="mu" style="cursor:pointer">${L("Haal ke reject (kyun)", "Recent rejections (why)")}</summary>
-          <div style="margin-top:6px">${lq.recent_rejected.map((x) => `<div class="mu" style="font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line)"><b style="color:var(--tx)">${h(x.company)}</b>${x.city ? " · " + h(x.city) : ""} — ${h(x.reason || "")}</div>`).join("")}</div></details>` : ""}
-      </div></div>` : ""}
+      <div class="card" id="lqCard"><div class="card-h"><h3>✔ ${L("Lead quality check", "Lead quality check")}</h3></div><div class="card-b"><p class="mu" style="margin:0">Loading…</p></div></div>
       <div class="card"><div class="card-h"><h3>Abhi chalao</h3></div><div class="card-b"><p class="mu" style="margin-top:0">Schedule ka wait kiye bina abhi naye leads/RFQs lao.</p><button class="btn primary" data-act="runIngest">${ic("play")} Run now</button> <button class="btn tm-dist" data-act="distribute">${ic("zap")} ${L("Pool distribute", "Distribute pool")}</button></div></div>
       <div class="card"><div class="card-h"><h3>Run history</h3><span class="sp"></span><button class="btn sm ghost" data-act="go" data-go="automation">${ic("refresh")}</button></div><div class="card-b" style="padding:4px 16px">
         ${(runs || []).length ? (runs || []).slice(0, 5).map(runRow).join("") + ((runs || []).length > 5 ? `<details class="au-more"><summary><span class="au-more-l">${L(`Baaki ${runs.length - 5} dikhao`, `Show ${runs.length - 5} more`)}</span><span class="au-more-h">${L("Kam dikhao", "Show less")}</span><span class="au-chev" aria-hidden="true">▾</span></summary><div>${runs.slice(5).map(runRow).join("")}</div></details>` : "") : '<div class="empty">Abhi tak koi run nahi</div>'}
@@ -1006,10 +1019,11 @@ VIEWS.automation = async (el) => {
   </div>`;
   $$(".chip input", el).forEach((x) => x.onchange = () => x.parentElement.classList.toggle("on", x.checked));
   // ---- automations card
-  autoCard(el);
-  AD.wireAutodesk(el, { openLead }).catch(() => { const b = $("#adskCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Autodesk data abhi load nahi hua", "Couldn't load the Autodesk data")}</p>`; });
-  wireOvt(el).catch(() => { const b = $("#ovtCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Overture data abhi load nahi hua", "Couldn't load the Overture data")}</p>`; });
-  wireTally(el, { openLead }).catch(() => { const b = $("#tallyCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Tally ka data abhi load nahi hua", "Couldn't load the Tally data")}</p>`; });
+  onSight(el, "#autoCard", () => autoCard(el));
+  onSight(el, "#lqCard", () => lqCard(el));
+  onSight(el, "#adskCard", () => AD.wireAutodesk(el, { openLead }).catch(() => { const b = $("#adskCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Autodesk data abhi load nahi hua", "Couldn't load the Autodesk data")}</p>`; }));
+  onSight(el, "#ovtCard", () => wireOvt(el).catch(() => { const b = $("#ovtCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Overture data abhi load nahi hua", "Couldn't load the Overture data")}</p>`; }));
+  onSight(el, "#tallyCard", () => wireTally(el, { openLead }).catch(() => { const b = $("#tallyCard .card-b", el); if (b) b.innerHTML = `<p class="mu">${L("Tally ka data abhi load nahi hua", "Couldn't load the Tally data")}</p>`; }));
   // ---- RFQ sources card
   wireEnquiryShare(el);
   const imShow = async () => {
@@ -1017,7 +1031,6 @@ VIEWS.automation = async (el) => {
     const st = $("#imState", el); if (!st) return;
     st.innerHTML = k?.indiamart ? `<span class="badge good">✔ ${L("key saved", "key saved")} (…${h(k.indiamart_tail || "")})</span>` : `<span class="badge">${L("key nahi daali", "no key yet")}</span>`;
   };
-  imShow();
   $("#imSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const v = $("#imKey", el).value.trim(); if (!v) return toast(L("Pehle key paste karo", "Paste the key first"), true);
     const { error } = await sb.rpc("set_integration_key", { p_name: "indiamart_crm_key", p_value: v }); if (error) throw error;
@@ -1034,7 +1047,6 @@ VIEWS.automation = async (el) => {
     if (data?.rfqsAdded) softRefresh();
   }));
   $("#emUpd", el)?.addEventListener("click", () => gmailSetup(() => VIEWS.automation(el)));
-  portalCard(el);
   $("#ownOnly", el)?.addEventListener("change", async (e) => {
     const on = e.target.checked, box = e.target;
     if (!(await confirmBox(on ? L("Har employee ko sirf apna data dikhega — sabke liye turant lagu. Karna hai?", "Each employee will see only their own data — for everyone, right away. Go ahead?")
@@ -1048,6 +1060,7 @@ VIEWS.automation = async (el) => {
       toast(on ? L("🔒 Ab har employee sirf apna data dekhega", "🔒 Each employee now sees only their own data") : L("Ab sab employees sab data dekh sakte hain", "Everyone can see all data again"));
     } catch (err) { box.checked = !on; fail(err); } finally { box.disabled = false; }
   });
+  onSight(el, "#rfqSrc", () => { imShow(); portalCard(el);
   Promise.all([sb.rpc("mail_status"), sb.from("mail_enquiry_log").select("result").gte("at", new Date(Date.now() - 7 * 864e5).toISOString()).limit(2000)]).then(([{ data: ms }, { data: lg }]) => {
     const st = $("#emState", el); if (!st) return;
     const g = !ms?.connected ? `<span class="badge">Gmail: ${L("connect nahi", "not connected")}</span>`
@@ -1055,7 +1068,7 @@ VIEWS.automation = async (el) => {
     const o = outlookReady() ? ` <span class="badge ${localStorage.getItem("crm_ol_" + S.me.id) ? "good" : ""}">Outlook${localStorage.getItem("crm_ol_" + S.me.id) ? " ✔" : ""}</span>` : "";
     const c = (k) => (lg || []).filter((x) => x.result === k).length;
     st.innerHTML = g + o + ((lg || []).length ? ` <span class="mu" style="font-size:12px">· ${L("7 din", "7 days")}: ${c("rfq")} RFQ, ${c("incomplete")} ${L("adhuri", "incomplete")}</span>` : "");
-  }, () => {});
+  }, () => {}); });
 
   $("#aSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const queries = $("#aQ", el).value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {

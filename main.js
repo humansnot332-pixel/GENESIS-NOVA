@@ -476,8 +476,11 @@ async function reloadMe(force = false) {
   })().catch(() => {}).finally(() => { meP = null; meAt = Date.now(); });
   return meP;
 }
-addEventListener("visibilitychange", () => { if (!document.hidden) reloadMe(); });
-addEventListener("focus", () => reloadMe());
+// back in the CRM: the page the person clicks first gets its data first, these checks follow 2.5 s later (Watchtower #16: a rested
+// database answered ~10 requests at once, all of them late)
+const reloadMeSoon = () => { if (!document.hidden) setTimeout(() => !document.hidden && reloadMe(), 2500); };
+addEventListener("visibilitychange", reloadMeSoon);
+addEventListener("focus", reloadMeSoon);
 
 function renderShell() {
   FX.initFx();
@@ -594,11 +597,12 @@ function route() {
   if (!cached && !S.params.id && SNAP_FIRST[S.route]) { const uid = S.me.id, ok = SNAP_FIRST[S.route];
     SF.snapGet(uid, S.route).then((s) => { if (!s?.html || Date.now() - s.at > 7 * 864e5 || !ok(s.html) || S.me?.id !== uid || route.tok !== tok || !page.querySelector(":scope > .skel")) return;
       page.innerHTML = s.html; page.classList.add("stale"); }).catch(() => {}); }
+  SF.pageOpening();
   const rt = S.route, t0 = performance.now(), run = () => { try { return Promise.resolve(VIEWS[rt](page, false, S.params)); } catch (e) { return Promise.reject(e); } };
   run().finally(barDone).then(() => {
     page.classList.remove("stale");
     if (!page.isConnected) return;
-    if (!cached && !S.offline && !netDown()) SF.slowPage(rt, performance.now() - t0);   // > 4 s → Watchtower
+    if (!S.offline && !netDown()) SF.slowPage(rt, performance.now() - t0, !!cached);   // > 4 s → Watchtower
     if (!cached) enterAnim(page);
     // some pages catch their own load errors and stay half empty → while the server is unreachable show the offline copy instead
     const offCheck = () => { if (page.isConnected && (netDown() || S.offline) && !page.querySelector(".sf-copy, .sf-err")) SF.pageFallback(page, rt, S.me?.id, new Error("Failed to fetch"), () => route()); };

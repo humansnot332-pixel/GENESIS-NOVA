@@ -125,6 +125,21 @@ try { performance.setResourceTimingBufferSize(1000); performance.addEventListene
 const swBusy = () => { swBusyAt = performance.now(); };
 navigator.serviceWorker?.addEventListener("controllerchange", swBusy);
 navigator.serviceWorker?.getRegistration?.().then((r) => r?.addEventListener("updatefound", swBusy), () => {});
+// The browser itself stood still while a page was opening (PC just switched on or woke up, out of memory): the data had arrived, but no code
+// ran for many seconds (Watchtower #3: data in 1 s, page "open" after 20 s; opened again: 0.15 s). While a page opens a timer fires every
+// 250 ms; when it comes over a second late, that time was a standstill. Once is the PC's doing and is not reported; the same page twice in
+// a row is (then it is our own page code that keeps the browser busy).
+let tickT = 0, tickAt = 0, tickEnd = 0, gaps = [];
+const stuck = new Set();                                                      // pages whose last opening was held up by a standstill
+const tick = () => {
+  const now = performance.now(); if (now - tickAt > 1250) gaps.push([tickAt, now]); tickAt = now;
+  if (now > tickEnd) { clearInterval(tickT); tickT = 0; }
+};
+export function pageOpening() {
+  if (tickT) tick();
+  tickAt = performance.now(); tickEnd = tickAt + 60e3; gaps = gaps.slice(-20);
+  tickT ||= setInterval(tick, 250);
+}
 // where the time went: requests since the page was opened, when the last one ended, the slowest one (path only), the connection
 export function slowInfo(ms) {
   try {
@@ -134,9 +149,16 @@ export function slowInfo(ms) {
     return `${rs.length} requests, last ended at ${Math.round(last)} ms` + (top ? `; slowest ${new URL(top.name).pathname.split("/").pop().slice(0, 40)} ${Math.round(top.duration)} ms` : "") + (c.rtt != null ? `; net ${c.effectiveType} rtt ${c.rtt} down ${c.downlink}` : "");
   } catch { return null; }
 }
-export function slowPage(route, ms) {
-  if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= performance.now() - ms - 500 || slowN >= 10) return;
-  const info = slowInfo(ms);
+// shown = the page was on screen at once (kept from the last visit) and only refreshed: never slow, but it tells whether the standstill is back
+export function slowPage(route, ms, shown) {
+  const end = performance.now(), from = end - ms;
+  if (tickT) tick();
+  const still = gaps.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, end) - Math.max(a, from)), 0), again = stuck.has(route);
+  stuck.delete(route);
+  if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= from - 500 || slowN >= 10) return;
+  if (ms - still < 4000) { stuck.add(route); if (!again) return; } else if (shown) return;
+  let info = slowInfo(ms);
+  if (still) info = `browser stood still ${Math.round(still)} ms; ${info || ""}`;
   const send = () => { if (swBusyAt >= performance.now() - ms - 30e3 || ++slowN > 10) return;
     sb.rpc("log_slow_page", { p_route: String(route || "").slice(0, 40), p_ms: Math.round(ms), p_info: info }).then(() => {}, () => {}); };
   const sw = navigator.serviceWorker;

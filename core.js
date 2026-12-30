@@ -10,7 +10,7 @@ if (!window.supabase) throw new Error("supabase-js failed to load");
 const UNDO_TABLES = /\/rest\/v1\/(leads|rfqs|quotations|products|renewals|orders|invoices|payments|tickets|tasks|message_templates|email_messages|announcements|proformas|obfs|purchase_orders)\?/;
 const UNDO_RPC = /\/rest\/v1\/rpc\/(merge_leads|assign_leads|undo_import)\b/;
 // look-ups sent as POST: they are not "my change", so they must not hide a teammate's live update
-const READ_RPC = /\/rest\/v1\/rpc\/(mail_status|dashboard_stats|calls_report|stale_locks|recent_changes|public_branding|product_costs|lock_bans|lead_quality|lead_cities|heartbeat|find_duplicates|dup_groups|lead_dupes|rfq_dupes|customer_sales|email_report|daily_report|banner_team_status|badge_counts)\b/;
+const READ_RPC = /\/rest\/v1\/rpc\/(mail_status|dashboard_stats|dashboard_all|orders_page|overture_status|session_alive|calls_report|stale_locks|recent_changes|public_branding|product_costs|lock_bans|lead_quality|lead_cities|heartbeat|find_duplicates|dup_groups|lead_dupes|rfq_dupes|customer_sales|email_report|daily_report|banner_team_status|badge_counts)\b/;
 // server / internet trouble: a read is tried again (twice, after 1.2 s and 3 s) before it fails; a write is never
 // repeated (it could land twice). Every failure / recovery is announced ("crm:net") → the app shows a banner.
 const NET = { down: false, since: 0 };

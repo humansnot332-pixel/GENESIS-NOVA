@@ -116,7 +116,9 @@ export function watchSession(onKicked) {
     catch { /* offline — try again later */ } finally { checking = false; }
   };
   setInterval(check, 60e3);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
-  addEventListener("focus", check);
+  // 2 s later: the page the person opens first gets its data first (an ended session gets nothing from the database anyway)
+  const soon = () => { if (!document.hidden) setTimeout(check, 2000); };
+  document.addEventListener("visibilitychange", soon);
+  addEventListener("focus", soon);
 }
 export const KICK_KEY = "crm_kicked";
