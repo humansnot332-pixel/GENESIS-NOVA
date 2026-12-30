@@ -3,7 +3,27 @@
 //  8 IT-themed scenes; the Admin picks one in Company settings.
 //  Respects "reduce motion": draws one still frame instead.
 // =====================================================================
+// "supernova" is a real video (login/nova.mp4, on phones the smaller nova-m.mp4), the others are drawn below
+export const SCENES = ["supernova", "network", "circuit", "globe", "server", "radar", "laptop", "hex", "fiber"];
 export const MODES = ["network", "circuit", "globe", "server", "radar", "laptop", "hex", "fiber"];
+
+// the video: the still picture shows at once, the film starts over it. "Reduce motion" or data saver = only the picture.
+let filmAt = 0;                         // a language change draws the page again → the film goes on from the same moment
+export function startLoginVideo(v) {
+  const f = "login/nova" + (matchMedia("(max-width: 860px)").matches ? "-m" : "");
+  if (!v.poster) v.poster = f + ".webp";
+  v.muted = true;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData) {
+    v.addEventListener("loadedmetadata", () => { if (filmAt) v.currentTime = filmAt; }, { once: true });
+    v.src = f + ".mp4";
+    v.play().catch(() => { /* the phone blocks films (low battery): the picture stays */ });
+  }
+  return {
+    surge: () => { v.playbackRate = 3; v.parentElement.classList.add("surge"); },
+    // off = another background was chosen: end the download too. After a login the film just runs on until the CRM is drawn.
+    stop: (off) => { filmAt = v.currentTime || 0; if (off) { v.pause(); v.removeAttribute("src"); v.load(); } },
+  };
+}
 
 export function startLoginFx(cv, initialMode = "network") {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

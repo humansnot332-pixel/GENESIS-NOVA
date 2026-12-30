@@ -10,7 +10,7 @@ import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as TM from "./teams.js";
 import { openHandover, startOutlookAutoSync, outlookConnect, gmailSetup, outlookReady } from "./comms.js";
-import { MODES as FX_MODES } from "./login-fx.js";
+import { SCENES } from "./login-fx.js";
 import * as SF from "./safety.js";
 import { VIEWS, rolePages, PAGEABLE, TITLES, $$, $, ACT, pwOk, softRefresh, refreshBadges, doUndo, TAGLINES, FX_NAMES, root, enquiryShareHtml, openLead, wireEnquiryShare } from "./main.js";
 
@@ -518,20 +518,20 @@ function wireBannerCard(el) {
 }
 
 function brandCard(b, ro) {
-  const cur = b.login_animation || "server", tg = b.tagline || TAGLINES[0], custom = !TAGLINES.includes(tg);
+  const cur = b.login_scene || "supernova", tg = b.tagline || TAGLINES[0], custom = !TAGLINES.includes(tg);
   return `<div class="card sec" style="max-width:860px"><div class="card-h"><h3>🎬 ${L("Login screen", "Login screen")}</h3></div><div class="card-b">
     <fieldset ${ro ? "disabled" : ""} style="border:0;padding:0;margin:0"><div class="grid2">
-      <div><label class="f">${L("Animation", "Animation")}</label><select class="input" id="brA">${FX_MODES.map((k) => `<option value="${k}" ${k === cur ? "selected" : ""}>${h(FX_NAMES[k])}</option>`).join("")}</select></div>
+      <div><label class="f">Background</label><select class="input" id="brA">${SCENES.map((k) => `<option value="${k}" ${k === cur ? "selected" : ""}>${h(FX_NAMES[k])}</option>`).join("")}</select></div>
       <div><label class="f">Tagline</label><select class="input" id="brT">${TAGLINES.map((t) => `<option ${t === tg ? "selected" : ""}>${h(t)}</option>`).join("")}<option value="__c" ${custom ? "selected" : ""}>${L("Apni likho…", "Write your own…")}</option></select>
         <input class="input" id="brC" maxlength="80" value="${custom ? h(tg) : ""}" ${custom ? "" : "hidden"} style="margin-top:8px" placeholder="${h(L("Apni tagline", "Your tagline"))}"></div></div>
       ${ro ? "" : `<div class="row" style="margin-top:12px"><button class="btn primary" id="brSave">Save</button><span class="mu" style="font-size:12.5px">${L("Sabke login page pe agli baar se dikhega.", "Everyone sees it on the login page from their next visit.")}</span></div>`}</fieldset></div></div>`;
 }
-function wireBrandCard(el) {
+function wireBrandCard(el, b) {
   $("#brT", el)?.addEventListener("change", (e) => { $("#brC", el).hidden = e.target.value !== "__c"; });
   $("#brSave", el)?.addEventListener("click", (e) => busy(e.target, async () => {
     const t = $("#brT", el).value === "__c" ? $("#brC", el).value.trim() : $("#brT", el).value;
     if (!t) return toast(L("Tagline likho", "Write a tagline"), true);
-    const v = { login_animation: $("#brA", el).value, tagline: t.slice(0, 80) };
+    const sc = $("#brA", el).value, v = { login_scene: sc, login_animation: sc === "supernova" ? b.login_animation || "server" : sc, tagline: t.slice(0, 80) };
     const { error } = await sb.from("settings").upsert({ key: "branding", value: v, updated_by: S.me.id, updated_at: new Date().toISOString() });
     if (error) throw error;
     try { localStorage.setItem("crm_brand", JSON.stringify(v)); } catch { /* ignore */ }

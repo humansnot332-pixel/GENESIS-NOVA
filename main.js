@@ -36,8 +36,10 @@ const $ = (s, r = document) => r.querySelector(s);
 // ---------- brand ----------
 const APP = "Genesis Nova";
 const STAR = `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="nvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset=".6" stop-color="#7cc4ff"/><stop offset="1" stop-color="#fbbf24"/></linearGradient></defs><path fill="url(#nvg)" d="M16 1.5c1.1 7.4 3.4 11.6 14.5 14.5C19.4 18.9 17.1 23.1 16 30.5 14.9 23.1 12.6 18.9 1.5 16 12.6 13.1 14.9 8.9 16 1.5z"/></svg>`;
+// the name as a logo: the O of NOVA is a ring with the star inside (login page + sidebar)
+const WORD = `<span aria-hidden="true">GENESIS</span> <span class="nw" aria-hidden="true">N<svg class="nring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><g transform="translate(40 40) scale(1.300) translate(-16 -16)"><path class="nstar" d="M16 1.5c1.1 7.4 3.4 11.6 14.5 14.5C19.4 18.9 17.1 23.1 16 30.5 14.9 23.1 12.6 18.9 1.5 16 12.6 13.1 14.9 8.9 16 1.5z"/></g></svg>VA</span>`;
 const TAGLINES = ["From first call to final invoice.", "Smart IT. Smarter sales.", "Every lead. Every device. One place.", "Powering the people who power IT."];
-const FX_NAMES = { network: "Live IT network", circuit: "Circuit board", globe: "Connected globe", server: "Data centre fly-through", radar: "Security radar", laptop: "Exploded laptop", hex: "Hex mesh", fiber: "Fiber optic" };
+const FX_NAMES = { supernova: "Supernova (real video)", network: "Live IT network", circuit: "Circuit board", globe: "Connected globe", server: "Data centre fly-through", radar: "Security radar", laptop: "Exploded laptop", hex: "Hex mesh", fiber: "Fiber optic" };
 const EYE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 let fx = null;
 const brandCache = () => { try { return JSON.parse(localStorage.getItem("crm_brand") || "{}"); } catch { return {}; } };
@@ -93,14 +95,16 @@ const langSwitch = () => `<div class="langsw" role="group" aria-label="Language"
 function renderLogin(mode = "login", msg = "") {
   loginMode = mode;
   stopApp();
-  const bc = brandCache(), tag = bc.tagline || TAGLINES[0];
+  const bc = brandCache(), tag = bc.tagline || TAGLINES[0], small = matchMedia("(max-width: 860px)").matches;
+  let scene = bc.login_scene || "supernova";
   root.innerHTML = `
-  <div class="auth nova-auth">
+  <div class="auth nova-auth${scene === "supernova" ? " nv-sky" : ""}">
+    <div class="auth-sky" aria-hidden="true"><video muted loop playsinline disablepictureinpicture tabindex="-1" ${scene === "supernova" ? `poster="login/nova${small ? "-m" : ""}.webp"` : ""}></video></div>
     <div class="auth-art">
       <canvas id="authFx" aria-hidden="true"></canvas>
       <div class="auth-brand">
-        <div class="row" style="gap:12px"><div class="nlogo">${STAR}</div><span class="eyebrow">Genesis Infoserve</span></div>
-        <h1 class="nword">GENESIS <span>NOVA</span></h1>
+        <span class="eyebrow">Genesis Infoserve</span>
+        <h1 class="nword" aria-label="Genesis Nova">${WORD}</h1>
         <p class="ntag" id="authTag">${h(tag)}</p>
         ${festLoginHtml()}
         <p class="nsub">${L("Leads, RFQs, quotations, orders aur support — poori Genesis team ka ek workspace.", "Leads, RFQs, quotations, orders and support — one workspace for the whole Genesis team.")}</p>
@@ -137,12 +141,19 @@ function renderLogin(mode = "login", msg = "") {
   const err = (m) => { $("#err").textContent = m; };
   fx?.stop(); fx = null;
   wireFestLogin(root);                    // festival days: a festive line + a few particles on the login art
-  const cv = $("#authFx");
-  if (cv) import("./login-fx.js").then(({ startLoginFx }) => { if (!cv.isConnected || fx) return; try { fx = startLoginFx(cv, bc.login_animation || "server"); } catch { /* old browser: static background */ } }).catch(() => {});
+  // the background: the supernova video, or one of the drawn animations (Company settings → Login screen)
+  const box = $(".nova-auth"), setScene = (m) => {
+    scene = m; fx?.stop(true); fx = null; box.classList.toggle("nv-sky", m === "supernova");
+    import("./login-fx.js").then((M) => {
+      if (!box.isConnected || fx || scene !== m) return;
+      try { fx = m === "supernova" ? M.startLoginVideo(box.querySelector(".auth-sky video")) : M.startLoginFx($("#authFx"), m); } catch { /* old browser: a still background */ }
+    }).catch(() => {});
+  };
+  setScene(scene);
   (brandP ||= sb.rpc("public_branding").then((r) => r, () => ({}))).then(({ data }) => {
     if (!data) return;
     try { localStorage.setItem("crm_brand", JSON.stringify(data)); } catch { /* ignore */ }
-    if (data.login_animation && data.login_animation !== (bc.login_animation || "server")) fx?.setMode(data.login_animation);
+    if (box.isConnected && data.login_scene && data.login_scene !== scene) setScene(data.login_scene);
     const t = $("#authTag"); if (t && data.tagline) t.textContent = data.tagline;
   }, () => {});
   $("#eye")?.addEventListener("click", () => { const p = $("#pw"); p.type = p.type === "password" ? "text" : "password"; });
@@ -493,7 +504,7 @@ function renderShell() {
   root.innerHTML = `
   <div class="app">
     <aside class="side" id="side">
-      <div class="brand"><div class="logo nlogo-s">${STAR}</div><div><b class="bword">GENESIS NOVA</b><small>by Genesis Infoserve</small></div></div>
+      <div class="brand"><div class="logo nlogo-s">${STAR}</div><div><b class="bword" role="img" aria-label="Genesis Nova">${WORD}</b><small>by Genesis Infoserve</small></div></div>
       <nav class="nav" aria-label="Main">
         ${navHtml()}
       </nav>

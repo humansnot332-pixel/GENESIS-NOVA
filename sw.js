@@ -1,6 +1,6 @@
 // Genesis CRM service worker — makes the app installable and opens the shell offline.
 // Data (Supabase) is never cached: every API call always goes to the network.
-const CACHE = "gnova-v375";
+const CACHE = "gnova-v376";
 // the 32 MB video engine (ffmpeg/) lives in its own cache, kept across deploys — it never changes with the CRM
 const ENGINE = "gnova-ffmpeg-0.12.10";
 const SHELL = ["./", "index.html", "styles.css", "main.js", "core.js", "comms.js", "biz.js", "login-fx.js", "import.js", "legacy.js", "i18n.js", "data.js", "config.js", "rte.js", "obf.js", "vpo.js", "files.js", "push.js", "qcheck.js", "qpdf.js", "qpick.js", "lprod.js", "renup.js", "catimp.js", "erpitems.js", "sales.js", "proforma.js", "datebar.js", "daysum.js", "taskalert.js", "tour.js", "welcome.js", "hr.js", "pg-quotes.js", "pg-admin.js", "pg-profile.js", "pcard.js", "teams.js", "fx.js", "autodesk.js", "avatars.js", "logins.js", "attendance.js", "rules.js", "pcb.js", "pcparts.js", "pcrates.js", "launch.js", "stxl.js", "oxl.js", "tally.js", "safety.js", "appoff.js", "ovt.js", "find.js", "chat.js", "adsk.js", "lsearch.js", "fest.js", "qtpl.js", "qtpl.css", "rsales.js", "qxl.js", "festui.js",
@@ -22,6 +22,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.endsWith("quote.html") || /\/(rest|auth|functions|storage|realtime)\/v1\//.test(u.pathname)) return;
+  if (/\.mp4$/.test(u.pathname)) return;   // the login film: the browser asks for it in parts (iPhone needs that), so it goes straight to the server
   const page = e.request.mode === "navigate" || /\/(index\.html)?$/.test(u.pathname);
   e.respondWith(caches.open(/\/ffmpeg\//.test(u.pathname) ? ENGINE : CACHE).then(async (c) => {
     const cached = await c.match(e.request, { ignoreSearch: !page });
