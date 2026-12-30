@@ -335,6 +335,16 @@ async function bannerB64() {
 }
 const graphAddrs = (s) => String(s || "").split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).map((address) => ({ emailAddress: { address } }));
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// Graph's own link to a draft opens it for READING (one more click on ✏️ before it can be sent). This one opens the same draft in the
+// compose window: To, CC, text, PDF ready and the Send button there. The id comes from Graph's link (its API id is written differently).
+export function olCompose(link) {
+  try {
+    const u = new URL(link), id = u.searchParams.get("ItemID") || (u.search.match(/[?&]itemid=([^&]+)/i) || [])[1];
+    if (!id || !/^outlook\.(office|office365|live)\.com$/.test(u.hostname)) return link;
+    const e = encodeURIComponent(u.searchParams.get("ItemID") ? id.replace(/ /g, "+") : decodeURIComponent(id));
+    return `${u.origin}/mail/deeplink/compose/${e}?ItemID=${e}&exvsurl=1`;
+  } catch { return link; }
+}
 const olErr = (code, msg) => Object.assign(new Error(msg || code), { code });
 // v349 · how can the draft be made right now?  "srv" = by the server (company app, nobody logs in) · "me" = this browser's Microsoft login
 //        works · "login" = one click of Microsoft login is needed first. Asked as soon as a mail is opened, so Send never finds out too late.
@@ -390,14 +400,14 @@ async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkLis
   // the login window and the draft's tab can't both open from one click: login first when it is needed
   const login = olSt === "login";
   const w = login ? null : window.open("", "_blank");
-  try { if (w) { w.document.title = "Outlook draft…"; w.document.body.innerHTML = `<div style="font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:22vh auto;text-align:center;color:#334">⏳ <b>${L("Outlook draft ban raha hai…", "Making your Outlook draft…")}</b><br><span style="color:#667">${L("CC, PDF, banner aur signature ke saath. Bas 2-3 second…", "With CC, PDF, banner and signature. Just 2-3 seconds…")}</span></div>`; } } catch { /* ignore */ }
+  try { if (w) { w.document.title = "Outlook…"; w.document.body.innerHTML = `<div style="font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:22vh auto;text-align:center;color:#334">⏳ <b>${L("Outlook khul raha hai…", "Opening Outlook…")}</b><br><span style="color:#667">${L("Mail CC, PDF, banner aur signature ke saath taiyaar ho rahi hai. 2-3 second, phir seedha Send dabao.", "Your mail is being prepared with CC, PDF, banner and signature. 2-3 seconds, then just press Send.")}</span></div>`; } } catch { /* ignore */ }
   try {
     let token = null;
     if (login) {
       say(L("Microsoft login…", "Microsoft login…"));
       try { token = await graphToken(true, MAIL_RW, { popup: true }); } catch (e) { throw olErr(/popup_window_error|empty_window/.test(e?.errorCode || "") ? "popup" : "nologin", e?.errorMessage || e?.message); }
     }
-    say(L("Draft ban raha hai…", "Making the draft…"));
+    say(L("Outlook khul raha hai…", "Opening Outlook…"));
     let a = null;
     if (attNow()) { try { a = await attNow(); } catch { try { a = await attRe(); } catch { throw olErr("pdf"); } } }
     let img = bannerOn() ? await bannerB64() : null;
@@ -407,13 +417,14 @@ async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkLis
     const files = img ? [{ name: "geninfo-banner." + (img.type.split("/")[1] || "png"), contentType: img.type, contentBytes: img.data, isInline: true, contentId: "gnbanner" }] : [];
     if (a && !big) files.push({ name: a.name, contentType: "application/pdf", contentBytes: await blobB64(a.blob) });
     const d = await olMake({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: wantReceipt(tr, parts), files }, token);
-    logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track: tr, thread: bulk ? null : d.conversationId || opts.reply?.thread_id || null }).catch(fail);
+    logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track: tr, thread: bulk ? null : d.conversationId || opts.reply?.thread_id || null, link: d.webLink }).catch(fail);
+    const url = olCompose(d.webLink);
     if (big) attachByHand(attNow());
-    if (w && !w.closed) { w.location.href = d.webLink; if (m.isConnected) closeModal(); return; }
-    if (openTab(d.webLink)) { if (m.isConnected) closeModal(); return; }
+    if (w && !w.closed) { w.location.href = url; if (m.isConnected) closeModal(); return; }
+    if (openTab(url)) { if (m.isConnected) closeModal(); return; }
     // the browser wants a fresh click to open a tab
-    if (!m.isConnected) return toastAction(L("✔ Outlook draft ready", "✔ Outlook draft ready"), L("Kholo", "Open"), () => openTab(d.webLink), 30000);
-    box.innerHTML = `<div class="banner ol-ok"><div>✅ <b>${L("Draft ready hai", "The draft is ready")}</b> — ${L("CC, PDF, banner, signature sab ke saath", "with CC, PDF, banner and signature")}</div><a class="btn primary" id="olOpen" href="${h(d.webLink)}" target="_blank" rel="noopener noreferrer">📨 ${L("Draft kholo", "Open the draft")}</a></div>`;
+    if (!m.isConnected) return toastAction(L("✔ Mail Outlook mein ready hai", "✔ Your mail is ready in Outlook"), L("Kholo", "Open"), () => openTab(url), 30000);
+    box.innerHTML = `<div class="banner ol-ok"><div>✅ <b>${L("Mail ready hai", "The mail is ready")}</b> — ${L("CC, PDF, banner, signature sab ke saath", "with CC, PDF, banner and signature")}</div><a class="btn primary" id="olOpen" href="${h(url)}" target="_blank" rel="noopener noreferrer">📨 ${L("Outlook mein kholo", "Open in Outlook")}</a></div>`;
     $("#olOpen", m).addEventListener("click", () => setTimeout(() => m.isConnected && closeModal(), 300)); $("#olOpen", m).focus();
     $$("[data-send]", m).forEach((x) => { x.hidden = true; });
   } catch (e) {
@@ -460,8 +471,8 @@ function outlookTip(m) {
   const t = box.querySelector("span"); box.querySelector("button")?.remove(); box.classList.remove("ok");
   if (!outlookReady()) { t.innerHTML = L("Outlook mein banner + open tracking ke liye Admin ek baar <b>Outlook setup</b> kare (Company settings).", "For the banner and open tracking in Outlook, an Admin does the <b>Outlook setup</b> once (Company settings)."); return; }
   if (!olSt) { t.textContent = L("Outlook check ho raha hai…", "Checking Outlook…"); olWarm().then((v) => { if (v && m.isConnected && olSt) outlookTip(m); }, () => {}); return; }
-  if (olSt !== "login") { box.classList.add("ok"); t.textContent = L("✔ Outlook ready — draft CC, PDF, banner aur signature ke saath khulega.", "✔ Outlook is ready — the draft opens with CC, PDF, banner and signature."); return; }
-  t.innerHTML = L("Microsoft login chahiye — <b>ek click</b>, phir draft poora banega.", "Microsoft login needed — <b>one click</b>, then the draft is complete.");
+  if (olSt !== "login") { box.classList.add("ok"); t.textContent = L("✔ Outlook ready — seedha Send wala page khulega, CC, PDF, banner aur signature ke saath.", "✔ Outlook is ready — the Send page opens directly, with CC, PDF, banner and signature."); return; }
+  t.innerHTML = L("Microsoft login chahiye — <b>ek click</b>, phir seedha Send wala page khulega.", "Microsoft login needed — <b>one click</b>, then the Send page opens directly.");
   const b = document.createElement("button"); b.type = "button"; b.className = "btn sm primary"; b.textContent = "🔑 " + L("Login", "Log in");
   b.onclick = () => busy(b, async () => { await graphToken(true, MAIL_RW, { popup: true }); $("#cFallback", m).innerHTML = ""; outlookTip(m); }); box.append(b);
 }
@@ -884,9 +895,9 @@ export async function openComposer(opts) {
 //  says "yes, sent" — asked once when they come back to the CRM tab.
 // ---------------------------------------------------------------------
 let askSent = null;
-function askSentLater(ids, subject, many) {
+function askSentLater(ids, subject, many, link = null) {
   if (!ids.length) return;
-  askSent = { ids, subject, many, at: Date.now() };
+  askSent = { ids, subject, many, link, at: Date.now() };
   if (askSentLater.on) return; askSentLater.on = true;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || !askSent || Date.now() - askSent.at < 4000) return;
@@ -901,6 +912,7 @@ async function confirmSent(a) {
   if (!yes) {
     // remembered: opening your own draft again no longer counts as "the customer opened it" (migration 140)
     sb.rpc("mail_not_sent", { p_ids: a.ids }).then(({ error }) => error && console.warn(error));
+    if (a.link) return toastAction(L("📝 Draft mein rakha. Outlook mein mail nahi khuli?", "📝 Kept as a draft. Did the mail not open in Outlook?"), L("Mail kholo", "Open the mail"), () => openTab(a.link), 20000);
     return toast(L("📝 Draft mein rakha — Inbox → Sent → “Confirm karo” se baad mein bata sakte ho", "📝 Kept as a draft — confirm it later in Inbox → Sent → “To confirm”"));
   }
   await markSent(a.ids);
@@ -911,7 +923,7 @@ async function markSent(ids) {
   toast(L("✉️ Sent mein daal diya", "✉️ Marked as sent")); HOOK.softRefresh(); HOOK.refreshBadges();
 }
 
-async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread = null }) {
+async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread = null, link = null }) {
   const { lead, rfq, bulk, reply } = opts;
   let rows;
   if (bulk) rows = bulkList.map((l) => ({ direction: "out", lead_id: l.id, counterpart: l.email, subject, body: text, provider, template_id: tplId, bulk: true }));
@@ -934,7 +946,7 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
     if (error) throw error;
     (got || []).forEach((x) => ids.push(x.id));
   }
-  askSentLater(ids, subject, bulk ? rows.length : 0);
+  askSentLater(ids, subject, bulk ? rows.length : 0, link);
   if (lead && !bulk && canWork(lead)) {
     const upd = {};
     if (!lead.email && toList[0]) upd.email = toList[0];
