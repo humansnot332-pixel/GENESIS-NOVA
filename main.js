@@ -1305,7 +1305,7 @@ const leadBundle = (id) => Promise.all([
   sb.from("activities").select("*").eq("lead_id", id).order("created_at", { ascending: false }).limit(100),
   sb.from("tasks").select("*").eq("lead_id", id).eq("done", false).order("due_at"),
   sb.from("lock_history").select("*").eq("entity", "lead").eq("entity_id", id).order("at", { ascending: false }).limit(30),
-  sb.from("email_messages").select("id, direction, counterpart, subject, snippet, intent, created_at, user_id").eq("lead_id", id).order("created_at", { ascending: false }).limit(20),
+  sb.from("email_messages").select("id, direction, counterpart, subject, snippet, intent, created_at, user_id").eq("lead_id", id).is("dropped_at", null).order("created_at", { ascending: false }).limit(20),
   sb.from("lead_lines").select("id, line, owner_id, lock_until, locked_at").eq("lead_id", id).order("id"),
 ]);
 let nextPre = null;      // { id, p, at } the next queue lead, already loading
@@ -2254,7 +2254,7 @@ function rfqForm(r) {
   const outreach = async (channel) => { if (!(await ensureWork("rfq", r))) return; openComposer({ channel, rfq: r, onSent: () => S.route === "rfqs" && softRefresh() }); };
   // last mails sent for this RFQ — and whether the customer opened them
   if (!isNew) sb.from("email_messages").select("id, subject, created_at, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at")
-    .eq("rfq_id", r.id).eq("direction", "out").order("created_at", { ascending: false }).limit(3).then(({ data }) => {
+    .eq("rfq_id", r.id).eq("direction", "out").is("dropped_at", null).order("created_at", { ascending: false }).limit(3).then(({ data }) => {
       const box = $("#rfMails", m); if (!box || !data?.length) return;
       box.innerHTML = `<div class="card" style="padding:8px 12px;margin:10px 0 0">${data.map((e) => `<div class="row" style="gap:6px;font-size:12.5px;padding:3px 0;flex-wrap:nowrap">📧 <span class="mu" style="white-space:nowrap">${h(ago(e.created_at))}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(e.subject || "")}</span>${openChip(e) || `<span class="badge">${L("Bheja", "Sent")}</span>`}</div>`).join("")}</div>`;
     }, () => {});

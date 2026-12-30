@@ -918,9 +918,19 @@ async function confirmSent(a) {
   await markSent(a.ids);
 }
 async function markSent(ids) {
-  const { error } = await sb.from("email_messages").update({ sent_state: "sent" }).in("id", ids).eq("sent_state", "draft");
+  const { error } = await sb.rpc("mail_draft", { p_ids: ids, p_do: "sent" });     // mine, or a teammate's for a manager / admin (migration 237)
   if (error) return fail(error);
   toast(L("✉️ Sent mein daal diya", "✉️ Marked as sent")); HOOK.softRefresh(); HOOK.refreshBadges();
+}
+
+// "Not sent": the draft leaves the list but is not deleted — if it goes out after all, it comes back under "Sent" by itself (migration 237)
+async function dropDrafts(ids, after) {
+  const { error } = await sb.rpc("mail_draft", { p_ids: ids, p_do: "drop" }); if (error) throw error;
+  toastAction(L("✕ List se hata diya. Baad mein bhej di toh apne aap “Bheje gaye” mein aa jayegi.", "✕ Taken off the list. If it is sent later, it shows under “Sent” by itself."), L("Wapas lao", "Bring back"), async () => {
+    const { error: e } = await sb.rpc("mail_draft", { p_ids: ids, p_do: "back" }); if (e) return fail(e);
+    after(); HOOK.refreshBadges();
+  });
+  after(); HOOK.refreshBadges();
 }
 
 async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread = null, link = null }) {
@@ -1063,7 +1073,7 @@ export async function viewInbox(el, params = {}) {
   if (IB.tab === "opened") { IB.tab = "sent"; IB.sf = "opened"; }   // old "Opened" tab → Sent + filter
   const opView = IB.tab === "sent" && IB.sf === "opened";   // newest open first
   const msP = Promise.resolve(sb.rpc("mail_status"));          // runs while the list loads
-  let dq = sb.from("email_messages").select("id", { count: "exact", head: true }).eq("direction", "out").eq("sent_state", "draft");
+  let dq = sb.from("email_messages").select("id", { count: "exact", head: true }).eq("direction", "out").eq("sent_state", "draft").is("dropped_at", null);
   if (!team) dq = dq.eq("user_id", S.me.id);
   const dnP = Promise.resolve(dq).then((r) => r.count || 0, () => 0);
   // One query per tab. `ids` = fetch just these mails (the extra ones the server search found), else the latest 300 / 400.
@@ -1081,7 +1091,7 @@ export async function viewInbox(el, params = {}) {
       q = ids ? q.in("id", ids) : q.limit(300);
     } else {
       q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, cc, subject, created_at, bulk, direction, sent_state, sent_how, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at, leads(company, status, owner_id, reply_count, last_reply_at), rfqs(rfq_no, company)")
-        .eq("direction", "out");
+        .eq("direction", "out").is("dropped_at", null);
       q = opView ? q.not("opened_at", "is", null).order("last_open_at", { ascending: false }) : q.order("created_at", { ascending: false });
       if (IB.tab === "sent" && IB.sf === "unopened") q = q.not("track_token", "is", null).is("opened_at", null);
       q = ids ? q.in("id", ids) : q.limit(opView ? 200 : 400);
@@ -1178,7 +1188,7 @@ export async function viewInbox(el, params = {}) {
       <td>${r.sent_state === "draft" ? `<span class="badge" title="${h(L("CRM ne mail kholi thi — Send hua ya nahi, aap batao", "The CRM opened the mail — tell us whether it was sent"))}">📝 ${L("Draft — bheja?", "Draft — sent?")}</span>`
         : `${r.dead ? "" : openChip(r)}${r.failed.length ? `<span class="badge bad" title="${h(L("Ye address galat ya band hai: ", "This address is wrong or closed: ") + r.failed.join(", "))}">❌ ${L("Nahi pahuncha", "Not delivered")}: ${h(r.failed.join(", "))}</span> ` : ""}${r.replied ? `<button type="button" class="badge good" data-ans="${r.replied.id}" title="${h(L("Reply kholo", "Open the reply"))}">✅ ${L("Reply aaya", "Replied")}</button>` : r.dead ? "" : r.other ? `<span class="badge" title="${h(L("Customer ne is mail par nahi, aapki doosri mail par jawab diya", "The customer answered another mail of yours, not this one"))}">💬 ${L("Doosri mail par jawab", "Answered another mail")}</span>` : r.age >= 3 ? `<span class="badge warn">⏳ ${Math.floor(r.age)} din, no reply</span>` : '<span class="badge">Waiting</span>'}`}</td>
       ${team ? `<td class="sub">${h(userName(r.user_id))}</td>` : ""}
-      <td>${r.sent_state === "draft" ? (r.user_id === S.me.id || isAdmin() ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-snt="${r.id}">✓ ${L("Bhej diya", "Sent")}</button><button class="btn sm ghost" data-sdel="${r.id}" title="${h(L("Nahi bheja — list se hatao", "Not sent — remove it"))}">✕ ${L("Nahi bheja", "Not sent")}</button></span>` : "")
+      <td>${r.sent_state === "draft" ? (r.user_id === S.me.id || isAdmin() ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-snt="${r.id}">✓ ${L("Bhej diya", "Sent")}</button><button class="btn sm ghost" data-sdel="${r.id}" title="${h(L("Nahi bheja — list se hatao. Baad mein bhej di toh apne aap “Bheje gaye” mein aa jayegi.", "Not sent — take it off the list. If it is sent later, it shows under “Sent” by itself."))}">✕ ${L("Nahi bheja", "Not sent")}</button></span>` : "")
         : `<span class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end">${r.lead_id && !r.replied && !r.dead ? `<button class="btn sm" data-fu="${r.lead_id}">Follow-up bhejo</button>` : ""}${isAdmin() ? `<button class="btn sm ghost icon danger" data-mdel="${r.id}" title="${h(L("CRM se hatao (Gmail / Outlook mein rahega)", "Remove from the CRM (stays in Gmail / Outlook)"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</span>`}</td></tr>`;
   }
   function tableHtml() {
@@ -1210,8 +1220,7 @@ export async function viewInbox(el, params = {}) {
   $("#ibAllDel", el)?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
     const ids = myDrafts(); if (!ids.length) return;
     if (!(await confirmBox(L(`${ids.length} draft list se hatane hain? (Ye bheji nahi gayi thi)`, `Remove ${ids.length} draft(s) from the list? (They were not sent)`), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
-    const { error } = await sb.from("email_messages").delete().in("id", ids).eq("sent_state", "draft"); if (error) throw error;
-    toast(L("Hata diye", "Removed")); viewInbox(el); }));
+    await dropDrafts(ids, () => el.isConnected && S.route === "inbox" && viewInbox(el)); }));
   $("#ibF", el)?.addEventListener("change", (e) => { IB.f = e.target.value; viewInbox(el); });
   $("#ibSF", el)?.addEventListener("change", (e) => { IB.sf = e.target.value; viewInbox(el); });
   // search box: instant local filter, then the server for older mails / mail text
@@ -1300,8 +1309,7 @@ export async function viewInbox(el, params = {}) {
       toast(L("🗑 Mail CRM se hata di", "🗑 Mail removed from the CRM")); viewInbox(el); }); });
     $$("[data-snt]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => { await markSent([+b.dataset.snt]); viewInbox(el); }); });
     $$("[data-sdel]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); busy(b, async () => {
-      const { error } = await sb.from("email_messages").delete().eq("id", +b.dataset.sdel).eq("sent_state", "draft"); if (error) throw error;
-      toast(L("Hata diya", "Removed")); viewInbox(el); }); });
+      await dropDrafts([+b.dataset.sdel], () => el.isConnected && S.route === "inbox" && viewInbox(el)); }); });
     $$("[data-ib]", el).forEach((d) => d.onclick = () => { $$(".ib-item", el).forEach((x) => x.classList.remove("on")); d.classList.add("on"); d.classList.remove("unread"); IB.open = d.dataset.ib; history.replaceState(history.state, "", "#/inbox/" + d.dataset.ib); readMail(+d.dataset.ib, $("#ibRead", el), () => viewInbox(el, { id: d.dataset.ib })); });
     $$("[data-ans]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); IB.tab = "replies"; IB.f = "open"; IB.q = ""; viewInbox(el, { id: b.dataset.ans }); });
     $$("[data-fu]", el).forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await followupFor(+b.dataset.fu); });
@@ -1396,13 +1404,13 @@ async function sentFor(r) {
     if (data) return data;
   }
   if (r.thread_id) {
-    const { data } = await sb.from("email_messages").select(OUT_COLS).eq("direction", "out").eq("thread_id", r.thread_id)
+    const { data } = await sb.from("email_messages").select(OUT_COLS).eq("direction", "out").is("dropped_at", null).eq("thread_id", r.thread_id)
       .lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(1);
     if (data?.[0]) return data[0];
   }
   const b = baseSubj(r.subject);
   if (!b || (!r.lead_id && !r.rfq_id)) return null;
-  let q = sb.from("email_messages").select(OUT_COLS).eq("direction", "out").lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(20);
+  let q = sb.from("email_messages").select(OUT_COLS).eq("direction", "out").is("dropped_at", null).lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(20);
   q = r.lead_id ? q.eq("lead_id", r.lead_id) : q.eq("rfq_id", r.rfq_id);
   const { data } = await q;
   return (data || []).find((x) => baseSubj(x.subject) === b) || null;
