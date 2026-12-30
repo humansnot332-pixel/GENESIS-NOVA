@@ -219,6 +219,7 @@ function warmPages() {
     if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
     const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
   }, i * 120));
+  setTimeout(() => ["html2canvas.min.js", "jspdf.umd.min.js"].forEach((f) => fetch(f, { priority: "low" }).catch(() => {})), 12e3);      // the PDF libraries: once per device (sw.js keeps them)
   (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(go, { timeout: 6000 });
 }
 function stopApp() {
@@ -831,6 +832,7 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => loadAnnouncement())
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => badgesSoon(700))   // only my chats arrive (row rules)
     .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
+      if (["quote_layout", "company"].includes(p.new?.key)) S.settings[p.new.key] = p.new.value;      // the PDFs are drawn here: the new design / company details count at once
       if (p.new?.key === "app_off") { S.settings.app_off = p.new.value; return showOff(); }
       if (!["erp_access", "privacy"].includes(p.new?.key || p.old?.key)) return;
       accessKey = null; accessChanged(p.new?.updated_by !== S.me.id);

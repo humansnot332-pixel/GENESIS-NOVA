@@ -83,6 +83,8 @@
   /* shared bits the quotation page has globally but the CRM does not */
   .tq pre { white-space:pre-wrap; font:inherit; margin:0 } .tq [hidden] { display:none !important }
   .tq .rich p { margin:0 0 6px } .tq .rich ol, .tq .rich ul { margin:0 0 6px; padding-left:22px } .tq .rich li { margin:2px 0 }
+  /* the same on the customer's page and inside the CRM (each has its own .rich rules) */
+  .tq .rich { line-height:1.55 } .tq .rich h3 { font-size:16px; margin:10px 0 6px } .tq .rich th, .tq .rich td { min-width:0 } .tq .rich hr { margin:.5em 0; border-top-color:#dfe2e7 } .tq .rich a { color:#2563eb; text-decoration:underline }
   .tq .rich table { width:auto; margin:6px 0 10px } .tq .rich th, .tq .rich td { border:1px solid #c9ced6; padding:6px 8px }
   .tq .t-ref { margin:0 0 16px; padding:10px 14px; border-left:4px solid #8a8d93; background:#fafafa; font-size:14px }
   .tq b, .tq strong { font-weight:700 } .tq img { max-width:none }

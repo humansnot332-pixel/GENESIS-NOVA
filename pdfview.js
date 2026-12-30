@@ -36,6 +36,7 @@
     if (e.origin !== location.origin || !e.data || e.data.type !== "gn-pdf") return;
     show(e.data.buf, e.data.name);
   });
+  try { if (window.opener) window.opener.postMessage({ type: "gn-pdf-ready" }, location.origin); } catch (e) { /* the CRM looks by itself too */ }
   // nothing came (the CRM tab was closed / it failed there): say so instead of spinning for ever
   setTimeout(function () {
     if (shown) return;

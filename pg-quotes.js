@@ -6,7 +6,7 @@ import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange 
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
 import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote, amcEnd } from "./biz.js";
-import { saveBlob, elementToPdf, htmlToPdf, pdfTab, showPdf } from "./qpdf.js";
+import { saveBlob, elementToPdf, htmlToPdf, pdfTab, showPdf, pdfWarm } from "./qpdf.js";
 import { ensureWork, openComposer } from "./comms.js";
 import * as FX from "./fx.js";
 import { STATE_NAMES, phoneOk, cleanPhone, canonState, gstinInfo, checkQuote } from "./qcheck.js";
@@ -1008,6 +1008,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
   const saveSig = () => JSON.stringify([q.items, q.to_party, q.terms_html, q.annexure_html, q.note_customer, q.quote_date, q.validity_days, q.payment_terms, q.delivery, q.ref, q.site, q.amc, q.round_off, q.show_optional, !!q.festive_off], (k, v) => (k[0] === "_" ? undefined : v));
   let savedSig = null;
   if (q.id) requestAnimationFrame(() => { try { syncAll(); savedSig = saveSig(); } catch { /* editor closed */ } });
+  if (q.id) (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(pdfWarm);      // a saved quotation is open → the PDF code is ready before Print is pressed
   // closing by mistake: a new quotation = anything typed; a saved one = something really changed since it was opened
   if (q.id) m._dirty = () => { if (locked || savedSig == null) return false; syncAll(); return saveSig() !== savedSig; };
   // a quotation that has gone to the customer (sent / won / lost, or a PDF / link was made) is locked:
@@ -1039,10 +1040,15 @@ async function quoteEditor(q0, { pf = null } = {}) {
       try {
         // only a print / a look: the quotation stays a draft (still editable) — it is "sent" once it really goes
         // (mail / WhatsApp / link), or when the customer opens the link printed on the PDF
-        const { data: token, error } = await sb.rpc("share_quote", { p_id: q.id, p_mail: true });
+        // (my own quotation that has its link already: nothing to ask the server, the PDF is drawn right here)
+        const known = officeLayout() && q.share_token && q.owner_id === S.me.id;
+        const link = known ? Promise.resolve({ data: q.share_token }) : sb.rpc("share_quote", { p_id: q.id, p_mail: true }).then((r) => r);
+        const made = known || (officeLayout() && q.owner_id) ? quotePdf(q, "#" + (q.share_token || "new")) : null;      // drawn while the server answers
+        made?.catch(() => {});
+        const { data: token, error } = await link;
         if (error) throw error;
         if (!q.share_token) { q.share_token = token; const t = $(".qtrack", m); if (t) t.outerHTML = quoteTrackHtml(q); }
-        const a = await quotePdf(q, "#" + token);
+        const a = await (made || quotePdf(q, "#" + token));
         tab.show(a.blob, a.name);
         toast(L("📄 PDF naye tab mein khula — wahan Download / Print hai.", "📄 PDF opened in a new tab — Download / Print are there."), false, 5000);
       } catch (err) { tab.close(); throw err; }
@@ -1166,11 +1172,18 @@ const pdfName = (q) => {
   const its = (q.items || []).filter(prodName), first = its.find((it) => !it.opt) || its[0];
   return ([co, first ? prodName(first) : ""].filter(Boolean).join(" - ") || `Quotation ${String(q.quote_no || "draft").replace(/[\\/:*?"<>|]+/g, "-")}`) + ".pdf";
 };
-/** the quotation as a PDF that looks exactly like the customer's online page (quote.html, drawn in a hidden
- *  frame in preview mode — no view counted); the customer ticks / unticks items and the totals with GST
- *  change inside the PDF → { blob, name, pages, bytes } */
+/** the quotation as a PDF → { blob, name, pages, bytes }. The office's designs (D / F / A) are drawn right here in the CRM,
+ *  with the same code as the customer's page: no second page to load, no extra trips to the server. Only the old ERP layout
+ *  is still drawn from the customer's online page (quote.html in a hidden frame, preview mode — no view counted). */
+const PDF_COLS = "id, quote_no, quote_date, created_at, validity_days, payment_terms, delivery, ref, amc, site, note_customer, notes, note_internal, terms_html, annexure_html, round_off, show_optional, items, to_party, owner_id";
 async function quotePdf(q, link) {
   const tok = String(link || "").split("#")[1];
+  if (tok && officeLayout()) {
+    // always the SAVED quotation, never the open form (it fills empty fields with the usual terms): what the customer's page shows
+    const { data, error } = q.id ? await sb.from("quotations").select(PDF_COLS).eq("id", q.id).single() : {};
+    if (error) throw error;
+    return quotePdfPrint({ ...q, ...data });
+  }
   if (!tok) return quotePdfPrint(q);
   const W = 1040, fr = document.createElement("iframe");
   fr.className = "pdf-stage"; fr.setAttribute("aria-hidden", "true"); fr.tabIndex = -1;
@@ -1261,7 +1274,7 @@ async function tplPdf(q, L, { rep, title = "QUOTATION", noLabel, ref = "", pdfTi
     return await elementToPdf(box, { width: W, title: pdfTitle });
   } finally { stage.remove(); }
 }
-// fallback (no online link): the print layout, plain (no tick boxes for the customer)
+// the office's design; the old ERP layout has no such drawing here → the plain print layout
 async function quotePdfPrint(q) {
   const rep = await quoteRep(q), L = officeLayout();
   if (L) { const r = await tplPdf(q, L, { rep, pdfTitle: "Quotation " + (q.quote_no || "") }); return { blob: r.blob, pages: r.pages, bytes: r.blob.size, name: pdfName(q) }; }

@@ -59,6 +59,9 @@ export async function htmlToPdf(fill, opts = {}) {
   try { await fill(root); return await elementToPdf(root, { ...opts, width: A4W }); }
   finally { stage.remove(); }
 }
+// html2canvas copies the whole page before it draws one part of it: the CRM behind the document (menu, lists, the open
+// quotation) is left out of that copy — the PDF is ready in half the time and looks the same
+const onlyThis = (root) => { const body = root.ownerDocument.body; return (el) => el.parentElement === body && !el.contains(root); };
 /** an element already laid out (in this page or in an iframe), `width` CSS px wide → A4 portrait PDF */
 export async function elementToPdf(root, { title = "Document", linkSel = null, url = null, marks: markSel = null, width = A4W } = {}) {
   await loadLibs();
@@ -80,7 +83,7 @@ export async function elementToPdf(root, { title = "Document", linkSel = null, u
     const secs = [...root.querySelectorAll("[data-pdf-page]")];
     if (secs.length) return pagesPdf(root, secs, { W, Hpg, SC, title, rel, link, url, markSel });
 
-    const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W });
+    const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W, ignoreElements: onlyThis(root) });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
     pdf.setProperties({ title, creator: "Genesis Nova CRM" });
@@ -113,7 +116,9 @@ async function pagesPdf(root, secs, { W, Hpg, SC, title, rel, link, url, markSel
   // drawn inside a hidden frame (the customer's page): make the frame tall enough for the grown sections
   const fe = root.ownerDocument.defaultView?.frameElement;
   if (fe) fe.style.height = Math.ceil(root.scrollHeight + 40) + "px";
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // the new sizes count at once (reading a size makes the browser lay the page out). Never wait for a screen frame here:
+  // the PDF tab is in front by now, and a tab in the background gets no frames at all → the PDF would never come
+  void root.offsetHeight;
   const lr = link ? rel(link) : null;
   const want = markSel ? [...root.querySelectorAll(markSel)].map((el) => ({ key: el.dataset.pi != null ? "it" + el.dataset.pi : el.dataset.pk != null ? "it" + el.dataset.pk : el.dataset.tot, r: rel(el) })) : [];
   // plan the sheets first (top, height, fit) — a section too long even shrunk to MIN_FIT goes on more sheets, cut between rows
@@ -134,7 +139,7 @@ async function pagesPdf(root, secs, { W, Hpg, SC, title, rel, link, url, markSel
   const total = plan.reduce((n, x) => n + x.length, 0);
   let upto = 0;
   secs.forEach((el, i) => { upto += plan[i].length; el.querySelectorAll("[data-pgn]").forEach((t) => { t.textContent = `Page ${upto} of ${total}`; }); });
-  const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W, windowHeight: Math.ceil(root.scrollHeight) });
+  const canvas = await window.html2canvas(root, { scale: SC, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: W, windowHeight: Math.ceil(root.scrollHeight), ignoreElements: onlyThis(root) });
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
   pdf.setProperties({ title, creator: "Genesis Nova CRM" });
@@ -177,24 +182,30 @@ export function saveBlob(blob, name) {
  * No tab (blocked) → the PDF is downloaded instead.
  */
 export function pdfTab() {
-  let w = null;
+  let w = null, tick = null;
+  // the viewer says when it is ready: this tab is in the background by then, where a timer runs only once a second
+  const onMsg = (e) => { if (w && e.source === w && e.origin === location.origin && e.data?.type === "gn-pdf-ready") tick?.(); };
+  addEventListener("message", onMsg);
   try { w = window.open(new URL("pdfview.html", location.href.split("#")[0]).href, "_blank"); } catch { /* blocked */ }
   return {
     show(blob, name) {
-      if (!w || w.closed) { saveBlob(blob, name); return; }
+      if (!w || w.closed) { removeEventListener("message", onMsg); saveBlob(blob, name); return; }
       blob.arrayBuffer().then((buf) => {
-        const t0 = Date.now();
-        const tick = () => {
-          if (w.closed) return;
+        const t0 = Date.now(); let sent = false;
+        const end = () => { sent = true; removeEventListener("message", onMsg); };
+        const wait = () => {
+          if (sent) return;
+          if (w.closed) return end();
           let ready = false; try { ready = !!w.__pdfViewReady; } catch { /* not loaded yet */ }
-          if (ready) { w.postMessage({ type: "gn-pdf", name, buf }, location.origin, [buf]); return; }
-          if (Date.now() - t0 > 20000) { saveBlob(blob, name); return; }   // the viewer never loaded → the file itself
-          setTimeout(tick, 120);
+          if (ready) { end(); w.postMessage({ type: "gn-pdf", name, buf }, location.origin, [buf]); return; }
+          if (Date.now() - t0 > 20000) { end(); saveBlob(blob, name); return; }   // the viewer never loaded → the file itself
         };
-        tick();
+        tick = wait;
+        const loop = () => { wait(); if (!sent) setTimeout(loop, 120); };
+        loop();
       });
     },
-    close() { try { if (w && !w.closed) w.close(); } catch { /* ignore */ } },
+    close() { removeEventListener("message", onMsg); try { if (w && !w.closed) w.close(); } catch { /* ignore */ } },
   };
 }
 /** a PDF made after some waiting (no tab opened at the click): the viewer if the browser allows it, else a download */
