@@ -136,7 +136,7 @@ function mailBody(pi, q, hi) {
 /** the mail with the approved-items quotation attached; once it is sent the quotation is WON (proforma_sent) */
 export function proformaMail({ pi, q, lead, reply = null, rfq = null, mailAt = null, hi = false, openComposer, refresh }) {
   openComposer({ channel: "email", ...(reply ? { reply } : {}), lead, rfq: rfq || undefined,
-    draft: { body: mailBody(pi, q, hi), ...(reply ? {} : { subject: `Proforma Invoice – Quotation ${q.quote_no} – Genesis Infoserve` }) },
+    draft: { body: mailBody(pi, q, hi), ...(reply ? {} : { subject: `Proforma Invoice – Quotation ${q.quote_no}` }) },
     attach: { name: `Proforma Invoice ${q.quote_no}.pdf`, line: false, make: () => HOOK.proformaPdf(pi, q, { mailAt: pi.mail_at || mailAt || reply?.created_at || null }) },
     onSent: async () => {
       const { error } = await sb.rpc("proforma_sent", { p_id: pi.id });

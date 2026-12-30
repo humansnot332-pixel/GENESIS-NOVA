@@ -1216,7 +1216,7 @@ HOOK.quoteFollowMail = async (id) => {
   if (error) throw error;
   const day = dOnly(q.sent_at || q.quote_date || q.created_at), en = L("hi", "en") === "en";
   return shareQuote(q, "email", { attach: (url) => ({ name: pdfName(q), make: () => quotePdf(q, url) }), draft: {
-    subject: `Follow-up: Quotation ${q.quote_no} – Genesis Infoserve`,
+    subject: `Follow-up: Quotation ${q.quote_no}`,
     body: en ? `Dear Sir/Madam,\n\nThis is a gentle follow-up on our quotation **${q.quote_no}** dated ${day}${q.grand_total ? ` for **${inr(q.grand_total)}** (including GST)` : ""}. The same quotation is attached again for your ready reference.\n\nMay we know if it meets your requirement? If you need any change in the items, quantity or price, simply reply to this email and we will send a revised quotation.\n\nWe look forward to your confirmation.`
       : `Namaste Sir/Madam,\n\nHamari quotation **${q.quote_no}** (${day}${q.grand_total ? `, **${inr(q.grand_total)}** GST ke saath` : ""}) ke baare mein yaad dilana tha. Wahi quotation is mail ke saath phir se attach hai.\n\nKya ye aapki requirement ke hisaab se theek hai? Items, quantity ya price mein koi badlaav chahiye toh bas is mail ka reply karein — hum revised quotation bhej denge.\n\nAapke jawab ka intezaar rahega.` } });
 };

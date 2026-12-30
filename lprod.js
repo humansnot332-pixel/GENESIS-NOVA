@@ -112,7 +112,7 @@ export function productMessage({ channel, hinglish, stage, products }) {
     const ask = hinglish ? "Kitne users / machines chahiye, bata dijiye — best price ka quote turant bhej deta/deti hoon." : "Let me know how many users / machines you need and I'll send the best quote right away.";
     return { subject: "", body: `${hinglish ? "Namaste" : "Hello"} {{contact_name|Sir/Madam}} 🙏\n${open}\n${lines.map(bullet).join("\n")}\n${ask}\n🌐 {{our_website}}\n📞 {{my_phone}}` };
   }
-  const subject = hinglish ? `${names} — {{company}} ke liye best price | Genesis Infoserve` : `${names} for {{company|your team}} — best price & quick activation | Genesis Infoserve`;
+  const subject = hinglish ? `${names} — {{company}} ke liye best price` : `${names} for {{company|your team}} — best price & quick activation`;
   const open = hinglish
     ? { new: "**Genesis Infoserve Pvt. Ltd.** (Mumbai) ki taraf se namaskar. {{company|Aapki company}} ke liye hum ye de sakte hain:", followup: "Mere pichhle mail ka chhota sa follow-up. {{company|Aapki company}} ke liye:", interested: "Aaj baat karne ke liye dhanyavaad! Jaisa discuss hua, {{company|aapki company}} ke liye:" }[st]
     : { new: "Greetings from **Genesis Infoserve Pvt. Ltd.**, Mumbai. For {{company|your team}} we can help with:", followup: "A quick follow-up on my earlier mail. For {{company|your team}}:", interested: "Thank you for your time today! As discussed, for {{company|your team}}:" }[st];
