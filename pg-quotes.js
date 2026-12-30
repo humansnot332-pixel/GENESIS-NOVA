@@ -115,8 +115,9 @@ VIEWS.quotes = async (el, soft) => {
     $("#qq", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { QF.q = e.target.value.trim(); QF.n = 100; loadQuotes(el); }, 280); };
     let tp;
     $("#qprod", el).oninput = (e) => { clearTimeout(tp); tp = setTimeout(() => { QF.p = e.target.value.trim(); QF.n = 100; e.target.classList.toggle("on", !!QF.p); loadQuotes(el); }, 320); };
-    // suggestions: the product list (brand + name), loaded once
-    loadProducts().then((ps) => { const dl = $("#qprodL", el); if (!dl) return;
+    // suggestions: the product list (brand + name), loaded once — after the quotations, or at once when the box is used
+    const pl = new Promise((go) => { setTimeout(go, 1500); $("#qprod", el).addEventListener("focus", go, { once: true }); });
+    pl.then(() => el.isConnected ? loadProducts() : null).then((ps) => { const dl = $("#qprodL", el); if (!dl) return;
       const act = (ps || []).filter((x) => x.active !== false && x.name);
       act.forEach((x) => PROD_LABELS.set([x.brand, x.name].filter(Boolean).join(" ").trim().toLowerCase(), x.name));
       const names = [...new Set(act.map((x) => [x.brand, x.name].filter(Boolean).join(" ").trim()).filter(Boolean))].sort();
@@ -241,18 +242,19 @@ async function exportQuotes(b, all, fw, pf = false) {
 let badgeAt = 0, qCtl = null;
 const QCACHE = new Map();     // filters → the last list + total: going back to a filter shows it at once, then refreshes
 const qKey = () => JSON.stringify([QF.v, QF.q, QF.p, QF.st, QF.src, QF.lead, QF.n, QD.p, QD.from, QD.to]);
+let QTABS = null;             // { ren, pf, at }: shown at once, asked again after 3 minutes or after I saved something
 function quoteBadges(el) {
-  // tab badge: how many CRM-made renewal drafts are waiting
-  sb.from("quotations").select("id", { count: "exact", head: true }).eq("ren_draft", true).then(({ count: rn }) => {
-    const b = $("#qrn", el); if (b) { b.textContent = rn ? num(rn) : ""; b.classList.toggle("on", !!rn); } }, () => {});
-  // proforma tab badge: made but not sent yet
-  sb.from("proformas").select("id", { count: "exact", head: true }).eq("status", "draft").then(({ count: pn }) => {
-    const b = $("#qpn", el); if (b) { b.textContent = pn ? num(pn) : ""; b.classList.toggle("on", !!pn); b.title = L("Bane hain, bheje nahi", "Made, not sent yet"); } }, () => {});
+  const put = (id, n) => { const b = $(id, el); if (b) { b.textContent = n ? num(n) : ""; b.classList.toggle("on", !!n); } return b; };
+  // how many CRM-made renewal drafts are waiting · proformas made but not sent yet
+  const show = (d) => { put("#qrn", d.ren); const b = put("#qpn", d.pf); if (b) b.title = L("Bane hain, bheje nahi", "Made, not sent yet"); };
+  if (QTABS) show(QTABS);
+  if (QTABS && Date.now() - QTABS.at < 180e3 && !((window.__crmWriteAt || 0) > QTABS.at)) return;
+  sb.rpc("quote_tabs").then(({ data }) => { if (data) { QTABS = { ...data, at: Date.now() }; show(QTABS); } }, () => {});
 }
 async function loadQuotes(el) {
   const seq = ++qSeq;
   markClr(el);
-  if (!badgeAt) { badgeAt = 1; quoteBadges(el); }
+  if (!badgeAt) { badgeAt = 1; if (QTABS) quoteBadges(el); else setTimeout(() => quoteBadges(el), 250); }      // the list first
   qCtl?.abort(); qCtl = null;            // a newer search / filter: the older request is dropped
   if (QF.v === "ren") return loadRenDrafts(el, seq);
   $("#qren", el).innerHTML = "";

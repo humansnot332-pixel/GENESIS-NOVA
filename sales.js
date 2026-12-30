@@ -124,9 +124,8 @@ export async function viewSales(el, { barChart, openLead }) {
     sales: Math.round(+c.won_amt || 0), orders: c.won_n, quoted: c.quoted_n, quoted_value: Math.round(+c.quoted_amt || 0), first: c.first_won, last: c.last_won, top: c.top_item || "" })),
     [["rank", "#"], ["customer", "Customer"], ["city", "City"], ["sales", "Sales (without GST)"], ["orders", "Orders"], ["quoted", "Quotations"], ["quoted_value", "Quoted value"], ["first", "First order"], ["last", "Last order"], ["top", "Buys most"]])); };
   $$("[data-sc]", el).forEach((tr) => tr.onclick = () => customerCard(rows[+tr.dataset.sc], { openLead, from, to }));
-  // warm the other quick periods in the background (each is well under 0.1 s), so the next click is instant
-  if (F.p !== "custom") { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 400));
-    idle(() => P.filter(([k]) => k !== "all" && k !== F.p).reduce((c, [k]) => c.then(() => el.isConnected && fetchSales(quickArgs(argsFor(k))).catch(() => {})), Promise.resolve(tops))); }
+  // another period is fetched when the pointer reaches its button (a tap: when the finger lands), so the click shows it at once
+  $$("[data-sp]", el).forEach((b) => { const k = b.dataset.sp; if (k === "custom" || k === F.p) return; b.onpointerenter = b.onfocus = () => { fetchSales(quickArgs(argsFor(k))).catch(() => {}); }; });
 }
 
 // one customer: year-wise sales, what they buy, their won quotations

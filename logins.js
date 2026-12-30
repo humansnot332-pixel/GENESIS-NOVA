@@ -104,21 +104,5 @@ export function openLogins(userId) {
   fillLogins($("#lgBox", m), userId);
 }
 
-// ---------------------------------------------------------------- signed out from another device / by an Admin
-// the database already refuses an ended session; here the app notices (every minute, and as soon as the
-// phone / tab comes back to the front) and logs itself out with a clear message
-let watching = false, checking = false;
-export function watchSession(onKicked) {
-  if (watching) return; watching = true;
-  const check = async () => {
-    if (checking || document.hidden || !S.me) return; checking = true;
-    try { const { data, error } = await sb.rpc("session_alive"); if (!error && data === false) { watching = false; onKicked(); } }
-    catch { /* offline — try again later */ } finally { checking = false; }
-  };
-  setInterval(check, 60e3);
-  // 2 s later: the page the person opens first gets its data first (an ended session gets nothing from the database anyway)
-  const soon = () => { if (!document.hidden) setTimeout(check, 2000); };
-  document.addEventListener("visibilitychange", soon);
-  addEventListener("focus", soon);
-}
+// signed out from another device / by an Admin: main.js notices it with its minute check (pulse) and shows the login page
 export const KICK_KEY = "crm_kicked";

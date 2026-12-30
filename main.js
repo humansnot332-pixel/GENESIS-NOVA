@@ -303,7 +303,7 @@ async function start() {
   showOff();                                                             // switched off in the Developer Panel?
   SF.bootSave(me.id, { me, team: S.team, teams: S.teams, settings: S.settings });
   netWatch();
-  loadAnnouncement();
+  setTimeout(() => started && loadAnnouncement(), 1500);
   // heartbeat: "I'm here" every minute. With the office location check on (migration 121) and an office GPS spot set,
   // a phone that isn't marked "in the office" yet today also sends its GPS fix (at most every 5 min; never again after a "no")
   let attLoc = null, gpsAt = 0, gpsNo = false;
@@ -315,14 +315,13 @@ async function start() {
   const beat = async () => {
     let a = {};
     if (attLoc?.loc && attLoc.gps && !attLoc.in_office && !gpsNo && Date.now() - gpsAt > 300e3) { gpsAt = Date.now(); a = await gpsFix(); }
-    try { const { data } = await sb.rpc("heartbeat", a); if (data) { const first = !attLoc; attLoc = data; if (first && data.loc && data.gps && !data.in_office) setTimeout(beat, 1500); } } catch { /* next minute */ }
+    try { const data = await reloadMe(true, a); if (data) { const first = !attLoc; attLoc = data; if (first && data.loc && data.gps && !data.in_office) setTimeout(beat, 1500); } } catch { /* next minute */ }
   };
-  beat();
+  setTimeout(() => started && beat(), 3000);      // the page's own data first
   timers.push(setInterval(() => !document.hidden && beat(), 60e3));
   timers.push(setInterval(() => document.hidden && sb.rpc("att_ping").then(() => {}, () => {}), 240e3));
-  timers.push(setInterval(() => !document.hidden && loadTeam().then(() => { updateOnline(); AV.syncAvatars().catch(() => {}); }).catch(() => {}), 120e3));
-  timers.push(setInterval(() => !document.hidden && refreshBadges(), 90e3));
-  timers.push(setInterval(() => !document.hidden && reloadMe(), 120e3));      // safety net if the live signal was missed
+  timers.push(setInterval(() => !document.hidden && loadTeam().then(() => { updateOnline(); AV.syncAvatars().catch(() => {}); }).catch(() => {}), 600e3));      // a colleague's change comes with its live signal
+  timers.push(setInterval(() => !document.hidden && refreshBadges(), 180e3));
   subscribeRealtime();
   startOutlookAutoSync();
   import("./tour.js").then((m) => m.maybeTour()).catch(() => {});      // new employee → a 1-minute guide, once
@@ -332,11 +331,6 @@ async function start() {
   setTimeout(hrN, 3500); timers.push(setInterval(() => !document.hidden && hrN(), 300e3));
   AV.syncAvatars().catch(() => {});
   LG.logLogin();
-  LG.watchSession(async () => {          // this device was signed out (Mera profile → Logins / an Admin)
-    try { sessionStorage.setItem(LG.KICK_KEY, "1"); } catch { /* fine */ }
-    olWipe = true; await sb.auth.signOut({ scope: "local" }).catch(() => {});
-    renderLogin("login", L("🚪 Is device se aapko bahar kar diya gaya hai. Dobara login karo — aap nahi the toh password badlo.", "🚪 This device was signed out. Log in again — if that wasn't you, change your password."));
-  });
   { const p = TKA = import("./taskalert.js");      // ⏰ a card when my task / follow-up reaches its time
     p.then((m) => setTimeout(() => TKA === p && m.startTaskAlerts(), 2500), () => { if (TKA === p) TKA = null; }); }
   if (isMgr()) {      // 5:50 pm day summary pops up once a day on this device
@@ -470,28 +464,51 @@ function accessChanged(note = true) {
   if (note && !isMgr()) toast(L("🔄 Access badla — data update ho gaya", "🔄 Access changed — your data is updated"));
   softRefresh(60);
 }
-async function reloadMe(force = false) {
+// v379 · one question to the server (pulse, migration 243) for all of it: "I'm here" (beat = the heartbeat's arguments), is this
+// session still open, my profile / pages, the access switches, who is online. Gives back the heartbeat's answer.
+async function reloadMe(force = false, beat = null) {
   if (!S.me || (!force && Date.now() - meAt < 30000)) return;
   if (meP) return meP;
+  const uid = S.me.id;
   meP = (async () => {
-    const [{ data: me }, { data: acc }] = await Promise.all([sb.from("profiles").select(ME_COLS).eq("id", S.me.id).maybeSingle(),
-      sb.from("settings").select("key, value").in("key", ["erp_access", "privacy", "app_off"])]);
+    const { data } = await sb.rpc("pulse", { ...beat, p_beat: !!beat });
+    if (!data || S.me?.id !== uid) return;
+    if (data.alive === false) { kicked(); return; }
+    const { me, acc } = data;
+    seenNow(data.seen);
     if (acc) { const o = acc.findIndex((r) => r.key === "app_off"); S.settings.app_off = o < 0 ? null : acc.splice(o, 1)[0].value; showOff(); }
     if (acc) { const k = JSON.stringify(acc.sort((a, b) => a.key.localeCompare(b.key))); if (accessKey !== null && k !== accessKey) accessChanged(); accessKey = k; }
-    if (!me) return;
-    if (!me.active) return renderPending();
+    if (!me) return data.beat;
+    if (!me.active) { renderPending(); return; }
     const key = (x) => JSON.stringify([x.role, x.pages, x.categories, x.daily_target, x.full_name]);
     const changed = key(me) !== key(S.me);
     Object.assign(S.me, me);
-    if (!changed) return;
+    if (!changed) return data.beat;
     await loadTeam().catch(() => {});
     const nav = $(".nav"); if (nav) { nav.innerHTML = navHtml(); tidyNav(); }
     launchSoon();                                                        // the Admin just gave a new page → its launch screen
     const rl = $(".side-foot .me small"); if (rl) rl.textContent = S.me.designation || roleLabel(S.me);
     refreshBadges();
     if (!canSee(S.route) || !navOk(S.route)) route(); else softRefresh(200);
+    return data.beat;
   })().catch(() => {}).finally(() => { meP = null; meAt = Date.now(); });
   return meP;
+}
+// this device was signed out (Mera profile → Logins / an Admin): the database refuses it already, here it logs itself out with a message
+async function kicked() {
+  try { sessionStorage.setItem(LG.KICK_KEY, "1"); } catch { /* fine */ }
+  olWipe = true; await sb.auth.signOut({ scope: "local" }).catch(() => {});
+  renderLogin("login", L("🚪 Is device se aapko bahar kar diya gaya hai. Dobara login karo — aap nahi the toh password badlo.", "🚪 This device was signed out. Log in again — if that wasn't you, change your password."));
+}
+// who is online: comes with the minute check; the Team page / Dashboard redraw (at most every 2 minutes) only when somebody came or left
+let onKey = null, onAt = 0;
+function seenNow(seen) {
+  if (!seen) return;
+  for (const [id, at] of Object.entries(seen)) { const u = S.teamById?.get(id); if (u && !(u.last_seen > at)) u.last_seen = at; }
+  const k = (S.team || []).filter((u) => u.active && u.id !== S.me?.id && online(u)).map((u) => u.id).sort().join();
+  if (k === onKey || Date.now() - onAt < 115e3) return;
+  if (onKey !== null) updateOnline();
+  onKey = k; onAt = Date.now();
 }
 // back in the CRM: the page the person clicks first gets its data first, these checks follow 2.5 s later (Watchtower #16: a rested
 // database answered ~10 requests at once, all of them late)
@@ -536,7 +553,7 @@ function renderShell() {
   </div>`;
   tidyNav();      // hide menu headings left with no pages under them (page access)
   applyFestUi(S.settings);   // festival days: festive colours, top-bar band + particles, sidebar art, my on/off button (festui.js)
-  refreshBadges();
+  badgeAt = 0;               // asked by route(), right after the page
 }
 
 // festival look: my own on/off (top-bar button) redraws the Dashboard; a festival starting while the CRM is open (next morning) dresses it
@@ -545,11 +562,12 @@ addEventListener("visibilitychange", () => { if (!document.hidden && S.me && $("
 
 function updateOnline() { if (S.route === "team" || S.route === "dashboard") softRefresh(); }
 
-// header badges: ONE server call (badge_counts) instead of seven; plain page changes reuse a result younger than 8 s
+// header badges: ONE server call (badge_counts) instead of seven. A plain page change (force = false) asks again only when I saved
+// something since, or after a minute; changes made by others come with their live signal
 let badgeAt = 0, badgeP = null;
 async function refreshBadges(force = true) {
   if (!S.me) return;
-  if (!force && Date.now() - badgeAt < 8000) return;
+  if (!force && Date.now() - badgeAt < 60e3 && !((window.__crmWriteAt || 0) > badgeAt)) return;
   if (badgeP) return badgeP;
   badgeP = (async () => {
     const { data, error } = await sb.rpc("badge_counts");
@@ -603,7 +621,7 @@ function route() {
   page.innerHTML = cached || SKELETON;
   old.replaceWith(page);
   closeDrawer();
-  refreshBadges(false);
+  clearTimeout(route.bt); route.bt = setTimeout(() => { if (document.hidden) bgDirty = true; else refreshBadges(false); }, 1200);      // after the page's own data
   const bar = $("#nprog"), tok = (route.tok = (route.tok || 0) + 1);
   bar?.classList.remove("done"); bar?.classList.add("go");
   const barDone = () => { if (route.tok !== tok || !bar) return; bar.classList.replace("go", "done"); };
@@ -2355,7 +2373,8 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
     if ((el.dataset.all === "1" && isMgr()) !== all) return;   // switched again while this was loading
   }
   const oh = TK_CACHE.get(okey);
-  if (isMgr() && !o.data && !(oh && Date.now() - oh.t < 60e3)) loadTasksData(!all).then((od) => TK_CACHE.set(okey, { t: Date.now(), d: od }), () => {});   // warm the other view
+  // the other view (Mere / Team) is fetched when the pointer reaches its button: the click then shows it at once
+  const warm = () => { if (warm.p || (oh && Date.now() - oh.t < 60e3)) return; warm.p = loadTasksData(!all).then((od) => TK_CACHE.set(okey, { t: Date.now(), d: od }), () => { warm.p = null; }); };
   const { tasks, dTasks, dActs, fus, quotes, rens } = d;
   const now = new Date(), end = new Date(); end.setHours(23, 59, 59, 999);
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
@@ -2447,6 +2466,7 @@ VIEWS.tasks = async (el, o = {}) => {   // o.sw = a Mere / Team switch (cached v
     <div class="card">${overHtml || empty(L("Kuch overdue nahi 👍", "Nothing overdue 👍"))}</div>`;
     $$("[data-tkgo]", el).forEach((b) => b.onclick = () => $("#" + b.dataset.tkgo, el)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     $("[data-tkover]", el)?.addEventListener("click", () => { el.dataset.tkover = "1"; draw(el.dataset.tkq || ""); });
+    $$("[data-ta]", el).forEach((b) => { if (!b.classList.contains("on")) { b.onpointerenter = warm; b.onfocus = warm; } });
     $$("[data-ta]", el).forEach((b) => b.onclick = () => { if (el.dataset.all === b.dataset.ta) return; el.dataset.all = b.dataset.ta; $$("[data-ta]", el).forEach((c) => c.classList.toggle("on", c === b)); VIEWS.tasks(el, { sw: true }).catch(fail); });
     $$("[data-tdone]", el).forEach((c) => c.onchange = async () => { const { error: e1 } = await sb.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", c.dataset.tdone); if (e1) return fail(e1); TK_CACHE.clear(); toast("Done ✔"); VIEWS.tasks(el); });
     $$("[data-qdone]", el).forEach((c) => c.onchange = async () => { c.disabled = true; const { data: at, error: e1 } = await sb.rpc("quote_fu_set", { p_quote: +c.dataset.qdone, p_done: true }); if (e1) { c.disabled = c.checked = false; return fail(e1); } TK_CACHE.clear(); toast(at ? L(`✔ Ho gaya — jawab na aaya toh ${dt(at)} ko phir yaad dilayenge`, `✔ Done — no answer, and you're reminded again on ${dt(at)}`) : "Done ✔"); VIEWS.tasks(el); refreshBadges(); });
@@ -2630,9 +2650,10 @@ ACT.palette = () => {
   };
   const where = (r) => (r === "@me" ? L("Mera profile", "My profile") : r === "@app" ? "App" : TITLES[r] || r);
   const navItems = pages.map((p) => ({ l: p.title, s: L("Page", "Page"), i: navIcon(p.route), go: () => { location.hash = "#/" + p.route; } }));
+  let looking = false;      // some groups are still on their way
   const draw = () => {
     list.innerHTML = items.map((it, i) => `${it.head ? `<div class="pal-head">${h(it.head)}</div>` : ""}<div class="pal-item ${i === sel ? "on" : ""}" data-i="${i}" role="option" aria-selected="${i === sel}">${it.i ? `<span class="pal-ic">${ic(it.i)}</span>` : ""}<span class="pal-l">${h(it.l)}</span><small>${h(it.s)}</small></div>`).join("")
-      || `<div class="empty">${L("Kuch nahi mila — dusra shabd try karo", "Nothing found — try another word")}</div>`;
+      || `<div class="empty">${looking ? L("Dhoondh raha hai…", "Searching…") : L("Kuch nahi mila — dusra shabd try karo", "Nothing found — try another word")}</div>`;
     list.querySelector(".pal-item.on")?.scrollIntoView({ block: "nearest" });
   };
   const run = async () => {
@@ -2645,43 +2666,45 @@ ACT.palette = () => {
       ? { l: f.l, s: L("Page", "Page"), i: navIcon(f.route), go: () => { location.hash = "#/" + f.route; } }
       : { l: f.l, s: where(f.route), i: f.route === "@me" ? "users" : f.route === "@app" ? "moon" : navIcon(f.route), go: () => goFeature(f) });
     if (feats.length) feats[0].head = L("Features aur pages", "Features & pages");
+    looking = s.length >= 2 && !!w;
     items = feats; sel = 0; shown = raw; draw();
     if (goNow()) return;
-    if (s.length >= 2 && w) {
+    if (looking) {
       // v276 · one box finds everything you may open: leads, quotations, OBF, orders, renewals, RFQs, vendor POs, tickets
       const has = (r) => pages.some((p) => p.route === r), none = Promise.resolve({ data: [] });
       const desc = { ascending: false };
-      const [{ data: ls }, { data: rs }, { data: qs }, { data: os }, { data: ords }, { data: rens }, { data: pos }, { data: tks }] = await Promise.all([
-        ["leads", "today", "quotes", "orders", "renewals", "support"].some(has) ? import("./lsearch.js").then((x) => x.findLeads(raw, 6)) : none,          // v234 · smart, best match first (HR has no sales pages → no customers)
-        has("rfqs") ? srchOr(sb.from("rfqs").select("id, rfq_no, company, product"), raw, ["company", "rfq_no", "product", "contact"]).order("created_at", desc).limit(4) : none,
-        has("quotes") ? quoteHits(raw).then((ids) => srchOr(onlyIds(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date"), ids), raw, ["search_text"]).order("quote_date", desc).order("id", desc).limit(5)) : none,
-        has("obf") ? srchOr(sb.from("obfs").select("id, obf_no, customer, status, grand_total"), raw, ["obf_no", "customer->>name", "po_no", "vendor_po"]).order("created_at", desc).limit(4) : none,
-        has("orders") ? srchOr(sb.from("orders").select("*, leads(company)"), raw, ["order_no", "po_number", "notes"]).order("created_at", desc).limit(4) : none,
-        has("renewals") ? srchOr(sb.from("renewals").select("*, leads(company)"), raw, ["product", "vendor", "notes"]).order("end_date").limit(4) : none,
-        has("purchase") ? srchOr(sb.from("purchase_orders").select("id, po_no, vendor_name, status, grand_total"), raw, ["po_no", "vendor_name", "notes"]).order("created_at", desc).limit(3) : none,
-        has("support") ? srchOr(sb.from("tickets").select("id, ticket_no, title, status"), raw, ["ticket_no", "title"]).order("created_at", desc).limit(3) : none,
-      ].map((p) => Promise.resolve(p).catch(() => ({ data: [] }))));
-      if (my !== seq) return; // a newer search already ran
-      // the renewals of the companies found too ("plan smart" → its M365 / Tally / AMC lines)
-      let rens2 = rens || [];
-      if (has("renewals") && (ls || []).length) {
-        const { data: rl } = await sb.from("renewals").select("*, leads(company)").in("lead_id", ls.slice(0, 3).map((l) => l.id)).in("status", ["active", "unconfirmed"]).order("end_date").limit(6);
-        if (my !== seq) return;
-        rens2 = [...rens2, ...(rl || []).filter((x) => !rens2.some((y) => y.id === x.id))].slice(0, 6);
+      // v379 · each group is drawn as soon as it and the groups above it are there (leads first), so nothing on screen moves down
+      const head = (hd, xs) => { if (xs.length) xs[0].head = hd; return xs; };
+      const leadsP = ["leads", "today", "quotes", "orders", "renewals", "support"].some(has) ? import("./lsearch.js").then((x) => x.findLeads(raw, 6)) : none;          // v234 · smart, best match first (HR has no sales pages → no customers)
+      const lsP = Promise.resolve(leadsP).then((r) => r.data || [], () => []);
+      const groups = [
+        [lsP, L("Leads", "Leads"), (l) => ({ l: l.company, s: [l.city, STATUS[l.status]?.l].filter(Boolean).join(" · "), i: "list", go: () => openLead(l.id) })],
+        [has("quotes") ? quoteHits(raw).then((ids) => srchOr(onlyIds(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date"), ids), raw, ["search_text"]).order("quote_date", desc).order("id", desc).limit(5)) : none,
+          L("Quotations", "Quotations"), (q) => ({ l: `${q.quote_no} · ${q.to_party?.name || ""}`, s: `${q.status} · ${inr(q.grand_total)}`, i: "file", go: () => { location.hash = "#/quotes/" + q.id; } })],
+        [has("obf") ? srchOr(sb.from("obfs").select("id, obf_no, customer, status, grand_total"), raw, ["obf_no", "customer->>name", "po_no", "vendor_po"]).order("created_at", desc).limit(4) : none,
+          "OBF", (o) => ({ l: `OBF ${o.obf_no || ""} · ${o.customer?.name || ""}`, s: `${o.status} · ${inr(o.grand_total)}`, i: "check", go: () => { location.hash = "#/obf/" + o.id; } })],
+        [has("orders") ? srchOr(sb.from("orders").select("*, leads(company)"), raw, ["order_no", "po_number", "notes"]).order("created_at", desc).limit(4) : none,
+          L("Orders", "Orders"), (o) => ({ l: `${o.order_no} · ${o.leads?.company || ""}`, s: `${o.status} · ${inr(o.amount)}${o.po_number ? " · PO " + o.po_number : ""}`, i: "rupee", go: () => { location.hash = "#/orders"; orderForm(o, () => softRefresh()); } })],
+        // + the renewals of the companies found ("plan smart" → its M365 / Tally / AMC lines)
+        [has("renewals") ? Promise.all([srchOr(sb.from("renewals").select("*, leads(company)"), raw, ["product", "vendor", "notes"]).order("end_date").limit(4),
+          lsP.then((ls) => ls.length && my === seq ? sb.from("renewals").select("*, leads(company)").in("lead_id", ls.slice(0, 3).map((l) => l.id)).in("status", ["active", "unconfirmed"]).order("end_date").limit(6) : none)])
+          .then(([{ data: a }, { data: b }]) => ({ data: [...(a || []), ...(b || []).filter((x) => !(a || []).some((y) => y.id === x.id))].slice(0, 6) })) : none,
+          L("Renewals", "Renewals"), (r) => ({ l: `${r.product} · ${r.leads?.company || ""}`, s: `${r.status} · ${L("khatam", "ends")} ${dOnly(r.end_date)}`, i: "refresh", go: () => { location.hash = "#/renewals"; renewalForm(r, () => softRefresh()); } })],
+        [has("rfqs") ? srchOr(sb.from("rfqs").select("id, rfq_no, company, product"), raw, ["company", "rfq_no", "product", "contact"]).order("created_at", desc).limit(4) : none,
+          "RFQs", (r) => ({ l: `${r.rfq_no} · ${r.company}`, s: r.product || "RFQ", i: "inbox", go: () => ACT.rfq({ dataset: { id: r.id } }) })],
+        [has("purchase") ? srchOr(sb.from("purchase_orders").select("id, po_no, vendor_name, status, grand_total"), raw, ["po_no", "vendor_name", "notes"]).order("created_at", desc).limit(3) : none,
+          L("Vendor POs", "Vendor POs"), (p) => ({ l: `${p.po_no} · ${p.vendor_name || ""}`, s: `${p.status} · ${inr(p.grand_total)}`, i: "tag", go: () => { location.hash = "#/purchase/" + p.id; } })],
+        [has("support") ? srchOr(sb.from("tickets").select("id, ticket_no, title, status"), raw, ["ticket_no", "title"]).order("created_at", desc).limit(3) : none,
+          L("Tickets", "Tickets"), (t) => ({ l: `${t.ticket_no} · ${t.title}`, s: t.status, i: "tool", go: () => { location.hash = "#/support/" + t.id; } })],
+      ].map(([q, hd, row]) => Promise.resolve(q).then((r) => head(hd, (Array.isArray(r) ? r : r?.data || []).map(row)), () => []));
+      for (const g of groups) {
+        const xs = await g;
+        if (my !== seq) return;      // a newer search already ran
+        if (!xs.length) continue;
+        items = [...items, ...xs]; draw();
+        if (goNow()) return;
       }
-      const grp = (head, xs) => { if (xs.length) xs[0].head = head; return xs; };
-      const recs = [
-        ...grp(L("Leads", "Leads"), (ls || []).map((l) => ({ l: l.company, s: [l.city, STATUS[l.status]?.l].filter(Boolean).join(" · "), i: "list", go: () => openLead(l.id) }))),
-        ...grp(L("Quotations", "Quotations"), (qs || []).map((q) => ({ l: `${q.quote_no} · ${q.to_party?.name || ""}`, s: `${q.status} · ${inr(q.grand_total)}`, i: "file", go: () => { location.hash = "#/quotes/" + q.id; } }))),
-        ...grp("OBF", (os || []).map((o) => ({ l: `OBF ${o.obf_no || ""} · ${o.customer?.name || ""}`, s: `${o.status} · ${inr(o.grand_total)}`, i: "check", go: () => { location.hash = "#/obf/" + o.id; } }))),
-        ...grp(L("Orders", "Orders"), (ords || []).map((o) => ({ l: `${o.order_no} · ${o.leads?.company || ""}`, s: `${o.status} · ${inr(o.amount)}${o.po_number ? " · PO " + o.po_number : ""}`, i: "rupee", go: () => { location.hash = "#/orders"; orderForm(o, () => softRefresh()); } }))),
-        ...grp(L("Renewals", "Renewals"), rens2.map((r) => ({ l: `${r.product} · ${r.leads?.company || ""}`, s: `${r.status} · ${L("khatam", "ends")} ${dOnly(r.end_date)}`, i: "refresh", go: () => { location.hash = "#/renewals"; renewalForm(r, () => softRefresh()); } }))),
-        ...grp("RFQs", (rs || []).map((r) => ({ l: `${r.rfq_no} · ${r.company}`, s: r.product || "RFQ", i: "inbox", go: () => ACT.rfq({ dataset: { id: r.id } }) }))),
-        ...grp(L("Vendor POs", "Vendor POs"), (pos || []).map((p) => ({ l: `${p.po_no} · ${p.vendor_name || ""}`, s: `${p.status} · ${inr(p.grand_total)}`, i: "tag", go: () => { location.hash = "#/purchase/" + p.id; } }))),
-        ...grp(L("Tickets", "Tickets"), (tks || []).map((t) => ({ l: `${t.ticket_no} · ${t.title}`, s: t.status, i: "tool", go: () => { location.hash = "#/support/" + t.id; } }))),
-      ];
-      const cur = items[sel];
-      items = [...feats, ...recs]; sel = Math.max(0, items.indexOf(cur)); draw(); goNow(); enter = false;
+      looking = false; enter = false; draw();
     }
   };
   inp.oninput = () => { enter = false; clearTimeout(t); t = setTimeout(run, 160); };
