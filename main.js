@@ -11,6 +11,7 @@ import { applyFestUi, festUiNow, festHeroHtml, wireFestHero, festLoginHtml, wire
 import * as AV from "./avatars.js";
 import * as LG from "./logins.js";
 import * as SF from "./safety.js";
+import { showOff, clearOff, onOffSignOut } from "./appoff.js";
 import {
   openComposer, ensureWork, viewInbox, viewTemplates, viewRequests, askRelease, releasedMsg, dropsUsed, toggleNotifications, requestAccess, pitchLine, startOutlookAutoSync, outlookForget, outlookPause, openChip, gmailSetup,
 } from "./comms.js";
@@ -213,8 +214,9 @@ function stopApp() {
   bootRest = null; earlyBoot = null; earlyUid = null;
   timers.forEach(clearInterval); timers = []; TKA?.then((m) => m.stopTaskAlerts(), () => {}); TKA = null;
   if (channel) { sb.removeChannel(channel); channel = null; }
-  started = false; closeModal(); closeDrawer();
+  started = false; closeModal(); closeDrawer(); clearOff();
 }
+onOffSignOut(() => { olWipe = true; sb.auth.signOut({ scope: "local" }); });
 
 // ---- crash safety (safety.js): the net banner + the offline start
 let netOn = false;
@@ -233,6 +235,7 @@ function startOffline(b) {
   S.settings = b.settings || {};
   renderShell();
   route();
+  showOff();
   netWatch(true);
   dispatchEvent(new CustomEvent("crm:net", { detail: { down: true } }));
 }
@@ -256,7 +259,7 @@ async function start() {
       S.me = b.me; S.team = b.team || []; S.teamById = new Map(S.team.map((u) => [u.id, u]));
       S.teams = b.teams || []; S.teamsById = new Map(S.teams.map((t) => [t.id, t]));
       S.settings = b.settings || {};
-      try { renderShell(); route(); } catch { earlyBoot = null; }
+      try { renderShell(); route(); showOff(); } catch { earlyBoot = null; }
     }
   }
   const { data: me, error } = await meP;
@@ -285,6 +288,7 @@ async function start() {
   const same = earlyBoot && bootSig(earlyBoot.me, earlyBoot.settings) === bootSig(me, S.settings);
   earlyBoot = null;
   if (!same) { renderShell(); route(); }
+  showOff();                                                             // switched off in the Developer Panel?
   SF.bootSave(me.id, { me, team: S.team, teams: S.teams, settings: S.settings });
   netWatch();
   loadAnnouncement();
@@ -459,7 +463,8 @@ async function reloadMe(force = false) {
   if (meP) return meP;
   meP = (async () => {
     const [{ data: me }, { data: acc }] = await Promise.all([sb.from("profiles").select(ME_COLS).eq("id", S.me.id).maybeSingle(),
-      sb.from("settings").select("key, value").in("key", ["erp_access", "privacy"])]);
+      sb.from("settings").select("key, value").in("key", ["erp_access", "privacy", "app_off"])]);
+    if (acc) { const o = acc.findIndex((r) => r.key === "app_off"); S.settings.app_off = o < 0 ? null : acc.splice(o, 1)[0].value; showOff(); }
     if (acc) { const k = JSON.stringify(acc.sort((a, b) => a.key.localeCompare(b.key))); if (accessKey !== null && k !== accessKey) accessChanged(); accessKey = k; }
     if (!me) return;
     if (!me.active) return renderPending();
@@ -815,6 +820,7 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => loadAnnouncement())
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => badgesSoon(700))   // only my chats arrive (row rules)
     .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
+      if (p.new?.key === "app_off") { S.settings.app_off = p.new.value; return showOff(); }
       if (!["erp_access", "privacy"].includes(p.new?.key || p.old?.key)) return;
       accessKey = null; accessChanged(p.new?.updated_by !== S.me.id);
     })

@@ -1,6 +1,7 @@
 /* pulse.js — tells the developer when this app breaks, so it can be fixed before anyone calls.
    Sends only: the error text, the screen (without link parameters), the app version, the browser and a random device number.
-   Never sends names, form text, passwords or customer data. If it cannot send, the app is not affected. */
+   Never sends names, form text, passwords or customer data. If it cannot send, the app is not affected.
+   Version 2: the developer can also switch the app off in the panel. Then one message covers the whole screen until it is on again. */
 (function () {
   "use strict";
   var KEY = "__KEY__", VERSION = "__VERSION__", TO = "__URL__";
@@ -12,12 +13,12 @@
   if (!id) { id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); try { localStorage.setItem("pulse_id", id); } catch (e) { /* ignore */ } }
   var NOISE = /ResizeObserver loop|^Script error\.?$|AbortError|aborted a request|user aborted|(chrome|moz|safari-web)-extension/i;
   function where() { return (location.pathname + location.hash).split("?")[0].slice(0, 90); }
-  function pack(open) { return JSON.stringify({ k: KEY, s: id, v: VERSION, o: open ? 1 : 0, ua: navigator.userAgent.slice(0, 180), e: q.splice(0, 20) }); }
+  function pack(open) { return JSON.stringify({ k: KEY, pv: 2, s: id, v: VERSION, o: open ? 1 : 0, ua: navigator.userAgent.slice(0, 180), e: q.splice(0, 20) }); }
   // t: error | bug | glitch | slow · the same problem again is only counted, and the count follows once a minute
   function note(t, m, d, full) {
     try {
       m = String(m || "").slice(0, 300); d = String(d || "").slice(0, 2500);
-      if (!m || NOISE.test(m) || NOISE.test(d)) return;
+      if (off || !m || NOISE.test(m) || NOISE.test(d)) return;
       var k = t + m.slice(0, 120);
       if (seen[k]) { seen[k].n++; return; }
       if (++total > 40) return;
@@ -35,12 +36,54 @@
     var keep = q.slice(0, 20), body = pack(how === "open");
     try {
       realFetch.call(W, TO, { method: "POST", body: body, headers: { "Content-Type": "text/plain" }, keepalive: body.length < 60000, credentials: "omit" })
-        .then(function (r) { return r.json(); }).then(function (a) { if (a && a.notice) notice(a.notice); }, function () { if (q.length < 40) q = keep.concat(q); });
+        .then(function (r) { return r.json().then(function (a) { answer(a, r.status); }); }).then(null, function () { if (q.length < 40) q = keep.concat(q); });
     } catch (e) { q = keep.concat(q); }
     if (q.length) timer = setTimeout(send, 5000);
   }
   var realFetch = W.fetch;
   if (!realFetch) return;
+
+  // 0 · switched off by the developer: remembered on the device, so the next opening shows it at once and then asks again
+  var off = "", wall = null, asked = Date.now(), waiting = 0;
+  try { off = localStorage.getItem("pulse_off") || ""; } catch (e) { /* private window */ }
+  function answer(a, status) {
+    if (a && a.off) setOff(String(a.off.m || "").slice(0, 300) || "This app is closed for a short time. Please try again later.");
+    else if (a && a.ok || status === 401) setOff("");                     // 401: the panel does not know this app any more → never leave it closed
+    if (a && a.notice) notice(a.notice);
+  }
+  function ask() {
+    asked = Date.now();
+    return realFetch.call(W, TO, { method: "POST", body: JSON.stringify({ k: KEY, c: 1 }), headers: { "Content-Type": "text/plain" }, credentials: "omit" })
+      .then(function (r) { return r.json().then(function (a) { answer(a, r.status); }); }).then(null, function () { /* no internet: as it was */ });
+  }
+  function setOff(m) {
+    if (m !== off) { off = m; try { if (m) localStorage.setItem("pulse_off", m); else localStorage.removeItem("pulse_off"); } catch (e) { /* ignore */ } }
+    draw();
+  }
+  function draw() {
+    if (!off) { if (wall) { var w = wall; wall = null; if (w.close && w.open) w.close(); if (w.parentNode) w.parentNode.removeChild(w); } return; }
+    if (!D.body) { if (!waiting) waiting = setTimeout(function () { waiting = 0; draw(); }, 30); return; }
+    if (!wall) {
+      var p = D.createElement("p"), b = D.createElement("button"); wall = D.createElement("dialog"); wall.id = "pulse-off"; wall.setAttribute("aria-label", "App closed");
+      wall.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;border:0;box-sizing:border-box;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#fff;color:#14171a;text-align:center";
+      p.style.cssText = "margin:0;max-width:440px;font:500 19px/1.5 system-ui,sans-serif;color:#14171a;white-space:pre-wrap;overflow-wrap:anywhere";
+      b.type = "button"; b.textContent = "Try again"; b.style.cssText = "min-height:44px;padding:0 20px;border:0;border-radius:8px;background:#14171a;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer";
+      b.onclick = function () { b.disabled = true; b.textContent = "Checking…"; ask().then(function () { setTimeout(function () { b.disabled = false; b.textContent = "Try again"; }, 600); }); };
+      wall.addEventListener("cancel", function (e) { e.preventDefault(); });
+      wall.addEventListener("close", function () { if (off && wall) setTimeout(draw, 0); });   // Chrome lets a second Esc close it
+      ["keydown", "keyup", "keypress"].forEach(function (t) { wall.addEventListener(t, function (e) { e.stopPropagation(); }); });   // the app's own shortcuts rest too
+      wall.appendChild(p); wall.appendChild(b); wall.p = p;
+    }
+    if (wall.p.textContent !== off) wall.p.textContent = off;
+    if (!wall.isConnected) D.body.appendChild(wall);
+    if (wall.showModal && !wall.open) try { wall.showModal(); } catch (e) { wall.setAttribute("open", ""); }
+  }
+  if (off) draw();
+  setInterval(function () {
+    if (off) draw();                                                      // the app redrew itself: put the message back
+    if (!D.hidden && navigator.onLine && Date.now() - asked > (off ? 120e3 : 600e3)) ask();
+  }, 1000);
+  D.addEventListener("visibilitychange", function () { if (!D.hidden && Date.now() - asked > (off ? 5e3 : 300e3)) ask(); });
 
   // 1 · errors: the code broke
   W.addEventListener("error", function (e) {
@@ -106,7 +149,7 @@
       if (n && n.loadEventEnd > 8000 && !D.hidden) note("slow", "The app opened slowly", Math.round(n.loadEventEnd / 1000) + " seconds");
     }, 0);
     setTimeout(function () {
-      var b = D.body; if (!b || D.hidden || !navigator.onLine) return;
+      var b = D.body; if (!b || off || D.hidden || !navigator.onLine) return;
       var own = D.getElementById("pulse-notice"), text = (b.innerText || "").replace(own ? own.innerText : "", "");
       if (!text.trim() && !b.querySelector("img,canvas,svg,video,input,iframe")) note("error", "The app opened blank", "Nothing on the screen 10 seconds after loading", true);
     }, 10000);
