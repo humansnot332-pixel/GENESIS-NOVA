@@ -120,7 +120,6 @@ const D = [
   ["Naya user", "New user"], ["Naam *", "Name *"], ["Kuch select nahi = saari categories", "Nothing selected = all categories"],
   ["User ko ye password do; wo login ke baad Profile se badal sakta hai.", "Give the user this password; they can change it from Profile after logging in."],
   ["Naam aur email daalo", "Enter name and email"], ["User ban gaya ✔ — email + password share karo", "User created ✔ — share the email + password"],
-  ["ko permanently delete? Uske saare leads pool mein chale jayenge. (Disable karna behtar hai)", "— delete permanently? All their leads go back to the pool. (Disabling is better.)"],
   ["ko disable karna hai? Login turant band ho jayega.", "— disable? Their login stops immediately."],
   ["Read-only (Admin edit karega)", "Read-only (Admin can edit)"], ["Abhi chalao", "Run now"], ["Schedule ka wait kiye bina abhi naye leads/RFQs lao.", "Fetch new leads/RFQs now without waiting for the schedule."],
   ["Max naye leads per run", "Max new leads per run"], ["> Naye leads team mein apne aap baanto (least-loaded first, category match)", "Auto-distribute new leads to the team (least-loaded first, category match)"],

@@ -469,7 +469,7 @@ const LH_TXT = {
   created: ["ne lead banaya", "created it"], claim: ["ne lock liya", "locked it"], assign: ["→ assign kiya", "→ assigned"], company: ["ko mila (same company)", "got it (same company)"],
   release: ["ne chhoda", "released it"], manager: ["ne lock hataya", "force-released it"], expire: ["Lock khatam — kaam nahi hua", "Lock ran out — no work done"],
   stale: ["ne stale lock hataya", "removed a stale lock"], handover: ["Handover", "Handover"], request: ["Request approve → ", "Request approved → "],
-  speed: ["⚡ 15-min rule → ", "⚡ 15-min rule → "], undo: ["Undo", "Undo"], system: ["System → ", "System → "],
+  left: ["User hataya gaya", "User was deleted"], speed: ["⚡ 15-min rule → ", "⚡ 15-min rule → "], undo: ["Undo", "Undo"], system: ["System → ", "System → "],
 };
 // lock history list (lead drawer / RFQ form)
 export function lockHistoryHtml(rows) {
@@ -479,6 +479,7 @@ export function lockHistoryHtml(rows) {
     const t = LH_TXT[x.why] || [x.why, x.why], w = isEn() ? t[1] : t[0];
     let line;
     if (x.why === "expire") line = `${w} · ${h(nm(x.from_user))} → ${L("pool", "pool")}`;
+    else if (x.why === "left") line = `${w} → ${L("pool", "pool")}`;
     else if (["release", "manager", "stale"].includes(x.why)) line = `<b>${h(nm(x.by_user || x.from_user))}</b> ${w}${x.why !== "release" ? ` (${h(nm(x.from_user))})` : ""}`;
     else if (x.why === "assign") line = `<b>${h(nm(x.by_user))}</b> ${w} <b>${h(nm(x.to_user))}</b>`;
     else if (["handover", "undo"].includes(x.why)) line = `${w}: ${h(nm(x.from_user))} → <b>${h(nm(x.to_user))}</b>`;

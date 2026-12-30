@@ -262,10 +262,18 @@ ACT.editUser = (t) => {
   });
   wirePageAccess(m); wireApprover(m); wireAnim(m, u);
   $("#udel", m)?.addEventListener("click", async () => {
-    if (!(await confirmBox(`${u.full_name} ko permanently delete? Uske saare leads pool mein chale jayenge. (Disable karna behtar hai)`, "Delete"))) return;
+    if (!(await confirmBox(await delUserText(u), L("Haan, delete karo", "Yes, delete"), { danger: true, title: L(`${u.full_name} ko permanent delete karna hai?`, `Delete ${u.full_name} permanently?`) }))) return;
     try { await callFn("admin-users", { action: "delete", user_id: u.id }); toast("Deleted"); VIEWS.team($("#page")); } catch (e) { fail(e); }
   });
 };
+// what really happens when a user is deleted, with the numbers of this person
+async function delUserText(u) {
+  const T = [["leads", "leads", "leads"], ["rfqs", "RFQ", "RFQs"], ["quotations", "quotations", "quotations"], ["orders", "orders", "orders"], ["renewals", "renewals", "renewals"]];
+  const n = await Promise.all(T.map(([t]) => sb.from(t).select("id", { count: "exact", head: true }).eq("owner_id", u.id).then((r) => (r.error ? 0 : r.count || 0), () => 0)));
+  const has = T.map(([, hi, en], i) => (n[i] ? `${num(n[i])} ${n[i] === 1 ? L(hi, en).replace(/s$/, "") : L(hi, en)}` : "")).filter(Boolean).join(", ");
+  return (has ? L(`Uske naam par abhi: ${has}. Leads aur RFQ free pool mein jayenge, baaki bina naam ke reh jayenge. `, `Theirs right now: ${has}. Leads and RFQs go back to the free pool, the rest stays without an owner. `) : "")
+    + L("Uski attendance, chhutti aur HR file bhi hat jayegi. Ye wapas nahi aayega. Sirf login band karna ho to Disable karo.", "Their attendance, leave and HR file are removed too. This cannot be undone. To only stop the login, use Disable.");
+}
 ACT.pwUser = (t) => {
   const u = S.teamById.get(t.dataset.id), pw = genPw();
   const m = modal({ title: "Password reset · " + u.full_name, body: `<label class="f">Naya password</label><input class="input mono" id="np" value="${h(pw)}">`, foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="nps">Reset</button>` });
