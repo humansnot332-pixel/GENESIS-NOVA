@@ -217,7 +217,7 @@ export function detectItems(text) {
 const SIGN = "Best Regards,\n\n{{my_name}}\n{{my_designation}}\nGENESIS INFOSERVE PVT. LTD.\n{{my_email}}\n{{my_phone}}";
 const ASKS_PRICE = /\b(quot|quotation|price|pricing|rate|rates|cost|proforma|best offer|offer|budget|kitne ka|kitna)\b/i;
 export const isHinglishText = (t) => /\b(hai|hain|kya|nahi|nahin|chahiye|bhejo|bhej|karo|kijiye|aap|kitna|kitne|dijiye|batao|mujhe|humein|hume)\b/i.test(String(t || ""));
-export function replyDrafts({ intent, text, lead, items }) {
+export function replyDrafts({ intent, text, lead, items, lost = [] }) {
   const hi = isHinglishText(text), its = items || [];
   const list = its.map((x) => (x.qtyKnown ? `${x.qty} × ` : "") + x.name).join(", ");
   const needQty = its.some((x) => !x.qtyKnown);
@@ -235,6 +235,10 @@ export function replyDrafts({ intent, text, lead, items }) {
       hi ? `Enquiry ke liye dhanyavaad${list ? ` (**${list}**)` : ""}. Best price dene ke liye ye bata dijiye:\n• kitne users / licences\n• naya purchase hai ya renewal (renewal ho to current serial / contract no.)\n• billing naam aur GST number`
          : `Thank you for your enquiry${list ? ` for **${list}**` : ""}. To share the best price, could you please confirm:\n• the number of users / licences\n• new purchase or renewal (if renewal, your current serial / contract no.)\n• the billing name and GST number`);
     if (lead) out.actions.push("quote");
+  } else if (kind === "approved") {
+    d("order", L("Order ke liye dhanyavaad", "Thanks for the order"),
+      hi ? "Order confirm karne ke liye dhanyavaad! Hum aage ka process shuru kar rahe hain. Purchase order (PO) aur billing details abhi nahi bheji hain toh kripya bhej dijiye — proforma invoice jaldi share karte hain."
+         : "Thank you for your confirmation. We are taking your order forward. If not shared already, please send us the purchase order (PO) and the billing details — we will share the proforma invoice shortly.");
   } else if (kind === "interested") {
     d("thanks", L("Dhanyavaad + product details", "Thanks + product details"),
       hi ? `Interest dikhane ke liye dhanyavaad!${bullets ? `\n\n${bullets}` : ""}\n\nKitne users / machines chahiye, bata dijiye — main turant best price ki quotation bhej deta/deti hoon. Ya mujhe {{my_phone}} pe call kar lijiye.`
@@ -252,7 +256,9 @@ export function replyDrafts({ intent, text, lead, items }) {
     out.note = L("Ye automatic (out-of-office) reply hai — iska jawab dene ki zaroorat nahi.", "This is an automatic (out-of-office) reply — no answer needed.");
     if (lead) out.actions.push("fu3");
   } else if (kind === "bounce") {
-    out.note = L("Mail customer tak nahi pahuncha — email address galat lagta hai.", "The mail did not reach the customer — the address looks wrong.");
+    const to = lost.length ? lost.join(", ") : "";
+    out.note = to ? L(`Mail ${to} tak nahi pahuncha — address galat ya band hai. Sahi address pata karke mail dobara bhejo.`, `The mail did not reach ${to} — the address is wrong or closed. Get the right address and send the mail again.`)
+      : L("Mail customer tak nahi pahuncha — email address galat lagta hai.", "The mail did not reach the customer — the address looks wrong.");
     if (lead) out.actions.push("fixmail");
   } else {
     d("thanks", L("Dhanyavaad", "Thank you"),

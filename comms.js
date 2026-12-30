@@ -150,9 +150,13 @@ function emailPicker(m, ids, { lead, rfq, other, init = "" } = {}) {
 }
 const PROVIDERS = [["gmail", "Gmail"], ["outlook", "Outlook"], ["mailto", "Mail app"]];
 const INTENT = {
+  approved: ["✅ Order / Approved", "good"],
   interested: ["🔥 Interested", "good"], quote_request: ["💰 Quote maanga", "acc"], not_interested: ["🚫 Not interested", "bad"],
-  auto_reply: ["🤖 Auto-reply", ""], bounce: ["⚠️ Bounce", "bad"], other: ["💬 Reply", "info"],
+  auto_reply: ["🤖 Auto-reply", ""], bounce: ["❌ Mail nahi pahuncha", "bad"], other: ["💬 Reply", "info"],
 };
+const NOT_AUTO = "intent.is.null,intent.neq.auto_reply";                        // the Inbox list and the number on "Inbox" use the same rule
+// a bounce: "Not delivered to: a@x.com, b@y.com" (written by the sync) → the addresses
+const notReached = (snip) => /^Not delivered to: /.test(snip || "") ? splitEmails(snip.slice(18)).map((e) => e.toLowerCase()) : [];
 const intentBadge = (i) => { const x = INTENT[i || "other"] || INTENT.other; return `<span class="badge ${x[1]}">${x[0]}</span>`; };
 
 // ---------------------------------------------------------------------
@@ -813,7 +817,7 @@ export async function openComposer(opts) {
   $$("[data-send]", m).forEach((btn) => btn.addEventListener("click", () => {
     const provider = btn.dataset.send;
     flush.forEach((f) => f?.());
-    const subject = (sub?.value || "").trim(), text = fillTemplate(full(), ctx);
+    const subject = (sub?.value || "").replace(/\s+/g, " ").trim(), text = fillTemplate(full(), ctx);   // two spaces in a row: the answer would start its own conversation
     let toList = bulk ? [] : splitEmails($("#cTo", m).value), cc = bulk ? [] : splitEmails($("#cCc", m).value);
     const bad = [...toList, ...cc].filter((e) => !EMAIL_RE.test(e));
     if (bad.length) return toast("Email galat hai: " + bad.join(", "), true);
@@ -1054,17 +1058,17 @@ export async function viewInbox(el, params = {}) {
   const tabQuery = (ids) => {
     let q;
     if (IB.tab === "replies") {
-      q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, counterpart_name, subject, snippet, intent, is_read, archived, created_at, thread_url, provider, files, leads(company, status, owner_id)")
+      q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, reply_to, counterpart, counterpart_name, subject, snippet, intent, is_read, archived, created_at, thread_url, provider, files, leads(company, status, owner_id)")
         .eq("direction", "in").order("created_at", { ascending: false });
       if (IB.f === "archived") q = q.eq("archived", true); else q = q.eq("archived", false);
-      if (IB.f === "unread") q = q.eq("is_read", false);
-      if (IB.f === "action") q = q.in("intent", ["interested", "quote_request"]);
+      if (IB.f === "unread") q = q.eq("is_read", false).or(NOT_AUTO);
+      if (IB.f === "action") q = q.in("intent", ["approved", "interested", "quote_request"]);
       if (IB.f === "no") q = q.eq("intent", "not_interested");
       if (IB.f === "auto") q = q.in("intent", ["auto_reply", "bounce"]);
-      if (IB.f === "open") q = q.not("intent", "in", "(auto_reply,bounce)");
+      if (IB.f === "open") q = q.or(NOT_AUTO);      // a mail that did not arrive must be seen; only out-of-office mails are kept aside
       q = ids ? q.in("id", ids) : q.limit(300);
     } else {
-      q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, subject, created_at, bulk, direction, sent_state, sent_how, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at, leads(company, status, owner_id, reply_count, last_reply_at), rfqs(rfq_no, company)")
+      q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, cc, subject, created_at, bulk, direction, sent_state, sent_how, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at, leads(company, status, owner_id, reply_count, last_reply_at), rfqs(rfq_no, company)")
         .eq("direction", "out");
       q = opView ? q.not("opened_at", "is", null).order("last_open_at", { ascending: false }) : q.order("created_at", { ascending: false });
       if (IB.tab === "sent" && IB.sf === "unopened") q = q.not("track_token", "is", null).is("opened_at", null);
@@ -1073,16 +1077,18 @@ export async function viewInbox(el, params = {}) {
     if (!team) q = q.eq("user_id", S.me.id);
     return q;
   };
-  let lastIn = {};
+  // answers by the mail they answer (reply_to, migration 234): only that mail is "Replied", not every mail to the same company
+  const ans = new Map(), lost = new Map(), lastFrom = new Map();
   const seenLead = new Set();
   const prepSent = (data) => {
     let out = (data || []).filter((r) => IB.tab === "confirm" ? r.sent_state === "draft" : r.sent_state !== "draft").map((r) => {
-      const first = r.counterpart.split(/[,;\s]+/)[0], d = first.split("@")[1];
-      const rep = [lastIn[first], lastIn["@" + d]].filter((x) => x && x > r.created_at).sort()[0];
-      return { ...r, replied: rep, age: (Date.now() - new Date(r.created_at)) / 864e5 };
+      const to = splitEmails(r.counterpart), bad = (e) => lost.get(r.id)?.has(e.toLowerCase()), failed = [...to, ...splitEmails(r.cc)].filter(bad);
+      const last = [r.lead_id && lastFrom.get("L" + r.lead_id), ...to.map((e) => lastFrom.get(e.toLowerCase()))].filter((x) => x && x > r.created_at).sort().pop();
+      return { ...r, replied: ans.get(r.id), failed, dead: to.length > 0 && to.every(bad), other: !ans.has(r.id) && last, age: (Date.now() - new Date(r.created_at)) / 864e5 };
     });
     if (IB.tab === "sent" && IB.sf === "replied") out = out.filter((r) => r.replied);
-    if (IB.tab === "due") out = out.filter((r) => !r.replied && r.age >= 3 && r.lead_id && !["won", "lost", "junk"].includes(r.leads?.status) && !seenLead.has(r.lead_id) && seenLead.add(r.lead_id));
+    // Follow-up: per lead only the newest mail counts (one sent yesterday = nothing to chase yet)
+    if (IB.tab === "due") out = out.filter((r) => r.lead_id && !seenLead.has(r.lead_id) && seenLead.add(r.lead_id) && !r.replied && !r.other && !r.dead && r.age >= 3 && !["won", "lost", "junk"].includes(r.leads?.status));
     return out;
   };
   let rows = [], sentRows = [];
@@ -1090,9 +1096,14 @@ export async function viewInbox(el, params = {}) {
     const { data, error } = await tabQuery(); if (error) throw error; rows = data || [];
   } else {
     const [{ data, error }, { data: ins }] = await Promise.all([tabQuery(),
-      sb.from("email_messages").select("counterpart, created_at").eq("direction", "in").gte("created_at", new Date(Date.now() - 120 * 864e5).toISOString()).limit(2000)]);
+      sb.from("email_messages").select("id, reply_to, lead_id, counterpart, intent, snippet, created_at").eq("direction", "in").not("reply_to", "is", null).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(1000)]);
     if (error) throw error;
-    (ins || []).forEach((r) => { const k = r.counterpart; if (!lastIn[k] || r.created_at > lastIn[k]) lastIn[k] = r.created_at; const d = k.split("@")[1]; if (d && (!lastIn["@" + d] || r.created_at > lastIn["@" + d])) lastIn["@" + d] = r.created_at; });
+    (ins || []).forEach((r) => {
+      if (r.intent === "auto_reply") return;
+      if (r.intent === "bounce") { if (!lost.has(r.reply_to)) lost.set(r.reply_to, new Set()); notReached(r.snippet).forEach((e) => lost.get(r.reply_to).add(e)); return; }
+      ans.set(r.reply_to, { id: r.id, at: r.created_at });                // newest first → the first answer stays
+      for (const k of [r.lead_id && "L" + r.lead_id, r.counterpart]) if (k && !lastFrom.has(k)) lastFrom.set(k, r.created_at);
+    });
     sentRows = prepSent(data);
   }
   const [{ data: ms }, draftN] = await Promise.all([msP, dnP]);
@@ -1140,7 +1151,7 @@ export async function viewInbox(el, params = {}) {
   <div class="toolbar ib-bar">
     <div class="ib-search grow"><span class="ib-sic">${ic("search")}</span><input class="input" id="ibQ" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="${h(L("Mail dhoondo", "Search mails"))}" placeholder="${h(L("Company, naam, email, subject, mail ka text…", "Company, name, email, subject, mail text…"))}" value="${h(IB.q)}"><button type="button" class="ib-x" id="ibX" ${IB.q ? "" : "hidden"} title="${h(L("Saaf karo (Esc)", "Clear (Esc)"))}" aria-label="${h(L("Search saaf karo", "Clear search"))}">✕</button><kbd class="ib-kbd" ${IB.q ? "hidden" : ""} title="${h(L("Kahin se bhi / dabao", "Press / from anywhere"))}">/</kbd></div>
     ${IB.tab === "sent" ? `<select class="input" id="ibSF" style="width:auto" aria-label="${h(L("Sent mails filter", "Filter sent mails"))}">${[["all", L("Saari bheji mails", "All sent mails")], ["opened", "👁 " + L("Khole gaye (abhi wale upar)", "Opened (latest first)")], ["unopened", "📭 " + L("Nahi khole", "Not opened")], ["replied", "✅ " + L("Reply aaya", "Replied")]].map(([k, l]) => `<option value="${k}" ${IB.sf === k ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}
-    ${IB.tab === "replies" ? `<select class="input" id="ibF" style="width:auto">${[["open", "Saare replies"], ["unread", "Unread"], ["action", "Interested / Quote"], ["no", "Not interested"], ["auto", "Auto-reply / Bounce"], ["archived", "Archived"]].map(([k, l]) => `<option value="${k}" ${IB.f === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
+    ${IB.tab === "replies" ? `<select class="input" id="ibF" style="width:auto">${[["open", "Saare replies"], ["unread", "Unread"], ["action", L("Order / Interested / Quote", "Order / Interested / Quote")], ["no", "Not interested"], ["auto", L("Auto-reply / Nahi pahuncha", "Auto-reply / Not delivered")], ["archived", "Archived"]].map(([k, l]) => `<option value="${k}" ${IB.f === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
     ${isMgr() ? `<div class="seg-sm" role="group" aria-label="Whose mails"><button class="${team ? "" : "on"}" data-ibm="0">${L("Mere", "Mine")}</button><button class="${team ? "on" : ""}" data-ibm="1">Team</button></div>` : ""}
   </div>
   <div class="ib-hit" id="ibHit" role="status" aria-live="polite" ${IB.q.trim() ? "" : "hidden"}></div>
@@ -1152,10 +1163,10 @@ export async function viewInbox(el, params = {}) {
   function sentRowHtml(r, w) {
     return `<tr data-lid="${r.lead_id || ""}" data-rid="${r.rfq_id || ""}"><td class="co">${hl(r.leads?.company || r.rfqs?.company || "—", w)}${r.rfqs?.rfq_no ? ` <span class="badge info">${hl(r.rfqs.rfq_no, w)}</span>` : ""}${r.bulk ? ' <span class="badge">bulk</span>' : ""}${r._deep ? deepTag : ""}</td><td class="sub">${hl(r.counterpart, w)}</td><td>${hl(r.subject || "", w)}</td><td class="sub">${h(ago(r.created_at))}</td>
       <td>${r.sent_state === "draft" ? `<span class="badge" title="${h(L("CRM ne mail kholi thi — Send hua ya nahi, aap batao", "The CRM opened the mail — tell us whether it was sent"))}">📝 ${L("Draft — bheja?", "Draft — sent?")}</span>`
-        : `${openChip(r)}${r.replied ? '<span class="badge good">✅ Reply aaya</span>' : r.age >= 3 ? `<span class="badge warn">⏳ ${Math.floor(r.age)} din, no reply</span>` : '<span class="badge">Waiting</span>'}`}</td>
+        : `${r.dead ? "" : openChip(r)}${r.failed.length ? `<span class="badge bad" title="${h(L("Ye address galat ya band hai: ", "This address is wrong or closed: ") + r.failed.join(", "))}">❌ ${L("Nahi pahuncha", "Not delivered")}: ${h(r.failed.join(", "))}</span> ` : ""}${r.replied ? `<button type="button" class="badge good" data-ans="${r.replied.id}" title="${h(L("Reply kholo", "Open the reply"))}">✅ ${L("Reply aaya", "Replied")}</button>` : r.dead ? "" : r.other ? `<span class="badge" title="${h(L("Customer ne is mail par nahi, aapki doosri mail par jawab diya", "The customer answered another mail of yours, not this one"))}">💬 ${L("Doosri mail par jawab", "Answered another mail")}</span>` : r.age >= 3 ? `<span class="badge warn">⏳ ${Math.floor(r.age)} din, no reply</span>` : '<span class="badge">Waiting</span>'}`}</td>
       ${team ? `<td class="sub">${h(userName(r.user_id))}</td>` : ""}
       <td>${r.sent_state === "draft" ? (r.user_id === S.me.id || isAdmin() ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-snt="${r.id}">✓ ${L("Bhej diya", "Sent")}</button><button class="btn sm ghost" data-sdel="${r.id}" title="${h(L("Nahi bheja — list se hatao", "Not sent — remove it"))}">✕ ${L("Nahi bheja", "Not sent")}</button></span>` : "")
-        : `<span class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end">${r.lead_id && !r.replied ? `<button class="btn sm" data-fu="${r.lead_id}">Follow-up bhejo</button>` : ""}${isAdmin() ? `<button class="btn sm ghost icon danger" data-mdel="${r.id}" title="${h(L("CRM se hatao (Gmail / Outlook mein rahega)", "Remove from the CRM (stays in Gmail / Outlook)"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</span>`}</td></tr>`;
+        : `<span class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end">${r.lead_id && !r.replied && !r.dead ? `<button class="btn sm" data-fu="${r.lead_id}">Follow-up bhejo</button>` : ""}${isAdmin() ? `<button class="btn sm ghost icon danger" data-mdel="${r.id}" title="${h(L("CRM se hatao (Gmail / Outlook mein rahega)", "Remove from the CRM (stays in Gmail / Outlook)"))}" aria-label="Delete">${ic("trash")}</button>` : ""}</span>`}</td></tr>`;
   }
   function tableHtml() {
     const w = words(), list = shown(sentRows);
@@ -1171,9 +1182,9 @@ export async function viewInbox(el, params = {}) {
         <div class="row" style="flex-wrap:nowrap;gap:6px">${r.is_read ? "" : '<span class="dot on" style="background:var(--accent);box-shadow:none"></span>'}<b class="ib-co">${hl(r.leads?.company || r.counterpart_name || r.counterpart, w)}</b><span class="mu" style="font-size:12px;margin-left:auto;white-space:nowrap">${h(ago(r.created_at))}</span></div>
         ${w.length && (r.leads?.company || r.counterpart_name) ? `<div class="ib-from">${hl(r.counterpart, w)}</div>` : ""}
         <div class="ib-sub">${r.files > 0 ? `<span title="${h(L(r.files + " photo / file", r.files + " picture(s) / file(s)"))}">📎 </span>` : ""}${hl(r.subject || "(no subject)", w)}</div>
-        <div class="ib-snip">${hl(onlyReply(r.snippet || ""), w)}</div>
+        <div class="ib-snip">${notReached(r.snippet).length ? `${L("Is address par mail nahi pahuncha", "Did not reach")}: <b>${hl(notReached(r.snippet).join(", "), w)}</b>` : hl(onlyReply(r.snippet || ""), w)}</div>
         <div class="row" style="gap:6px;margin-top:4px">${intentBadge(r.intent)}${r._deep ? deepTag : ""}${team ? `<span class="mu" style="font-size:12px">${hl(userName(r.user_id), w)}</span>` : ""}</div>
-      </div>`).join("") || (w.length ? `<div class="empty">${noHit()}</div>` : `<div class="empty"><b>Abhi koi reply nahi</b>${msOk || outlookConnected() || outlookServer() ? "Jin companies ko CRM se mail kiya hai, unke reply yahan aayenge." : "Pehle upar se Gmail / Outlook connect karo."}</div>`);
+      </div>`).join("") || (w.length ? `<div class="empty">${noHit()}</div>` : `<div class="empty"><b>Abhi koi reply nahi</b>${msOk || outlookConnected() || outlookServer() ? "CRM se bheji mail ka jab reply aayega, yahan dikhega." : "Pehle upar se Gmail / Outlook connect karo."}</div>`);
   }
 
   $$("[data-ibt]", el).forEach((b) => b.onclick = () => { IB.tab = b.dataset.ibt; viewInbox(el); });
@@ -1279,6 +1290,7 @@ export async function viewInbox(el, params = {}) {
       const { error } = await sb.from("email_messages").delete().eq("id", +b.dataset.sdel).eq("sent_state", "draft"); if (error) throw error;
       toast(L("Hata diya", "Removed")); viewInbox(el); }); });
     $$("[data-ib]", el).forEach((d) => d.onclick = () => { $$(".ib-item", el).forEach((x) => x.classList.remove("on")); d.classList.add("on"); d.classList.remove("unread"); IB.open = d.dataset.ib; history.replaceState(history.state, "", "#/inbox/" + d.dataset.ib); readMail(+d.dataset.ib, $("#ibRead", el), () => viewInbox(el, { id: d.dataset.ib })); });
+    $$("[data-ans]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); IB.tab = "replies"; IB.f = "open"; IB.q = ""; viewInbox(el, { id: b.dataset.ans }); });
     $$("[data-fu]", el).forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await followupFor(+b.dataset.fu); });
     $$("tr[data-lid]", el).forEach((tr) => tr.onclick = () => (tr.dataset.lid ? HOOK.openLead(+tr.dataset.lid) : tr.dataset.rid && HOOK.go("#/rfqs/" + tr.dataset.rid)));
   }
@@ -1366,6 +1378,10 @@ async function replyQuote(box, r, lead, sent = null) {
 const OUT_COLS = "id, user_id, subject, body, created_at, counterpart, cc, quote_id, quote_gone, files, files_at, provider, sent_state";
 const baseSubj = (v) => String(v || "").replace(/^\s*((re|fw|fwd|aw|sv|antw|wg|tr)\s*(\[\d+\])?\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
 async function sentFor(r) {
+  if (r.reply_to) {                                       // the server knows it exactly (migration 234)
+    const { data } = await sb.from("email_messages").select(OUT_COLS).eq("id", r.reply_to).maybeSingle();
+    if (data) return data;
+  }
   if (r.thread_id) {
     const { data } = await sb.from("email_messages").select(OUT_COLS).eq("direction", "out").eq("thread_id", r.thread_id)
       .lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(1);
@@ -1419,7 +1435,7 @@ async function readMail(id, pane, refresh) {
     ${mine ? `<div class="smartrep" id="ibSmart" aria-live="polite"></div>` : ""}
     ${mine ? `<div class="ib-actions2">
       <div class="ib-row">
-        <button class="btn primary" data-a="reply">${ic("mail")} Reply</button>
+        ${r.intent === "bounce" ? "" : `<button class="btn primary" data-a="reply">${ic("mail")} Reply</button>`}
         ${lead ? `<button class="btn" data-a="wa">${ic("wa")} WhatsApp</button>` : ""}
         ${lead ? `<button class="btn" data-a="rfq">${ic("inbox")} ${L("RFQ banao", "Create RFQ")}</button>` : ""}
         ${lead ? `<button class="btn" data-a="pf" title="${h(L("Is lead ki quotation se Proforma — items tick karo, PDF ke saath reply", "Proforma from this lead's quotation — tick the items, reply with the PDF"))}">🧾 Proforma</button>` : ""}
@@ -1451,8 +1467,9 @@ async function readMail(id, pane, refresh) {
     const box = $("#ibSmart", pane); if (!box) return;
     const deal = await dealP;
     await loadCatalog().catch(() => {});
-    const text = onlyReply(r.body || r.snippet || ""), items = detectItems(`${r.subject || ""}\n${text}`);
-    const sm = replyDrafts({ intent: r.intent, text: `${r.subject || ""} ${text}`, lead, items });
+    const text = onlyReply(r.body || r.snippet || ""), own = !!r.reply_to;     // the subject of an answer is OUR subject: "Quotation for …" there is no request of the customer
+    const items = r.intent === "bounce" ? [] : detectItems(own && r.intent !== "quote_request" ? text : `${r.subject || ""}\n${text}`);
+    const sm = replyDrafts({ intent: r.intent, text: own ? text : `${r.subject || ""} ${text}`, lead, items, lost: notReached(r.snippet) });
     if (deal) { sm.drafts = sm.drafts.filter((d) => d.key !== "quote" && d.key !== "details"); sm.actions = sm.actions.filter((k) => k !== "quote"); }
     if (!box.isConnected || (!sm.drafts.length && !sm.actions.length && !sm.note)) { box.remove(); return; }
     const A = {
@@ -1868,7 +1885,9 @@ export async function outlookSync(interactive = false) {
   const who = new Set(w.emails || []), doms = new Set(w.domains || []);
   const since = new Date(Date.now() - 14 * 864e5).toISOString();
   // message class tells a read receipt (REPORT.IPM.Note.IPNRN) from a real reply
-  const CLS = "&$expand=singleValueExtendedProperties($filter=id eq 'String 0x001A')";
+  // …and In-Reply-To / References name the mail it answers
+  const CLS = "&$expand=singleValueExtendedProperties($filter=id eq 'String 0x001A' or id eq 'String 0x1042' or id eq 'String 0x1039')";
+  const prop = (msg, tag) => (msg.singleValueExtendedProperties || []).find((p) => parseInt(String(p.id).split(" ").pop(), 16) === tag)?.value || "";
   let url = `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${since}&$orderby=receivedDateTime desc&$top=50&$select=id,conversationId,subject,from,receivedDateTime,body,webLink` + CLS;
   const out = [], receipts = [], enq = [];
   const ENQ = /\b(enquiry|inquiry|requirement|required|quotation|quote|rfq|best price|price list|need|purchase)\b/i, PORTAL = /(^|\.)(indiamart|tradeindia|justdial|exportersindia|sulekha)\.com$/i;
@@ -1880,17 +1899,17 @@ export async function outlookSync(interactive = false) {
     for (const msg of j.value || []) {
       const a = (msg.from?.emailAddress?.address || "").toLowerCase();
       if (!a) continue;
-      if (!(who.has(a) || doms.has(a.split("@")[1]))) {
+      const cls = prop(msg, 0x001A), bounce = /\.NDR$/i.test(cls) || /^(postmaster|mailer-daemon|microsoftexchange[0-9a-f]{16,})@/.test(a);
+      if (!bounce && !(who.has(a) || doms.has(a.split("@")[1]))) {
         // not someone we mailed: maybe a new buyer's enquiry (the server decides, and keeps nothing else)
         if (PORTAL.test(a.split("@")[1]) || ENQ.test(msg.subject || "")) enq.push({ id: msg.id, from: `${msg.from.emailAddress.name || ""} <${a}>`, subject: msg.subject || "", date: msg.receivedDateTime, body: (msg.body?.content || "").slice(0, 8000), link: msg.webLink });
         continue;
       }
-      const cls = msg.singleValueExtendedProperties?.[0]?.value || "";
       if (/IPNNRN$/i.test(cls)) continue;   // "deleted without reading" notice
       if (/IPNRN$/i.test(cls) || (!cls && /^read\s*:/i.test(msg.subject || "") && /\bread\b/i.test(msg.body?.content || ""))) {
         receipts.push({ id: msg.id, from: a, subject: msg.subject || "", at: msg.receivedDateTime }); continue;
       }
-      out.push({ id: msg.id, thread_id: msg.conversationId, thread_url: msg.webLink, from: `${msg.from.emailAddress.name || ""} <${a}>`, subject: msg.subject, date: msg.receivedDateTime, body: (msg.body?.content || "").slice(0, 15000) });
+      out.push({ id: msg.id, thread_id: msg.conversationId, thread_url: msg.webLink, from: `${msg.from.emailAddress.name || ""} <${a}>`, subject: msg.subject, date: msg.receivedDateTime, body: (msg.body?.content || "").slice(0, 15000), reply_to_id: prop(msg, 0x1042), refs: prop(msg, 0x1039).slice(0, 4000) });
     }
     url = j["@odata.nextLink"];
   }
@@ -1985,7 +2004,7 @@ function outlookHelp() {
 export async function unreadCounts() {
   const [n, r] = await Promise.all([
     sb.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", S.me.id).eq("is_read", false),
-    sb.from("email_messages").select("id", { count: "exact", head: true }).eq("user_id", S.me.id).eq("direction", "in").eq("is_read", false).eq("archived", false),
+    sb.from("email_messages").select("id", { count: "exact", head: true }).eq("user_id", S.me.id).eq("direction", "in").eq("is_read", false).eq("archived", false).or(NOT_AUTO),
   ]);
   return { notif: n.count || 0, replies: r.count || 0 };
 }
