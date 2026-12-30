@@ -283,11 +283,12 @@ async function loadQuotes(el) {
   const total = data.length < QF.n ? data.length : old?.count ?? null;
   drawQuotes(el, data, total, pw);
   QF.cnt = total ?? data.length;
-  const keep = (count) => { QCACHE.delete(key); QCACHE.set(key, { data, count }); if (QCACHE.size > 40) QCACHE.delete(QCACHE.keys().next().value); };
-  keep(total);
+  const keep = (count, at = Date.now()) => { QCACHE.delete(key); QCACHE.set(key, { data, count, at }); if (QCACHE.size > 40) QCACHE.delete(QCACHE.keys().next().value); };
+  const known = old?.count != null && Date.now() - old.at < 180e3 && !((window.__crmWriteAt || 0) > old.at);      // counted less than 3 minutes ago, nothing saved by me since
+  keep(total, data.length < QF.n ? Date.now() : known ? old.at : 0);
   // Watchtower #6: the exact count (≈0.4 s+ under RLS for 18k quotations) is not waited for — the page is open once the rows
   // are drawn; "100 / 18,003" fills in the footer when the count arrives
-  if (data.length >= QF.n) sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }), false, ids)).then(({ count }) => {
+  if (data.length >= QF.n && !known) sig(quoteFilter(sb.from("quotations").select("id", { count: "exact", head: true }), false, ids)).then(({ count }) => {
     if (seq !== qSeq || !$("#qbody", el) || count == null) return;
     QF.cnt = count; drawFoot(el, data.length, count); keep(count);
   }, () => {});

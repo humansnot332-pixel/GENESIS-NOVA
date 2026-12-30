@@ -30,24 +30,9 @@ const nextMorning = () => { const d = new Date(); d.setHours(10, 0, 0, 0); do d.
 const shut = (xs) => { const w = xs.filter((x) => x.wait); markSeen(xs.filter((x) => !x.wait)); if (w.length) markSeen(w, nextMorning()); };
 
 // ---- OBF
-let apr = null;                                                          // may I approve OBFs? { id, ok }
-async function approver(uid) {
-  if (S.me.role === "admin") return true;
-  if (apr?.id === uid) return apr.ok;
-  const { data, error } = await sb.rpc("is_obf_approver");
-  if (!error) apr = { id: uid, ok: !!data };
-  return !!data;
-}
 /** OBFs that need me: somebody else's to approve + the answer to mine (sent back: for a week, approved: 2 days) */
-async function obfDue(uid) {
-  const C = "id, obf_no, status, customer, grand_total, subtotal, contribution, owner_id, submitted_at, decided_at, decided_by, decision_note";
-  const [w, d] = await Promise.all([
-    approver(uid).then((ok) => (ok ? sb.from("obfs").select(C).eq("status", "pending").neq("owner_id", uid).order("submitted_at").limit(20) : { data: [] })),
-    sb.from("obfs").select(C).eq("owner_id", uid).in("status", ["approved", "rejected"]).gte("decided_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("decided_at", { ascending: false }).limit(20)]);
-  if (w.error || d.error) console.warn(w.error || d.error);
-  const mine = (d.data || []).filter((o) => o.decided_by !== uid && (o.status === "rejected" || Date.now() - new Date(o.decided_at) < 2 * 864e5));
-  return [...(w.data || []), ...mine].map((o) => ({ k: "o", id: o.id, at: o.status === "pending" ? o.submitted_at : o.decided_at, st: o.status, wait: o.status === "pending", title: `OBF ${o.obf_no || ""} — ${o.customer?.name || ""}`, o }));
-}
+const obfDue = (rows, uid) => rows.filter((o) => o.w || (o.decided_by !== uid && (o.status === "rejected" || Date.now() - new Date(o.decided_at) < 2 * 864e5)))
+  .map((o) => ({ k: "o", id: o.id, at: o.status === "pending" ? o.submitted_at : o.decided_at, st: o.status, wait: o.status === "pending", title: `OBF ${o.obf_no || ""} — ${o.customer?.name || ""}`, o }));
 function obfLine({ o, st, at }) {
   if (st === "rejected") return `↩️ ${L("Wapas aaya", "Sent back")}${o.decision_note ? ` — “${o.decision_note}”` : ""} · ${userName(o.decided_by)}`;
   if (st === "approved") return `✅ ${L("Approve ho gaya — billing shuru karo", "Approved — start billing")} · ${inr(o.grand_total)} · ${userName(o.decided_by)}`;
@@ -65,22 +50,20 @@ function headOf(due) {
 const windowFree = () => { if (!$("[data-modal]")) return true; toast(L("Pehle khuli window save ya band karo", "Save or close the open window first"), true); return false; };
 
 /** what is due today up to a few minutes from now; the card itself opens at the exact minute */
+let lastAt = 0;
 export async function checkDue() {
   if (!S.me) return;
   const n = ++seq, uid = S.me.id, d0 = new Date(); d0.setHours(0, 0, 0, 0);
-  const from = d0.toISOString(), to = new Date(Date.now() + EVERY + 60e3).toISOString();
-  const [t, f, q, os] = await Promise.all([
-    sb.from("tasks").select("id, title, due_at, lead_id, leads(company)").eq("assignee_id", uid).eq("done", false).gte("due_at", from).lte("due_at", to).order("due_at").limit(50),
-    sb.from("leads").select("id, company, next_follow_up").eq("owner_id", uid).in("status", OPEN_STATUSES).gte("next_follow_up", from).lte("next_follow_up", to).order("next_follow_up").limit(50),
-    sb.from("quote_fu").select("quote_id, due_at, sent_at, quotations!inner(quote_no, status, lead_id, to_party, leads(company))").eq("user_id", uid).eq("quotations.status", "sent")
-      .gte("due_at", new Date(+d0 - 7 * 864e5).toISOString()).lte("due_at", to).order("due_at").limit(50),
-    obfDue(uid).catch((e) => { console.warn(e); return []; })]);
-  if (q.error) console.warn(q.error);
-  if (n !== seq || S.me?.id !== uid || t.error || f.error) return;      // a newer check is running / logged out / no network: the next check tries again
-  const qs = (q.data || []).map((x) => ({ k: "q", id: x.quote_id, at: x.due_at, title: `${x.quotations.quote_no} — ${x.quotations.leads?.company || x.quotations.to_party?.name || ""}`, sent: x.sent_at, lead: x.quotations.lead_id }));
+  lastAt = Date.now();
+  // tasks, follow-ups, quotations and OBFs in one request (migration 242; it used to be six)
+  const { data: r, error } = await sb.rpc("my_due", { p_from: d0.toISOString(), p_to: new Date(Date.now() + EVERY + 60e3).toISOString(), p_open: OPEN_STATUSES });
+  if (n !== seq || S.me?.id !== uid) return;                             // a newer check is running / logged out
+  if (error || !r) { lastAt = 0; return; }                               // no network: the next check tries again
+  const os = obfDue(r.obfs, uid), t = r.tasks, f = r.leads;
+  const qs = r.quotes.map((x) => ({ k: "q", id: x.quote_id, at: x.due_at, title: `${x.quote_no} — ${x.company || ""}`, sent: x.sent_at, lead: x.lead_id }));
   const twin = new Set(qs.map((x) => `${x.lead}|${+new Date(x.at)}`));      // the same reminder on the customer: once is enough
-  list = [...os, ...[...qs, ...(t.data || []).map((x) => ({ k: "t", id: x.id, at: x.due_at, title: x.title, co: x.leads?.company, lead: x.lead_id })),
-    ...(f.data || []).filter((x) => !twin.has(`${x.id}|${+new Date(x.next_follow_up)}`)).map((x) => ({ k: "f", id: x.id, at: x.next_follow_up, title: "Follow-up call", co: x.company, lead: x.id }))]
+  list = [...os, ...[...qs, ...t.map((x) => ({ k: "t", id: x.id, at: x.due_at, title: x.title, co: x.company, lead: x.lead_id })),
+    ...f.filter((x) => !twin.has(`${x.id}|${+new Date(x.next_follow_up)}`)).map((x) => ({ k: "f", id: x.id, at: x.next_follow_up, title: "Follow-up call", co: x.company, lead: x.id }))]
     .sort((a, b) => new Date(a.at) - new Date(b.at))];
   draw();
 }
@@ -149,7 +132,8 @@ function draw() {
 export function startTaskAlerts() {
   stopTaskAlerts(); checkDue();
   iv = setInterval(() => !document.hidden && checkDue(), EVERY);
-  onVis = () => !document.hidden && checkDue(); document.addEventListener("visibilitychange", onVis);
+  // back on this tab: the card is drawn from what is known; asked again only when that is older than a minute
+  onVis = () => !document.hidden && (Date.now() - lastAt > 60e3 ? checkDue() : draw()); document.addEventListener("visibilitychange", onVis);
   onSt = (e) => e.key === KEY() && draw(); addEventListener("storage", onSt);     // closed in another tab
 }
 export function stopTaskAlerts() {
