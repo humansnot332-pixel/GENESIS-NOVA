@@ -27,7 +27,8 @@ function periods() {
 const F = { p: "all", from: "", to: "", q: "", cat: "", owner: "", find: "", show: 100 };   // remembered while the CRM is open
 let CATS = null, SEQ = 0, catP = null;
 // v228 · answers are kept for a few minutes per filter set, so going back to a period is instant;
-// "All time" takes the server ~2 s, the other periods well under 0.1 s.
+// v375 · the page first asks for everything but "buys most" (p_top: false, a small read). That column needs the full rows
+// of the won quotations, so it fills in a moment later. With a product / category filter it is one question as before.
 const CACHE = new Map(), TTL = 3 * 60e3;
 export const salesReset = () => { CACHE.clear(); };
 async function fetchSales(args) {
@@ -40,6 +41,13 @@ async function fetchSales(args) {
 }
 const argsFor = (pk) => { const c = periods().find((x) => x[0] === pk); const from = c ? c[2] : F.from, to = c ? c[3] : F.to;
   return { p_from: from || null, p_to: to || null, p_q: F.q || null, p_cat: F.cat || null, p_owner: F.owner || null, p_lead: null, p_limit: 2000 }; };
+const oneAsk = (a) => !!(a.p_q || a.p_cat), quickArgs = (a) => oneAsk(a) ? a : { ...a, p_top: false };
+const custKey = (c) => c.lead_id ?? "n:" + String(c.cname || "").toLowerCase();
+// puts "buys most" on the rows of the quick answer (once per answer; after a failure the next open asks again)
+const addTops = (r, args) => r.topsP = r.topsP || fetchSales(args).then((full) => {
+  const by = new Map((full?.customers || []).map((c) => [custKey(c), c]));
+  (r.customers || []).forEach((c) => { const x = by.get(custKey(c)); if (x) { c.top_item = x.top_item; c.cname = x.cname; } });
+}).catch(() => { r.topsP = null; });
 
 export async function viewSales(el, { barChart, openLead }) {
   const mgr = isMgr(), seq = ++SEQ;
@@ -49,7 +57,9 @@ export async function viewSales(el, { barChart, openLead }) {
     CATS = [...new Set((ps || []).map((x) => x.category).filter(Boolean))].sort();
     const s = document.getElementById("slCat"); if (s && s.options.length < 2) CATS.forEach((c) => s.add(new Option(c, c, false, c === F.cat)));
   }).catch(() => {}).finally(() => { catP = null; });
-  const r = await fetchSales(args);
+  const r = await fetchSales(quickArgs(args));
+  const tops = oneAsk(args) || !r ? null : addTops(r, args);
+  if (tops && F.find.trim()) await tops;   // the search also looks in "buys most"
   if (seq !== SEQ || !el.isConnected) return;   // a newer click already asked for other dates: drop this answer
   el.classList.remove("sl-busy");
   const T = r?.total || {}, all = r?.customers || [], find = F.find.toLowerCase().trim();
@@ -109,13 +119,14 @@ export async function viewSales(el, { barChart, openLead }) {
   wireSrch(el, "slFind", (v) => { F.find = v; F.show = 100; return viewSales(el, { barChart, openLead }).catch(fail); }, 200);
   $("#slCat", el).onchange = (e) => { F.cat = e.target.value; again(); };
   $("#slOwn", el)?.addEventListener("change", (e) => { F.owner = e.target.value; again(); });
-  $("#slCsv", el).onclick = () => download(`customer-sales-${F.p === "custom" ? `${F.from}_${F.to}` : F.p}.csv`, toCSV(rows.map((c, i) => ({ rank: i + 1, customer: c.company || c.cname, city: c.city || "",
+  tops?.then(() => { if (seq === SEQ && el.isConnected) $$("[data-sc]", el).forEach((tr) => { const td = $(".sl-top", tr); if (td) td.textContent = String(rows[+tr.dataset.sc]?.top_item || "").slice(0, 70); }); });
+  $("#slCsv", el).onclick = async () => { await tops; download(`customer-sales-${F.p === "custom" ? `${F.from}_${F.to}` : F.p}.csv`, toCSV(rows.map((c, i) => ({ rank: i + 1, customer: c.company || c.cname, city: c.city || "",
     sales: Math.round(+c.won_amt || 0), orders: c.won_n, quoted: c.quoted_n, quoted_value: Math.round(+c.quoted_amt || 0), first: c.first_won, last: c.last_won, top: c.top_item || "" })),
-    [["rank", "#"], ["customer", "Customer"], ["city", "City"], ["sales", "Sales (without GST)"], ["orders", "Orders"], ["quoted", "Quotations"], ["quoted_value", "Quoted value"], ["first", "First order"], ["last", "Last order"], ["top", "Buys most"]]));
+    [["rank", "#"], ["customer", "Customer"], ["city", "City"], ["sales", "Sales (without GST)"], ["orders", "Orders"], ["quoted", "Quotations"], ["quoted_value", "Quoted value"], ["first", "First order"], ["last", "Last order"], ["top", "Buys most"]])); };
   $$("[data-sc]", el).forEach((tr) => tr.onclick = () => customerCard(rows[+tr.dataset.sc], { openLead, from, to }));
   // warm the other quick periods in the background (each is well under 0.1 s), so the next click is instant
   if (F.p !== "custom") { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 400));
-    idle(() => P.filter(([k]) => k !== "all" && k !== F.p).reduce((c, [k]) => c.then(() => el.isConnected && fetchSales(argsFor(k)).catch(() => {})), Promise.resolve())); }
+    idle(() => P.filter(([k]) => k !== "all" && k !== F.p).reduce((c, [k]) => c.then(() => el.isConnected && fetchSales(quickArgs(argsFor(k))).catch(() => {})), Promise.resolve(tops))); }
 }
 
 // one customer: year-wise sales, what they buy, their won quotations
