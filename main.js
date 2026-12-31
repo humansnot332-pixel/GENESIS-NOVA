@@ -851,7 +851,7 @@ const ON_LIVE = {
     if (["quote_layout", "company"].includes(x.key) && data) S.settings[x.key] = data.value;      // the PDFs are drawn here: the new design / company details count at once
     if (x.key === "app_off") { S.settings.app_off = data?.value ?? null; showOff(); }
     if (x.key === "screen_fx") { S.settings.screen_fx = data?.value; applyFestUi(S.settings); }
-    if (x.key === "app_fresh" && Date.now() - new Date(data?.value?.at || 0) < 120e3) setTimeout(freshStart, Math.random() * 15e3);      // not everybody in the same second
+    if (x.key === "app_fresh" && Date.now() - new Date(data?.value?.at || 0) < 120e3) setTimeout(freshStart, Math.random() * 600e3);      // one after the other within ten minutes: together they keep the small server busy
   },
   profiles(p, x) { if (!(x.id === S.me.id && myEcho())) onProfSignal(x); },
 };
