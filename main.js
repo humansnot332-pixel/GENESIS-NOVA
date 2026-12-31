@@ -552,6 +552,7 @@ function renderShell() {
     </div>
   </div>`;
   tidyNav();      // hide menu headings left with no pages under them (page access)
+  SF.speedWatch();           // how fast it is on this screen → Developer Panel
   applyFestUi(S.settings);   // festival days: festive colours, top-bar band + particles, sidebar art, my on/off button (festui.js)
   badgeAt = 0;               // asked by route(), right after the page
 }
@@ -849,9 +850,20 @@ const ON_LIVE = {
     const { data } = await sb.from("settings").select("value").eq("key", x.key).maybeSingle();
     if (["quote_layout", "company"].includes(x.key) && data) S.settings[x.key] = data.value;      // the PDFs are drawn here: the new design / company details count at once
     if (x.key === "app_off") { S.settings.app_off = data?.value ?? null; showOff(); }
+    if (x.key === "screen_fx") { S.settings.screen_fx = data?.value; applyFestUi(S.settings); }
+    if (x.key === "app_fresh" && Date.now() - new Date(data?.value?.at || 0) < 120e3) setTimeout(freshStart, Math.random() * 15e3);      // not everybody in the same second
   },
   profiles(p, x) { if (!(x.id === S.me.id && myEcho())) onProfSignal(x); },
 };
+// Developer Panel → "Speed up now": this screen starts again with an empty memory and the newest version. Somebody who is typing, has a window
+// open or is recording gets the message instead, and it happens when they change the page.
+function freshStart() {
+  const busy = document.querySelector("[data-modal], .drawer, .srec-dot, .dot.rec") || document.activeElement?.matches("input, textarea, select, [contenteditable]")
+    || $$("#page input:not([type=checkbox], [type=radio], [type=hidden]), #page textarea").some((e) => e.value && e.value !== e.defaultValue);
+  if (!busy) return location.reload();
+  toastAction(L("⚡ CRM ko taaza karo — aur tez chalega", "⚡ Refresh the CRM — it will run faster"), L("Abhi reload", "Reload now"), () => location.reload(), 60000);
+  addEventListener("hashchange", () => location.reload(), { once: true });
+}
 let obfT = 0;
 function onSignal(m) {
   if (!m?.t || !S.me) return;

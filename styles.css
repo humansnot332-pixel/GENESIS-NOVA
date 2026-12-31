@@ -3058,7 +3058,10 @@ html[data-fest="newyear"] .nlogo-s { background: linear-gradient(145deg, #1e3a8a
 .fhero::after { content: ""; position: absolute; inset: 6px; border: 1px solid #e9c46a2e; border-radius: 12px; pointer-events: none; z-index: 0; }
 .fh-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .fh-art { position: relative; flex: none; align-self: flex-end; width: 270px; height: 119px; margin: -20px 0 -20px; color: #e9c46a; z-index: 0; pointer-events: none; }
-.fh-star { transform-box: fill-box; transform-origin: center; animation: fh-tw 3.2s ease-in-out infinite; }
+/* the decorations move for some seconds, then rest (<html data-fx>, festui.js): without an end they kept an old PC busy all day */
+.fh-star { transform-box: fill-box; transform-origin: center; animation: fh-tw 3.2s ease-in-out 2; }
+html[data-fx="full"] :is(.fh-star, .fh-flame, .fh-bulb) { animation-iteration-count: infinite; }
+html[data-fx="off"] :is(.fh-star, .fh-flame, .fh-bulb), .fh-rest :is(.fh-star, .fh-flame, .fh-bulb) { animation: none; }
 .fh-burst { opacity: .75; } .fh-yr { font: 600 64px/1 Georgia, "Times New Roman", serif; fill: #e9c46a; opacity: .24; letter-spacing: -1px; }
 @keyframes fh-tw { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
 .fh-txt { position: relative; z-index: 1; min-width: 0; flex: 1; }
@@ -3138,9 +3141,9 @@ html[data-fest] .app .top::after { content: ""; position: absolute; left: 0; rig
 .fh-sankranti .fh-sub { color: #d8ecf7; } .fh-holi .fh-sub { color: #f3d5e6; } .fh-ganpati .fh-sub, .fh-diwali .fh-sub { color: #f1dcc6; }
 .fh-republic .fh-sub, .fh-independence .fh-sub { color: #c8d3ea; }
 .fh-republic .fh-art, .fh-independence .fh-art { color: #c8d3ea; }
-.fh-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: fh-fl 1.6s ease-in-out infinite; }
+.fh-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: fh-fl 1.6s ease-in-out 4; }
 @keyframes fh-fl { 0%, 100% { transform: scaleY(1) rotate(0); } 40% { transform: scaleY(1.12) rotate(-3deg); } 70% { transform: scaleY(.94) rotate(2deg); } }
-.fh-bulb { animation: fh-bl 2.4s ease-in-out infinite; }
+.fh-bulb { animation: fh-bl 2.4s ease-in-out 3; }
 .fh-b1 { animation-delay: -.6s; } .fh-b2 { animation-delay: -1.2s; } .fh-b3 { animation-delay: -1.8s; }
 @keyframes fh-bl { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 

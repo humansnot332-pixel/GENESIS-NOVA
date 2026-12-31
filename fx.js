@@ -7,7 +7,7 @@
 //   🔔 bump(el)      a badge hops when its number goes up
 //  Everything is off when the device asks for reduced motion.
 // =====================================================================
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const calm = () => document.documentElement.dataset.fx === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;     // off: Developer Panel → Screen effects
 
 // ---------------------------------------------------------------- 🎉 confetti (canvas, ~1.4 s, then gone)
 let lastBurst = 0;

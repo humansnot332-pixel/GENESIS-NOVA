@@ -8,6 +8,7 @@
 //     "App health" card instead of silently breaking a page.
 // =====================================================================
 import { sb, h, ago, L } from "./core.js";
+import { CONFIG } from "./config.js";
 
 // ---------- IndexedDB (tiny key/value) ----------
 const DB = "gnova-safe", ST = "kv";
@@ -153,6 +154,7 @@ export function slowInfo(ms) {
 export function slowPage(route, ms, shown) {
   const end = performance.now(), from = end - ms;
   if (tickT) tick();
+  if (!shown) pageTook(route, ms, from);
   const still = gaps.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, end) - Math.max(a, from)), 0), again = stuck.has(route);
   stuck.delete(route);
   if (ms < 4000 || document.hidden || !navigator.onLine || hiddenAt >= from - 500 || slowN >= 10) return;
@@ -164,6 +166,35 @@ export function slowPage(route, ms, shown) {
   const sw = navigator.serviceWorker;
   if (!sw?.getRegistration) return send();
   sw.getRegistration().then((r) => { if (r?.installing || r?.waiting) swBusy(); send(); }, send);
+}
+
+// ---------- how fast the CRM is on this screen → Developer Panel → Speed (migration 246): every few minutes a handful of numbers, no names, no texts ----------
+let sp = {}, spAt = performance.now(), spOn = false, spJam = false;
+const spAdd = (k, v) => { sp[k] = (sp[k] || 0) + Math.round(v); };
+const awake = (from) => !document.hidden && navigator.onLine && hiddenAt < from - 500 && !gaps.some(([a, b]) => b > from && b - a > 30e3);       // no background tab, no sleeping laptop in between
+function pageTook(route, ms, from) {
+  if (!spOn || ms > 120e3 || !awake(from) || swBusyAt >= from - 30e3) return;
+  spAdd("pn", 1); spAdd("pms", ms); if (ms > (sp.pmx || 0)) { sp.pmx = Math.round(ms); sp.pw = String(route || "").slice(0, 40); }
+}
+async function speedSend() {
+  const p = sp; if (!p.n && !p.pn) return;
+  sp = {}; spAt = performance.now();
+  if (p.up && !spJam) delete p.up;
+  if ((await sb.auth.getSession()).data?.session) sb.rpc("speed_note", { p }).then(() => {}, () => {});
+}
+export function speedWatch() {
+  if (spOn || !window.PerformanceObserver) return; spOn = true;
+  const REST = CONFIG.SUPABASE_URL + "/rest/v1/", see = (type, fn) => { try { new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type }); return true; } catch { return false; } };
+  see("resource", (r) => {
+    if (!r.name.startsWith(REST) || !(r.duration > 0) || r.duration > 120e3 || !awake(r.startTime)) return;
+    const w = r.name.slice(REST.length).split("?")[0].slice(0, 60); if (/^rpc\/(speed_note|.*_import|backup)/.test(w)) return;
+    spAdd("n", 1); spAdd("ms", r.duration); if (r.duration > 1000) spAdd("slow", 1); if (r.duration > (sp.mx || 0)) { sp.mx = Math.round(r.duration); sp.w = w; }
+  });
+  spJam = !!PerformanceObserver.supportedEntryTypes?.includes("longtask") && see("longtask", (e) => { if (!document.hidden) spAdd("lt", e.duration); });
+  let at = performance.now();
+  setInterval(() => { const now = performance.now(), d = now - at; at = now; if (!document.hidden && hiddenAt < now - d && d < 15e3) spAdd("up", d);
+    if (now - spAt > 290e3 || (sp.slow > 2 && now - spAt > 60e3)) speedSend(); }, 10e3);
+  document.addEventListener("visibilitychange", () => { if (document.hidden && performance.now() - spAt > 60e3) speedSend(); });
 }
 
 // ---------- Admin: App health card ----------

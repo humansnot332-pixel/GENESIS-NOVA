@@ -100,11 +100,16 @@ export function festUiToday(settings, day) {
 /** the festival the CRM is dressed for right now (my own switch too) */
 export const festUiNow = (settings, day) => (festUiMine() ? festUiToday(settings, day) : null);
 
-let topFx = null, lastSettings = null;
+let topFx = null, lastSettings = null, heroAt = -1e9;
+// How much the decorations move (settings key "screen_fx", chosen in the Developer Panel). Stars and particles that never stop kept an old PC
+// 50-95 % busy with the CRM only standing open. calm (normal): they move for a few seconds, then rest · full: all the time · off: never
+export const fxMode = () => document.documentElement.dataset.fx || "calm";
+const MOVE = 6500;
 /** dress / undress the app (call on start and after a switch changes); returns the festival or null */
 export function applyFestUi(settings) {
   if (settings) { lastSettings = settings; try { localStorage.setItem(CFG_KEY, JSON.stringify(cfgOf(settings))); } catch { /* ignore */ } }
-  const st = settings || lastSettings, f = festUiNow(st), html = document.documentElement;
+  const st = settings || lastSettings, f = festUiNow(st), html = document.documentElement, fx = st?.screen_fx?.mode;
+  html.dataset.fx = ["full", "off"].includes(fx) ? fx : "calm";
   if (f) { html.dataset.fest = f.key; html.dataset.festWin = FEST_UI[f.key].win; html.style.setProperty("--fest-band", bandUrl(f.key)); }
   else { delete html.dataset.fest; delete html.dataset.festWin; html.style.removeProperty("--fest-band"); }
   // sidebar art · particles in the top bar · my switch in the top bar
@@ -151,7 +156,9 @@ export function festHeroHtml(f, name, acts = "") {
 export function wireFestHero(root) {
   const box = root.querySelector(".fhero"); if (!box) return;
   const key = [...box.classList].find((c) => c.startsWith("fh-"))?.slice(3);
-  particles(box, box.querySelector(".fh-fx"), key, 0, true);
+  // the dashboard is drawn again whenever something changes: the card moves on the first look, not every time
+  const again = fxMode() === "calm" && performance.now() - heroAt < 3e5; box.classList.toggle("fh-rest", again); if (!again) heroAt = performance.now();
+  particles(box, box.querySelector(".fh-fx"), key, 0, true, again);
 }
 // ---------------------------------------------------------------- login screen (uses this device's last copy of the switches)
 export function festLoginHtml() {
@@ -166,12 +173,12 @@ export function wireFestLogin(root) {
   particles(art, cv, f.key, 0, true);
 }
 
-// ---------------------------------------------------------------- particles (calm: few, slow; still with "reduce motion"; pause when the tab is hidden)
-function particles(box, cv, key, count, onDark = false) {
+// ---------------------------------------------------------------- particles (few, slow; still with "reduce motion"; pause when the tab is hidden)
+function particles(box, cv, key, count, onDark = false, still = false) {
   const conf = FEST_UI[key]?.p; if (!cv || !conf) return null;
-  const c = cv.getContext("2d"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const c = cv.getContext("2d"), calm = still || fxMode() === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dark = () => onDark || document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  let W = 0, H = 0, stop = false;
+  let W = 0, H = 0, stop = false, go = 1;                                // go: 1 = moving, towards 0 = coming to rest
   const size = () => { const r = box.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.max(1, W * d); cv.height = Math.max(1, H * d); c.setTransform(d, 0, 0, d, 0, 0); };
   size();
   const n = count || Math.round(Math.min(48, W / (conf.mode === "drift" ? 34 : 26)));
@@ -182,10 +189,10 @@ function particles(box, cv, key, count, onDark = false) {
     const cols = dark() ? conf.dark : conf.light;
     for (const p of P) {
       if (!calm) {
-        if (conf.mode === "down") { p.y += p.v; p.s += .012; p.x += Math.sin(p.s) * .25; if (p.y > H + 4) Object.assign(p, mk(-4)); }
-        else if (conf.mode === "up") { p.y -= p.v * .8; p.s += .02; p.x += Math.sin(p.s) * .2; p.t += .02; if (p.y < -4) Object.assign(p, mk(H + 4)); }
-        else if (conf.mode === "drift") { p.x += p.v * .7; p.s += .01; p.y += Math.sin(p.s) * .15; if (p.x > W + 4) Object.assign(p, mk(), { x: -4 }); }
-        else p.t += .03;
+        if (conf.mode === "down") { p.y += p.v * go; p.s += .012 * go; p.x += Math.sin(p.s) * .25 * go; if (p.y > H + 4) Object.assign(p, mk(-4)); }
+        else if (conf.mode === "up") { p.y -= p.v * .8 * go; p.s += .02 * go; p.x += Math.sin(p.s) * .2 * go; p.t += .02 * go; if (p.y < -4) Object.assign(p, mk(H + 4)); }
+        else if (conf.mode === "drift") { p.x += p.v * .7 * go; p.s += .01 * go; p.y += Math.sin(p.s) * .15 * go; if (p.x > W + 4) Object.assign(p, mk(), { x: -4 }); }
+        else p.t += .03 * go;
       }
       c.globalAlpha = conf.mode === "twinkle" ? .2 + .6 * Math.abs(Math.sin(p.t)) : conf.mode === "up" ? .35 + .45 * Math.abs(Math.sin(p.t)) : .3 + p.r / 6;
       c.fillStyle = cols[p.k % cols.length];
@@ -193,9 +200,9 @@ function particles(box, cv, key, count, onDark = false) {
     }
   };
   if (calm) { draw(); return { stop: () => {} }; }
-  let last = 0;
-  const loop = (t) => { if (stop || !cv.isConnected) return; if (!document.hidden && t - last > 33) { last = t; draw(); } requestAnimationFrame(loop); };
+  let last = 0, left = fxMode() === "full" ? Infinity : MOVE, rest = false;
+  const loop = (t) => { if (stop || !cv.isConnected) return; if (!document.hidden && t - last > 33) { left -= last ? Math.min(100, t - last) : 0; last = t; go = Math.max(0, Math.min(1, left / 1500)); draw(); } if (left <= 0) { rest = true; return; } requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
-  const rs = () => cv.isConnected && size(); addEventListener("resize", rs, { passive: true });
+  const rs = () => { if (cv.isConnected) { size(); if (rest) draw(); } }; addEventListener("resize", rs, { passive: true });
   return { stop: () => { stop = true; removeEventListener("resize", rs); } };
 }
