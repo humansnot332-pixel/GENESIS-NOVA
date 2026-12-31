@@ -9,7 +9,7 @@ begin
   run := coalesce(a.speed_run, '{}');
   if p_step = 'start' then
     if a.speed_at > now() - interval '15 minutes' then
-      return jsonb_build_object('error', 'It ran ' || greatest(1, round(extract(epoch from now() - a.speed_at) / 60)) || ' min ago. The next one is possible at ' || to_char(a.speed_at + interval '15 minutes', 'HH24:MI') || '.', 'wait', true);
+      return jsonb_build_object('error', 'It ran ' || greatest(1, round(extract(epoch from now() - a.speed_at) / 60)) || ' min ago. The next one is possible at ' || to_char((a.speed_at + interval '15 minutes') at time zone 'Asia/Kolkata', 'FMHH12:MI am') || '.', 'wait', true);
     end if;
     run := jsonb_build_object('at', now(), 'by', left(p_by, 20), 'before', dev_speed_probe());
     update ops_apps set speed_run = run where id = p_id; return run;
