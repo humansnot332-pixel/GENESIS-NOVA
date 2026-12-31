@@ -414,7 +414,7 @@ export const assignable = () => S.team.filter((u) => u.active && (!teamMgr() || 
 // =====================================================================
 //  Cross-module hooks (main.js fills these; comms.js calls them)
 // =====================================================================
-export const HOOK = { openLead: null, softRefresh: () => {}, refreshBadges: () => {}, openRfq: null, go: (l) => { location.hash = l; }, profileSignal: () => {} };
+export const HOOK = { openLead: null, softRefresh: () => {}, refreshBadges: () => {}, openRfq: null, go: (l) => { location.hash = l; }, chatLive: null };
 
 // ---------- locks ----------
 export function lockOf(row) {

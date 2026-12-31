@@ -5,7 +5,7 @@
 //   • avatar(u) draws a round picture, or the initials on a colour that is always the same per person
 //   • birthdays: who has one today / tomorrow (MM-DD, no year)
 // =====================================================================
-import { sb, S, h, initials, HOOK } from "./core.js";
+import { sb, S, h, initials } from "./core.js";
 
 const KEY = "crm_avatars_v1";
 let MEM = null;
@@ -132,7 +132,7 @@ export function setMyPhoto(url) {
     const { data } = await sb.from("profiles").select("avatar_at").eq("id", me).single();
     const at = data?.avatar_at || null;
     setAt(at); if (url && at) m[me] = { at, img: url }; else delete m[me];
-    keep(); HOOK.profileSignal({ photo: 1 });
+    keep();
   })();
 }
 

@@ -122,23 +122,25 @@ async function isApprover() {
 }
 const recHref = (t, id) => ({ lead: "#/leads/", rfq: "#/rfqs/", quote: "#/quotes/", obf: "#/obf/" }[t] || "#/") + id;
 
-// ---------------------------------------------------------------- realtime (one channel for every open chat)
+// ---------------------------------------------------------------- live (the signals come through main.js: only the ids; the message itself is asked for here)
 function startLive() {
   if (ST.live || !S.me) return;
-  ST.live = sb.channel("chat-live-" + me())
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, (p) => onMsg(p.new, true))
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_messages" }, (p) => onMsg(p.new, false))
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_members" }, (p) => onMember(p.new))
-    .on("postgres_changes", { event: "DELETE", schema: "public", table: "chat_members" }, (p) => { if (p.old?.user_id === me()) chatGone(p.old.chat_id); })
-    .subscribe();
+  ST.live = true;
+  HOOK.chatLive = (table, op, r) => {
+    if (table === "chat_messages") onMsg(r, op === "INSERT");
+    else if (op === "UPDATE") onMember({ chat_id: r.c, user_id: r.u, last_read_at: r.read, left_at: r.left });
+    else if (r.u === me()) { if (op === "DELETE") chatGone(r.c); else listSoon(150); }
+  };
 }
 let listT = null;
 const listSoon = (ms = 400) => { clearTimeout(listT); listT = setTimeout(async () => { try { await loadList(true); ST.views.forEach((v) => { if (v.chat && !v.isPanel && !ST.byId.has(v.chat.id)) v.gone?.(); v.drawList?.(); }); } catch { /* next time */ } }, ms); };
-function onMsg(m, isNew) {
-  if (!m?.chat_id) return;
-  let known = ST.byId.has(m.chat_id);
-  ST.views.forEach((v) => v.chat?.id === m.chat_id && v.gotMsg(m, isNew));
-  if (!known || isNew || m.sent) listSoon(known ? 350 : 50);
+async function onMsg(r, isNew) {
+  if (!r?.c) return;
+  const known = ST.byId.has(r.c), open = [...ST.views].filter((v) => v.chat?.id === r.c);
+  if (!known || isNew || r.s) listSoon(known ? 350 : 50);
+  if (!open.length) return;
+  const { data: m } = await sb.from("chat_messages").select("*").eq("id", r.id).maybeSingle();
+  if (m) open.forEach((v) => v.chat?.id === r.c && v.gotMsg(m, isNew));
 }
 // a group was deleted (by someone else, or by me in another tab)
 function chatGone(id) {

@@ -203,7 +203,7 @@ function renderPending() {
 // ---------------------------------------------------------------------
 //  App lifecycle
 // ---------------------------------------------------------------------
-let timers = [], channel = null, started = false;
+let timers = [], channels = [], liveKey = "", started = false;
 let bootRest = null;   // team + settings, asked for together with my profile (one round trip instead of three)
 // ⚡ instant start: the app is drawn from this device's last copy (me, team, settings — kept for the offline start)
 //   while the fresh copy loads; when the fresh copy changes what the page shows, it is drawn again
@@ -225,7 +225,7 @@ function warmPages() {
 function stopApp() {
   bootRest = null; earlyBoot = null; earlyUid = null;
   timers.forEach(clearInterval); timers = []; TKA?.then((m) => m.stopTaskAlerts(), () => {}); TKA = null;
-  if (channel) { sb.removeChannel(channel); channel = null; }
+  liveOff();
   started = false; closeModal(); closeDrawer(); clearOff();
 }
 onOffSignOut(() => { olWipe = true; sb.auth.signOut({ scope: "local" }); });
@@ -343,7 +343,6 @@ HOOK.openLead = (id, o) => openLead(id, o);
 HOOK.softRefresh = () => softRefresh();
 HOOK.refreshBadges = () => refreshBadges();
 HOOK.openRfq = (r) => rfqForm(r);
-HOOK.profileSignal = (what = {}) => { try { channel?.send({ type: "broadcast", event: "prof", payload: { id: S.me.id, ...what } }); } catch { /* the 2-minute team refresh still catches it */ } };
 HOOK.newQuote = (q0) => quoteEditor(q0);
 // Inbox → "Make ticket": the new ticket opens right away (with the mail's pictures / files)
 HOOK.openTicket = (t) => ticketForm(t, (row) => row?.id && ticketView(row.id));
@@ -483,6 +482,7 @@ async function reloadMe(force = false, beat = null) {
     const key = (x) => JSON.stringify([x.role, x.pages, x.categories, x.daily_target, x.full_name]);
     const changed = key(me) !== key(S.me);
     Object.assign(S.me, me);
+    subscribeRealtime();                                                 // another role / team listens on other lines (does nothing when they are the same)
     if (!changed) return data.beat;
     await loadTeam().catch(() => {});
     const nav = $(".nav"); if (nav) { nav.innerHTML = navHtml(); tidyNav(); }
@@ -707,7 +707,7 @@ function softRefresh(delay = 300) {
 // ---------------------------------------------------------------------
 //  Realtime
 // ---------------------------------------------------------------------
-// table -> pages that show it (leads inserts/updates are handled in subscribeRealtime)
+// table -> pages that show it (leads, and what is only for me: ON_LIVE below)
 const LIVE = {
   tasks: ["tasks", "today", "dashboard"], quotations: ["quotes", "dashboard", "daily"], products: ["products"],
   orders: ["orders"], invoices: ["orders"], payments: ["orders", "daily"], renewals: ["renewals"], tickets: ["support"],
@@ -777,11 +777,6 @@ function applyLock(entity, row) {
   $$(`[data-lock-owner="${key}"]`).forEach((n) => { n.textContent = userName(row.owner_id); });
   if (entity === "lead") $$(`.kc[data-id="${row.id}"]`).forEach((c) => c.setAttribute("draggable", String(canWork(row))));
 }
-// tell everyone else right away (a direct message, faster than the database echo, which follows and confirms)
-function lockSignal(entity, id, owner_id, lock_until) {
-  try { channel?.send({ type: "broadcast", event: "lock", payload: { e: entity, id, owner_id: owner_id || null, lock_until: lock_until || null } }); } catch { /* the database echo still comes */ }
-}
-const lockChanged = (p) => p.eventType === "UPDATE" && p.old && "owner_id" in p.old && (p.old.owner_id !== p.new.owner_id || p.old.lock_until !== p.new.lock_until);
 // someone changed their photo / intro / name → fetch the team again (one small call) and redraw the pictures — no refresh needed
 let profT = null; const profIntro = new Set();
 function onProfSignal(x) {
@@ -797,80 +792,92 @@ function onProfSignal(x) {
     } catch { /* next team refresh */ }
   }, 400);
 }
-function subscribeRealtime() {
-  channel = sb.channel("crm")
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "rfqs" }, (p) => {
-      toast(`📨 Naya RFQ: ${p.new.company} — ${p.new.product || ""}`); badgesSoon(300);
-      if (["rfqs", "dashboard"].includes(S.route)) liveRefresh(300);
-    })
-    .on("broadcast", { event: "prof" }, ({ payload: x }) => onProfSignal(x))
-    .on("broadcast", { event: "lock" }, ({ payload: x }) => {
-      if (!x || !["lead", "rfq"].includes(x.e) || !Number.isFinite(+x.id)) return;
-      applyLock(x.e, { id: +x.id, owner_id: x.owner_id || null, lock_until: x.lock_until || null });
-    })
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rfqs" }, (p) => { if (lockChanged(p)) applyLock("rfq", p.new); })
-    .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, (p) => {
-      const d = document.querySelector(".drawer");
-      if (lockChanged(p)) applyLock("lead", p.new);      // the badge first, at once — the rest of the page follows
-      if (myEcho()) { badgesSoon(400); return; }     // my own change coming back: already on screen
-      // someone else took / released the lead that is open on my screen → refresh it
-      if (p.eventType === "UPDATE" && d && +d.dataset.id === p.new.id && p.old && "owner_id" in p.old && p.old.owner_id !== p.new.owner_id
-          && !document.activeElement?.matches(".drawer input, .drawer textarea") && !document.querySelector("[data-modal]")) {
-        if (p.new.owner_id && p.new.owner_id !== S.me.id) toast(`🔒 ${userName(p.new.owner_id)} ne ye lead lock kar liya`);
-        openLead(p.new.id, { queue: d.dataset.queue === "1" });
-      }
-      // mine (now or before) → redraw at once; a teammate's → only if it is on my screen, summaries every 20 s
-      const id = p.new?.id ?? p.old?.id, mine = [p.new?.owner_id, p.old?.owner_id].includes(S.me.id);
-      if (mine) { badgesSoon(); if (["leads", "today", "pipeline", "dashboard", "tasks"].includes(S.route)) liveRefresh(300); return; }
-      if (SUMMARY.has(S.route)) lazyRefresh();
-      else if (["leads", "today", "tasks"].includes(S.route) && (onScreen("leads", id) || (S.route === "leads" && p.eventType === "INSERT"))) liveRefresh(1500);
-    })
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${S.me.id}` }, (p) => {
-      if (p.new.kind === "task_due" && TKA) { TKA.then((m) => m.checkDue(), () => toast(p.new.title)); badgesSoon(300); return; }   // its card opens instead of the small message
-      const obf = p.new.kind === "obf" && TKA;                          // the same for an OBF: to approve / approved / sent back
-      if (obf) TKA.then((m) => m.checkDue(), () => toast(p.new.title));
-      // team chat: no pop-up while that very chat is open on screen
-      if (!obf && !(String(p.new.kind).startsWith("chat") && S.route === "chat" && location.hash === "#/chat/" + p.new.ref_id && document.visibilityState === "visible"))
-        toast(p.new.title + (p.new.body ? " — " + p.new.body : ""));
-      badgesSoon(300);
-      if (p.new.kind === "access") reloadMe(true);
-      if (p.new.kind === "mail_open" && S.route === "inbox") liveRefresh(300);
-      else if (p.new.link && String(p.new.link).replace(/^#\//, "").split(/[/?]/)[0] === S.route) liveRefresh(400);
-      if (S.route === "requests" && p.new.kind === "lock_request") softRefresh();
-    })
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "email_messages", filter: `user_id=eq.${S.me.id}` }, () => {
-      if (["inbox", "dashboard"].includes(S.route)) liveRefresh(300);
-      badgesSoon(300);
-    })
-    // a sent mail was opened / replied to / confirmed as sent → the Sent list shows it without a refresh
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "email_messages", filter: `user_id=eq.${S.me.id}` }, () => {
-      if (S.route === "inbox") liveRefresh(700);
-      badgesSoon(700);
-    })
-    .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => loadAnnouncement())
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => badgesSoon(700))   // only my chats arrive (row rules)
-    .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
-      if (["quote_layout", "company"].includes(p.new?.key)) S.settings[p.new.key] = p.new.value;      // the PDFs are drawn here: the new design / company details count at once
-      if (p.new?.key === "app_off") { S.settings.app_off = p.new.value; return showOff(); }
-      if (!["erp_access", "privacy"].includes(p.new?.key || p.old?.key)) return;
-      accessKey = null; accessChanged(p.new?.updated_by !== S.me.id);
-    })
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "email_outbox", filter: `user_id=eq.${S.me.id}` }, (p) => {
-      if (p.new.status === "sent") toast(L(`✅ Mail chala gaya: ${p.new.subject}`, `✅ Mail sent: ${p.new.subject}`));
-      else if (p.new.status === "failed") toast(L(`❌ Mail nahi gaya: ${p.new.subject} — ${p.new.error || ""}`, `❌ Mail failed: ${p.new.subject} — ${p.new.error || ""}`), true);
-      if (["sent", "failed"].includes(p.new.status) && S.route === "inbox") liveRefresh(500);
-    });
-  // everything else: any add / edit / delete on another device shows up here within a second or two
-  let obfT = 0; const obfSoon = () => { clearTimeout(obfT); obfT = setTimeout(() => TKA?.then((m) => m.checkDue(), () => {}), 700); };      // decided by somebody: its card goes everywhere
-  for (const [table, routes] of Object.entries(LIVE)) {
-    channel.on("postgres_changes", { event: "*", schema: "public", table }, (p) => { onLive(table, routes, p); if (table === "obfs") obfSoon(); });
+// v380 (migration 244) · the database itself says what changed, on private lines: "user:<me>", "staff" (everybody but HR) and "all" (those
+// who see everything). A signal is only "this row of this table", sent to those who may see it; the page then asks for what it shows.
+// (Before, the server looked through all changes twice a second for every open CRM — the largest load on the database.)
+const ON_LIVE = {
+  rfqs(p, r) {
+    if (p.eventType === "INSERT") {
+      if (r.id) sb.from("rfqs").select("company, product").eq("id", r.id).maybeSingle().then(({ data: x }) => x && toast(`📨 Naya RFQ: ${x.company} — ${x.product || ""}`), () => {});
+      badgesSoon(300); if (["rfqs", "dashboard"].includes(S.route)) liveRefresh(300);
+    } else if (r.lk) applyLock("rfq", p.new);
+    onLive("rfqs", LIVE.rfqs, p);
+  },
+  leads(p, r) {
+    const d = document.querySelector(".drawer"), upd = p.eventType === "UPDATE";
+    if (upd && r.lk) applyLock("lead", p.new);      // the badge first, at once — the rest of the page follows
+    if (p.eventType === "DELETE") onLive("leads", [], p);
+    if (myEcho()) { badgesSoon(400); return; }     // my own change coming back: already on screen
+    // someone else took / released the lead that is open on my screen → refresh it
+    if (upd && r.id && d && +d.dataset.id === r.id && r.o !== r.w && !document.activeElement?.matches(".drawer input, .drawer textarea") && !document.querySelector("[data-modal]")) {
+      if (r.o && r.o !== S.me.id) toast(`🔒 ${userName(r.o)} ne ye lead lock kar liya`);
+      openLead(r.id, { queue: d.dataset.queue === "1" });
+    }
+    // mine (now or before) → redraw at once; a teammate's → only if it is on my screen, summaries every 20 s
+    if ([r.o, r.w].includes(S.me.id)) { badgesSoon(); if (["leads", "today", "pipeline", "dashboard", "tasks"].includes(S.route)) liveRefresh(300); return; }
+    if (SUMMARY.has(S.route)) lazyRefresh();
+    else if (["leads", "today", "tasks"].includes(S.route) && (onScreen("leads", r.id) || (S.route === "leads" && (!r.id || p.eventType === "INSERT")))) liveRefresh(1500);
+  },
+  notifications(p, n) {
+    if (n.kind === "task_due" && TKA) { TKA.then((m) => m.checkDue(), () => toast(n.title)); badgesSoon(300); return; }   // its card opens instead of the small message
+    const obf = n.kind === "obf" && TKA;                          // the same for an OBF: to approve / approved / sent back
+    if (obf) TKA.then((m) => m.checkDue(), () => toast(n.title));
+    // team chat: no pop-up while that very chat is open on screen
+    if (!obf && !(String(n.kind).startsWith("chat") && S.route === "chat" && location.hash === "#/chat/" + n.ref_id && document.visibilityState === "visible"))
+      toast(n.title + (n.body ? " — " + n.body : ""));
+    badgesSoon(300);
+    if (n.kind === "access") reloadMe(true);
+    if (n.kind === "mail_open" && S.route === "inbox") liveRefresh(300);
+    else if (n.link && String(n.link).replace(/^#\//, "").split(/[/?]/)[0] === S.route) liveRefresh(400);
+    if (S.route === "requests" && n.kind === "lock_request") softRefresh();
+  },
+  email_messages(p) {
+    if (p.eventType === "INSERT") { if (["inbox", "dashboard"].includes(S.route)) liveRefresh(300); badgesSoon(300); return; }
+    if (S.route === "inbox") liveRefresh(700);      // a sent mail was opened / replied to / confirmed as sent → the Sent list shows it without a refresh
+    badgesSoon(700);
+  },
+  email_outbox(p, m) {
+    if (m.status === "sent") toast(L(`✅ Mail chala gaya: ${m.subject}`, `✅ Mail sent: ${m.subject}`));
+    else if (m.status === "failed") toast(L(`❌ Mail nahi gaya: ${m.subject} — ${m.error || ""}`, `❌ Mail failed: ${m.subject} — ${m.error || ""}`), true);
+    if (S.route === "inbox") liveRefresh(500);
+  },
+  announcements: () => loadAnnouncement(),
+  chat_messages(p, m) { HOOK.chatLive?.("chat_messages", p.eventType, m); if (p.eventType === "INSERT") badgesSoon(700); },
+  chat_members(p, m) { HOOK.chatLive?.("chat_members", p.eventType, m); },
+  async settings(p, x) {
+    if (["erp_access", "privacy"].includes(x.key)) { accessKey = null; accessChanged(x.by !== S.me.id); return; }
+    const { data } = await sb.from("settings").select("value").eq("key", x.key).maybeSingle();
+    if (["quote_layout", "company"].includes(x.key) && data) S.settings[x.key] = data.value;      // the PDFs are drawn here: the new design / company details count at once
+    if (x.key === "app_off") { S.settings.app_off = data?.value ?? null; showOff(); }
+  },
+  profiles(p, x) { if (!(x.id === S.me.id && myEcho())) onProfSignal(x); },
+};
+let obfT = 0;
+function onSignal(m) {
+  if (!m?.t || !S.me) return;
+  const rows = m.r?.length ? m.r : [{}];      // very many rows at once: only "something changed"
+  if (m.op === "LOCK") return rows.forEach((r) => applyLock(m.t === "rfqs" ? "rfq" : "lead", { id: r.id, owner_id: r.o || null, lock_until: r.lu || null }));
+  const eventType = m.op === "BULK" ? "UPDATE" : m.op;
+  for (const r of rows) {
+    const p = { eventType, new: eventType === "DELETE" ? {} : { id: r.id, owner_id: r.o || null, lock_until: r.lu || null }, old: { id: r.id } };
+    if (ON_LIVE[m.t]) Promise.resolve(ON_LIVE[m.t](p, r)).catch(() => {});
+    else if (LIVE[m.t]) onLive(m.t, LIVE[m.t], p);
   }
-  channel.on("postgres_changes", { event: "DELETE", schema: "public", table: "leads" }, (p) => onLive("leads", [], p));
-  let liveDropped = false;
-  channel.subscribe((st) => {
-    if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") liveDropped = true;
-    else if (st === "SUBSCRIBED" && liveDropped) { liveDropped = false; liveRefresh(300); badgesSoon(300); }
-  });
+  if (m.t === "obfs") { clearTimeout(obfT); obfT = setTimeout(() => TKA?.then((x) => x.checkDue(), () => {}), 700); }      // decided by somebody: its card goes everywhere
+}
+const liveLines = () => ["user:" + S.me.id, ...(S.me.role === "hr" ? [] : ["staff"]), ...(S.me.role === "admin" || (S.me.role === "manager" && !S.me.team_id) ? ["all"] : [])];
+function liveOff() { channels.forEach((c) => sb.removeChannel(c)); channels = []; liveKey = ""; }
+async function subscribeRealtime() {
+  const lines = liveLines(); if (liveKey === lines.join()) return;
+  liveOff(); const key = liveKey = lines.join();
+  const { data } = await sb.auth.getSession().catch(() => ({}));
+  if (liveKey !== key || !started) return;      // logged out meanwhile
+  if (data?.session) sb.realtime.setAuth(data.session.access_token);      // a private line opens only with my own login
+  let dropped = false;
+  channels = lines.map((l) => sb.channel(l, { config: { private: true } }).on("broadcast", { event: "c" }, ({ payload }) => onSignal(payload)).subscribe((st) => {
+    if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") dropped = true;
+    else if (st === "SUBSCRIBED" && dropped) { dropped = false; liveRefresh(300); badgesSoon(300); }
+  }));
 }
 
 // ---------------------------------------------------------------------
@@ -1311,7 +1318,6 @@ ACT.callNext = (b) => busy(b, async () => {
   for (const id of poolIds.slice(0, 15)) {                 // grab the next free lead nobody else took — lock + load together
     const [r, bundle] = await Promise.all([claim("lead", id), leadBundle(id)]);
     if (r.ok) {
-      lockSignal("lead", id, S.me.id, r.until);
       poolIds = poolIds.filter((x) => x !== id); softRefresh();
       const [{ data: l }, { data: acts }, { data: tasks }, { data: lhist }, { data: mails }] = bundle;
       if (!l) return openLead(id, { queue: true });
@@ -1497,7 +1503,7 @@ async function openLead(id, opt = {}) {
         else toast(claimFailMsg(r), true);
         return reopen();
       }
-      toast(claimOkMsg(r)); after(); lockSignal("lead", id, S.me.id, r.until || l.lock_until);
+      toast(claimOkMsg(r)); after();
       applyLock("lead", { id, owner_id: S.me.id, lock_until: r.until || l.lock_until });
       if (a === "claimcall" && l.phone) location.href = telHref(l.phone);
       // yours now: draw the drawer straight from what is already here (number, call buttons, edit) — no reload
@@ -1517,7 +1523,7 @@ async function openLead(id, opt = {}) {
       if (e1 || !data?.ok) applyLock("lead", l);
       if (e1) { reopen(); throw e1; }
       toast(a === "force" ? (data?.ok ? L("🔓 Lock hata diya — lead pool mein hai", "🔓 Lock removed — lead is in the pool") : L("Release nahi hua", "Couldn't release")) : releasedMsg(data), !data?.ok || !!data?.banned_until); after();
-      if (data?.ok) { lockSignal("lead", id, null, null); applyLock("lead", { id, owner_id: null, lock_until: null }); }
+      if (data?.ok) { applyLock("lead", { id, owner_id: null, lock_until: null }); }
       if (opt.queue) return nextInQueue(id);
       if (!data?.ok) return reopen();
       // free now: draw straight from what's on screen (no reload)
@@ -2266,13 +2272,13 @@ function rfqForm(r) {
     if (r.company || r.phone || r.email) setTimeout(rfCheck, 50);
   }
   $("#rfClaim", m)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const x = await claim("rfq", r.id); if (!x.ok) toast(claimFailMsg(x), true); else { toast(claimOkMsg(x, "RFQ")); lockSignal("rfq", r.id, S.me.id, x.until); applyLock("rfq", { id: r.id, owner_id: S.me.id, lock_until: x.until }); }
+    const x = await claim("rfq", r.id); if (!x.ok) toast(claimFailMsg(x), true); else { toast(claimOkMsg(x, "RFQ")); applyLock("rfq", { id: r.id, owner_id: S.me.id, lock_until: x.until }); }
     refreshBadges(); reload(); if (S.route === "rfqs") softRefresh();
   }));
   $("#rfRel", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     const why = await askRelease({ force: !lk.mine, holder: lk.holder }); if (why === false) return;
     const { data: rd, error } = await sb.rpc("release", { p_entity: "rfq", p_id: r.id, p_reason: why }); if (error) throw error;
-    if (rd?.ok !== false) { lockSignal("rfq", r.id, null, null); applyLock("rfq", { id: r.id, owner_id: null, lock_until: null }); }
+    if (rd?.ok !== false) { applyLock("rfq", { id: r.id, owner_id: null, lock_until: null }); }
     toast(lk.mine ? releasedMsg(rd) : "🔓 Released", !!rd?.banned_until); reload(); if (S.route === "rfqs") softRefresh();
   }));
   $("#rfReq", m)?.addEventListener("click", () => requestAccess("rfq", r));

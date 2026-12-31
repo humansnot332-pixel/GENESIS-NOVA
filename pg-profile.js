@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-profile.js · My profile (from main.js, loaded on first use)
 // =====================================================================
-import { S, modal, h, roleLabel, isMgr, SIG_STYLES, sigStyle, canAnim, canSig, confirmBox, toast, friendly, mailHtml, closeModal, busy, sb, loadTeam, HOOK } from "./core.js";
+import { S, modal, h, roleLabel, isMgr, SIG_STYLES, sigStyle, canAnim, canSig, confirmBox, toast, friendly, mailHtml, closeModal, busy, sb, loadTeam } from "./core.js";
 import { L, isEn, getLang, setLang } from "./i18n.js";
 import * as AV from "./avatars.js";
 import { mySignature, defaultSignature } from "./comms.js";
@@ -159,7 +159,6 @@ ACT.profile = () => {
       const { error } = await sb.auth.updateUser({ password: p1 }); if (error) throw error;
     }
     closeModal(); toast("Saved ✔");
-    HOOK.profileSignal({ info: 1 });
     if (langChanged) { await loadTeam(); renderShell(); route(); return; }
     const t = S.teamById?.get(S.me.id); if (t) Object.assign(t, upd);   // v208: patch what shows my name, no page rebuild
     const mb = document.querySelector(".me-btn");

@@ -6,7 +6,7 @@
 //   black + red card with a spinning ring, their message + highlights, and — if they turned it on —
 //   a 1-second intro picture that floats in the middle, a soft "snap", then glides into their ring.
 // =====================================================================
-import { S, h, sb, online, ago, roleLabel, waHref, canSig, toast, friendly, ic, HOOK } from "./core.js";
+import { S, h, sb, online, ago, roleLabel, waHref, canSig, toast, friendly, ic } from "./core.js";
 import { L } from "./i18n.js";
 import * as AV from "./avatars.js";
 import { ACT } from "./main.js";
@@ -270,5 +270,4 @@ export async function setMyIntro(v) {
   dropIntroCache(S.me.id);
   S.me.intro_at = data?.intro_at || null; const t = S.teamById?.get(S.me.id); if (t) t.intro_at = S.me.intro_at;
   if (v && S.me.intro_at) INTRO.set(`${S.me.id}|${S.me.intro_at}`, { img: v.img, w: v.w || 16, h: v.h || 9 });   // v208: no download of what we just sent
-  HOOK.profileSignal({ intro: 1 });
 }
