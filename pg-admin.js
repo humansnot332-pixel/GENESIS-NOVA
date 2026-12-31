@@ -1,7 +1,7 @@
 // =====================================================================
 //  pg-admin.js · Team, Company settings, Automation, Audit log (from main.js, loaded on first use)
 // =====================================================================
-import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, download, OPEN_STATUSES, toastAction, bannerBase, bannerCfg, userName, dOnly, isMgr, dt } from "./core.js";
+import { loadTeam, sb, isAdmin, S, online, h, ic, roleLabel, waHref, num, ago, CATEGORIES, POSTS, canAnim, postOf, modal, ROLE_OPTS, toast, busy, formData, callFn, friendly, closeModal, confirmBox, fail, download, OPEN_STATUSES, toastAction, bannerBase, bannerCfg, userName, dOnly, isMgr, dt, copyText, copyNote } from "./core.js";
 import { L } from "./i18n.js";
 import { FESTS, LUNAR, festMeta, festNext, todayIso } from "./fest.js";
 import { FEST_UI, applyFestUi, festUiToday } from "./festui.js";
@@ -209,7 +209,7 @@ ACT.addUser = () => {
     foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="us">Create user</button>`,
   });
   $$(".chip input", m).forEach((c) => c.onchange = () => c.parentElement.classList.toggle("on", c.checked));
-  $("#cpw", m).onclick = () => { navigator.clipboard?.writeText($("[name=password]", m).value); toast("Copied"); };
+  $("#cpw", m).onclick = async () => copyNote(await copyText($("[name=password]", m).value));
   wirePageAccess(m); wireApprover(m);
   $("#us", m).onclick = (e) => busy(e.target, async () => {
     const f = formData($("#uf", m)); f.categories ||= [];
@@ -279,8 +279,14 @@ ACT.pwUser = (t) => {
   const m = modal({ title: "Password reset · " + u.full_name, body: `<label class="f">Naya password</label><input class="input mono" id="np" value="${h(pw)}">`, foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="nps">Reset</button>` });
   $("#nps", m).onclick = (e) => busy(e.target, async () => {
     const p = $("#np", m).value; if (!pwOk(p)) return toast("10+ chars, letters + number", true);
+    const copied = copyText(p);      // at the tap itself, not after the server's answer
     await callFn("admin-users", { action: "reset_password", user_id: u.id, password: p });
-    navigator.clipboard?.writeText(p); closeModal(); toast("Password reset ✔ (copied)");
+    if (await copied) { closeModal(); return toast("Password reset ✔ (copied)"); }
+    const w = modal({ title: L("Password badal gaya ✔ · ", "Password changed ✔ · ") + u.full_name,      // could not be copied → it stays on screen
+      body: `<label class="f">${L("Naya password", "New password")}</label><div class="row" style="flex-wrap:nowrap"><input class="input mono" id="npv" value="${h(p)}" readonly><button type="button" class="btn icon" id="npc" aria-label="Copy">${ic("copy")}</button></div>
+        <div class="mu" style="font-size:12px;margin-top:4px">${L("Band karne se pehle ise copy kar lo — ye dobara nahi dikhega.", "Copy it before you close this — it isn't shown again.")}</div>`,
+      foot: `<button class="btn primary" data-close>${L("Ho gaya", "Done")}</button>` });
+    $("#npc", w).onclick = async () => copyNote(await copyText(p));
   });
 };
 ACT.toggleUser = async (t) => {

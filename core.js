@@ -696,6 +696,18 @@ export async function copyRich(md, { banner = false } = {}) {
   } catch { /* fall through */ }
   try { await navigator.clipboard.writeText(mdToPlain(md)); return true; } catch { return false; }
 }
+// a plain text to the clipboard; true only when it is really there. Call it straight from the tap: an iPhone refuses to copy once
+// something was waited for in between (a server answer) — Watchtower #17
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the older way */ }
+  const at = document.activeElement, t = document.createElement("textarea");
+  t.value = text; t.readOnly = true; t.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+  document.body.append(t); t.select(); t.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand("copy"); } catch { /* not allowed */ }
+  t.remove(); at?.focus?.({ preventScroll: true });
+  return ok;
+}
+export const copyNote = (ok) => (ok ? toast("Copied ✔") : toast(L("Copy nahi hua — select karke copy karo", "Couldn't copy — select it and copy"), true));
 // one load per file, shared by everyone who asks meanwhile; a load that failed is tried again the next time
 const SCRIPTS = new Map();
 export function loadScript(src) {

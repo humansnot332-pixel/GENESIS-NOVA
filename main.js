@@ -4,7 +4,7 @@
 import {
   sb, S, STATUSES, STATUS, OPEN_STATUSES, CATEGORIES, RFQ_STATUSES, ROLE, roleLabel, SOURCES, OUTCOMES, OUTCOME, isAdmin, isMgr, bossOf, mayEdit, h, inr, inrShort, num, ago, dt, dOnly, telHref, statusBadge, rfqBadge, userName, online, followBadge, toLocalInput, ic, toast, fail, modal, closeModal, askClose, confirmBox, formData, busy, toCSV, download, parseCSV, loadTeam, assignable, toastAction, friendly, netDown, HOOK, lockOf, canWork, ownsLead, activeLines, myLine, lockBadge, claim, claimFailMsg, claimOkMsg, lockHistoryHtml, maskPhone, maskEmail,
 } from "./core.js";
-import { srchOr, quoteHits, onlyIds, srchBox, wireSrch, srchFilter } from "./core.js";
+import { copyText, copyNote, srchOr, quoteHits, onlyIds, srchBox, wireSrch, srchFilter } from "./core.js";
 
 import * as FX from "./fx.js";
 import { applyFestUi, festUiNow, festHeroHtml, wireFestHero, festLoginHtml, wireFestLogin } from "./festui.js";
@@ -1550,7 +1550,7 @@ async function openLead(id, opt = {}) {
     if (!ok?.length) { toast("Lead ab aapke paas locked nahi hai", true); return reopen(); }
     l.owner_line = v; toast(v ? L(`🔒 Aapki line: ${v}`, `🔒 Your line: ${v}`) : L("Line hata di", "Line cleared"));
   });
-  d.querySelector("[data-copy]")?.addEventListener("click", (e) => { navigator.clipboard?.writeText(e.currentTarget.dataset.copy); toast("Copied"); });
+  d.querySelector("[data-copy]")?.addEventListener("click", async (e) => copyNote(await copyText(e.currentTarget.dataset.copy)));
 
   const setFollow = async (at) => {
     const { data: ok, error: e } = await sb.from("leads").update({ next_follow_up: at }).eq("id", id).select("id");
