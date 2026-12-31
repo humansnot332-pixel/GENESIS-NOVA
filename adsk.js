@@ -152,9 +152,9 @@ function analyse(c, p90) {
     upsell: opp.filter((o) => o.i !== "📝" && o.i !== "💤").reduce((s, o) => s + (o.v || 0), 0) };
 }
 
-// adsk_health takes 1.5–4 s when the database is cold (first open of the day) → the page opens from the copy
+// adsk_health takes 0.2 s, but 1–3 s when the small server was idle → the page opens from the copy
 // saved on this device (shown at once) and the fresh data comes in the background (Watchtower #5)
-const CKEY = "adsk_health", CMAX = 3 * DAY;
+const CKEY = "adsk_health", CMAX = 14 * DAY;
 function apply(rows, env) {
   ENV = env === "live" ? "live" : "stg";
   const T = TODAY();
