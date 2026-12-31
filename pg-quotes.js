@@ -267,7 +267,7 @@ async function loadQuotes(el) {
   const ids = QF.q || pw.length ? await quoteHits(QF.q, pw, ctl?.signal) : null;
   if (seq !== qSeq || !$("#qbody", el)) return;
   // the rows first (≈10 ms in the database), the total after — the exact count of 18k quotations was what made the page slow
-  const { data, error } = await sig(quoteFilter(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date, created_at, owner_id, lead_id, view_count, customer_response, import_batch, note_internal" + (pw.length ? ", items" : ""))
+  const { data, error } = await sig(quoteFilter(sb.from("quotations").select("id, quote_no, to_party, status, grand_total, quote_date, created_at, owner_id, lead_id, view_count, customer_response, import_batch, note_internal, items")
     .order("quote_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, QF.n - 1), false, ids));   // by the date the list shows
   if (seq !== qSeq || !$("#qbody", el)) return;
   $("#qbody", el).classList.remove("qbusy");
@@ -300,13 +300,23 @@ function drawQuotes(el, data, count, pw) {
   $("#qlead", el).innerHTML = QF.lead ? `<div class="row" style="margin:0 0 10px"><span class="badge info" style="height:28px;padding:0 10px">🏢 ${h(L("Sirf", "Only"))}: ${h(QF.leadName || "#" + QF.lead)}</span><button class="btn sm" id="qlx">✕ ${L("Sab customers", "All customers")}</button></div>` : "";
   if (QF.lead) $("#qlx", el).onclick = () => { QF.lead = null; QF.leadName = ""; QF.n = 100; loadQuotes(el); };
   const filtered = QF.q || QF.st || QF.src || QF.lead || pw.length;
-  // the matching line(s) of a quotation, e.g. "AutoCAD LT 2026 × 2"
-  const hit = (qq) => !pw.length ? "" : (qq.items || []).filter((it) => { const d = String(it.desc || "").toLowerCase(); return pw.every((w) => d.includes(w)); })
-    .slice(0, 2).map((it) => `<div class="qhit">🏷 ${h(String(it.desc).slice(0, 90))}${+it.qty > 1 ? ` <b>× ${num(+it.qty)}</b>` : ""}${it.opt ? ` <span class="mu">(${L("optional", "optional")})</span>` : ""}</div>`).join("");
+  // what is in it: name + the first line of its details ("HP LAPTOP · HP 14-ep0159TU Laptop"), × quantity. Up to three lines; with more, two and the rest behind "+ 3 aur".
+  // While a product is being searched, its lines come first (🏷).
+  const prods = (qq) => {
+    const all = (Array.isArray(qq.items) ? qq.items : []).map((it) => {
+      const name = String(it.desc || "").replace(/\s+/g, " ").trim(), low = name.toLowerCase();
+      const more = String(it.details || "").split("\n").map((x) => x.replace(/\s+/g, " ").trim()).find(Boolean) || "";
+      return { name, more: more.toLowerCase() === low ? "" : more, qty: +it.qty || 1, opt: it.opt, hit: pw.length > 0 && pw.every((w) => low.includes(w)) };
+    }).filter((x) => x.name || x.more);
+    if (pw.length) all.sort((a, b) => b.hit - a.hit);
+    const line = (x) => `<div class="qpl${x.hit ? " on" : ""}" title="${h([x.name, x.more].filter(Boolean).join(" · "))}"><span class="qpl-t">${x.hit ? "🏷 " : ""}<b>${h((x.name || x.more).slice(0, 90))}</b>${x.name && x.more ? ` <span class="mu">${h(x.more.slice(0, 90))}</span>` : ""}</span>${x.qty !== 1 ? `<span class="qpl-q">× ${num(x.qty)}</span>` : ""}${x.opt ? `<span class="qpl-q mu">${L("optional", "optional")}</span>` : ""}</div>`;
+    const n = all.length > 3 ? 2 : 3, rest = all.slice(n);
+    return all.slice(0, n).map(line).join("") + (rest.length ? `<div class="qpl-more" hidden>${rest.map(line).join("")}</div><button type="button" class="qpl-b" data-act="qItems" aria-expanded="false" data-n="${rest.length}">+ ${rest.length} ${L("aur", "more")}</button>` : "");
+  };
   $("#qbody", el).innerHTML = !data.length ? (filtered ? `<div class="empty"><b>${L("Kuch nahi mila", "Nothing found")}</b>${L("Search ya filter badal ke dekho", "Try another search or filter")}</div>`
       : `<div class="empty"><b>Abhi koi quotation nahi</b>Lead ya RFQ se “Quotation banao” dabao.</div>`)
-    : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th>Status</th><th class="num">Total</th><th>Owner</th><th class="ph-hide">Date</th><th></th></tr></thead><tbody>
-  ${data.map((q) => `<tr data-act="quote" data-id="${q.id}"><td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div>${hit(q)}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${mayEdit(q.owner_id) ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`).join("")}</tbody></table>`;
+    : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th class="ph-hide">Products</th><th>Status</th><th class="num">Total</th><th>Owner</th><th class="ph-hide">Date</th><th></th></tr></thead><tbody>
+  ${data.map((q) => { const pr = prods(q); return `<tr data-act="quote" data-id="${q.id}"><td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div><div class="ph-only qpls">${pr}</div></td><td class="ph-hide qpls">${pr}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${mayEdit(q.owner_id) ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`;
   drawFoot(el, data.length, count);
 }
 // "100 / 18,003 dikh rahi hain" — total null = still counting (the button shows while a full page came back)
@@ -420,6 +430,11 @@ async function loadProformas(el, seq) {
 }
 ACT.newQuote = () => quoteEditor({ to_party: { state: "Maharashtra" }, items: [] });
 // 🗑 delete a quotation — and choose what goes with it: its Proforma(s), OBF(s), Vendor PO(s), Order(s) (migration 149)
+ACT.qItems = (t) => {        // "+ 3 aur": the other products of this quotation, in place
+  const box = t.previousElementSibling, open = box.hidden;
+  box.hidden = !open; t.setAttribute("aria-expanded", String(open));
+  t.textContent = open ? L("− kam dikhao", "− show less") : `+ ${t.dataset.n} ${L("aur", "more")}`;
+};
 ACT.delQuote = async (t) => {
   const id = +t.dataset.id, no = t.dataset.no || "", co = t.dataset.co || "";
   const { data: k, error: e1 } = await sb.rpc("quote_links", { p_id: id });

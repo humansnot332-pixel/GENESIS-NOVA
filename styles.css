@@ -1190,6 +1190,17 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qprod-w .input.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); font-weight: 600; }
 .qhit { font-size: 12.5px; font-weight: 500; color: var(--tx-2); margin-top: 2px; white-space: normal; }
 .qhit b { color: var(--accent); }
+/* Quotations list: the products of each quotation */
+.qpls { min-width: 210px; max-width: 340px; white-space: normal; }
+.qpl { display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 1.5; min-width: 0; }
+.qpl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qpl b { font-weight: 600; color: var(--tx); }
+.qpl.on b { color: var(--accent); }
+.qpl .mu { font-weight: 400; font-size: 12.5px; }
+.qpl-q { flex: none; font-size: 12px; font-weight: 600; color: var(--tx-2); white-space: nowrap; }
+.qpl-b { border: 0; background: none; padding: 4px 8px 4px 0; margin: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.qpl-b:hover { text-decoration: underline; }
+@media (max-width: 640px) { .qpls { min-width: 0; max-width: 40vw; margin-top: 4px; } .qpl-b { min-height: 32px; } }
 @media (max-width: 640px) { .qprod-w { flex: 1 1 100%; min-width: 0; } }
 #qtb [data-act="newQuote"] { margin-left: auto; }
 
