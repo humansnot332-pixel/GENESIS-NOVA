@@ -1059,6 +1059,8 @@ function templateEditor(t, done) {
 //  INBOX (replies) + SENT + FOLLOW-UP DUE
 // ---------------------------------------------------------------------
 const IB = { tab: "replies", f: "open", sf: "all", team: false, q: "" };   // sf = Sent filter: all | opened | unopened | replied
+// a mail the CRM only opened in Gmail / Outlook: never shown as if it had gone out
+export const draftTag = (r) => r.sent_state === "draft" ? ` <span class="badge" title="${h(L("CRM ne ye mail kholi thi. Send hua ya nahi, abhi pata nahi.", "The CRM opened this mail. Whether it was sent is not known yet."))}">📝 ${L("Draft, abhi bheji nahi", "Draft, not sent yet")}</span>` : "";
 // 👁 opened 2× · 3 h ago (✔ = Outlook read receipt, 🔗 = clicked a link)
 export function openChip(r) {
   if (!r.track_token && !r.opened_at) return "";
@@ -1090,9 +1092,10 @@ export async function viewInbox(el, params = {}) {
       if (IB.f === "open") q = q.or(NOT_AUTO);      // a mail that did not arrive must be seen; only out-of-office mails are kept aside
       q = ids ? q.in("id", ids) : q.limit(300);
     } else {
-      q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, cc, subject, created_at, bulk, direction, sent_state, sent_how, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at, leads(company, status, owner_id, reply_count, last_reply_at), rfqs(rfq_no, company)")
+      q = sb.from("email_messages").select("id, user_id, lead_id, rfq_id, counterpart, cc, subject, created_at, sent_at, bulk, direction, sent_state, sent_how, track_token, open_count, click_count, opened_at, last_open_at, open_via, receipt_at, leads(company, status, owner_id, reply_count, last_reply_at), rfqs(rfq_no, company)")
         .eq("direction", "out").is("dropped_at", null);
-      q = opView ? q.not("opened_at", "is", null).order("last_open_at", { ascending: false }) : q.order("created_at", { ascending: false });
+      q = opView ? q.not("opened_at", "is", null).order("last_open_at", { ascending: false })
+        : IB.tab === "confirm" ? q.order("created_at", { ascending: false }) : q.order("sent_at", { ascending: false, nullsFirst: false });
       if (IB.tab === "sent" && IB.sf === "unopened") q = q.not("track_token", "is", null).is("opened_at", null);
       q = ids ? q.in("id", ids) : q.limit(opView ? 200 : 400);
     }
@@ -1105,8 +1108,8 @@ export async function viewInbox(el, params = {}) {
   const prepSent = (data) => {
     let out = (data || []).filter((r) => IB.tab === "confirm" ? r.sent_state === "draft" : r.sent_state !== "draft").map((r) => {
       const to = splitEmails(r.counterpart), bad = (e) => lost.get(r.id)?.has(e.toLowerCase()), failed = [...to, ...splitEmails(r.cc)].filter(bad);
-      const last = [r.lead_id && lastFrom.get("L" + r.lead_id), ...to.map((e) => lastFrom.get(e.toLowerCase()))].filter((x) => x && x > r.created_at).sort().pop();
-      return { ...r, replied: ans.get(r.id), failed, dead: to.length > 0 && to.every(bad), other: !ans.has(r.id) && last, age: (Date.now() - new Date(r.created_at)) / 864e5 };
+      const last = [r.lead_id && lastFrom.get("L" + r.lead_id), ...to.map((e) => lastFrom.get(e.toLowerCase()))].filter((x) => x && x > (r.sent_at || r.created_at)).sort().pop();
+      return { ...r, replied: ans.get(r.id), failed, dead: to.length > 0 && to.every(bad), other: !ans.has(r.id) && last, age: (Date.now() - new Date(r.sent_at || r.created_at)) / 864e5 };
     });
     if (IB.tab === "sent" && IB.sf === "replied") out = out.filter((r) => r.replied);
     if (IB.tab === "sent" && IB.sf === "unopened") out = out.filter((r) => !r.replied);   // an answer means it was read
@@ -1182,9 +1185,9 @@ export async function viewInbox(el, params = {}) {
     <div class="card ib-read" id="ibRead"><div class="empty">← Koi reply select karo</div></div></div>`
   : `${IB.tab === "confirm" && sentRows.some((r) => r.user_id === S.me.id) ? `<div class="banner" style="margin:0 0 12px;align-items:center">📝 <div style="flex:1">${h(L("Ye mails CRM ne Gmail / Outlook mein kholi thi — Send hua ya nahi, CRM ko pata nahi. Customer ne khola ya reply aaya toh apne aap “Bheje gaye” mein chali jayengi.", "The CRM opened these in Gmail / Outlook — it can't tell whether Send was pressed. If the customer opens one or replies, it moves to “Sent” by itself."))}</div>
       <button class="btn sm" id="ibAllSent">✓ ${L("Meri sab bheji thi", "All mine were sent")}</button><button class="btn sm ghost" id="ibAllDel">✕ ${L("Meri sab hatao", "Remove all mine")}</button></div>` : ""}
-    <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Company</th><th>To</th><th>Subject</th><th>Bheja</th><th>Status</th>${team ? "<th>By</th>" : ""}<th></th></tr></thead><tbody id="ibRows">${tableHtml()}</tbody></table></div></div>`}`;
+    <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Company</th><th>To</th><th>Subject</th><th>${IB.tab === "confirm" ? L("CRM ne kholi", "Opened by the CRM") : "Bheja"}</th><th>Status</th>${team ? "<th>By</th>" : ""}<th></th></tr></thead><tbody id="ibRows">${tableHtml()}</tbody></table></div></div>`}`;
   function sentRowHtml(r, w) {
-    return `<tr data-lid="${r.lead_id || ""}" data-rid="${r.rfq_id || ""}"><td class="co">${hl(r.leads?.company || r.rfqs?.company || "—", w)}${r.rfqs?.rfq_no ? ` <span class="badge info">${hl(r.rfqs.rfq_no, w)}</span>` : ""}${r.bulk ? ' <span class="badge">bulk</span>' : ""}${r._deep ? deepTag : ""}</td><td class="sub">${hl(r.counterpart, w)}</td><td>${hl(r.subject || "", w)}</td><td class="sub">${h(ago(r.created_at))}</td>
+    return `<tr data-lid="${r.lead_id || ""}" data-rid="${r.rfq_id || ""}"><td class="co">${hl(r.leads?.company || r.rfqs?.company || "—", w)}${r.rfqs?.rfq_no ? ` <span class="badge info">${hl(r.rfqs.rfq_no, w)}</span>` : ""}${r.bulk ? ' <span class="badge">bulk</span>' : ""}${r._deep ? deepTag : ""}</td><td class="sub">${hl(r.counterpart, w)}</td><td>${hl(r.subject || "", w)}</td><td class="sub" title="${h(dt(r.sent_at || r.created_at))}">${h(ago(r.sent_at || r.created_at))}</td>
       <td>${r.sent_state === "draft" ? `<span class="badge" title="${h(L("CRM ne mail kholi thi — Send hua ya nahi, aap batao", "The CRM opened the mail — tell us whether it was sent"))}">📝 ${L("Draft — bheja?", "Draft — sent?")}</span>`
         : `${r.dead ? "" : openChip(r)}${r.failed.length ? `<span class="badge bad" title="${h(L("Ye address galat ya band hai: ", "This address is wrong or closed: ") + r.failed.join(", "))}">❌ ${L("Nahi pahuncha", "Not delivered")}: ${h(r.failed.join(", "))}</span> ` : ""}${r.replied ? `<button type="button" class="badge good" data-ans="${r.replied.id}" title="${h(L("Reply kholo", "Open the reply"))}">✅ ${L("Reply aaya", "Replied")}</button>` : r.dead ? "" : r.other ? `<span class="badge" title="${h(L("Customer ne is mail par nahi, aapki doosri mail par jawab diya", "The customer answered another mail of yours, not this one"))}">💬 ${L("Doosri mail par jawab", "Answered another mail")}</span>` : r.age >= 3 ? `<span class="badge warn">⏳ ${Math.floor(r.age)} din, no reply</span>` : '<span class="badge">Waiting</span>'}`}</td>
       ${team ? `<td class="sub">${h(userName(r.user_id))}</td>` : ""}
@@ -1256,7 +1259,7 @@ export async function viewInbox(el, params = {}) {
         const { data, error: e2 } = await tabQuery(miss); if (e2) throw e2;
         if (my !== seq || !el.isConnected) return;
         if (IB.tab === "replies") rows = rows.concat(data || []).sort(newest("created_at"));
-        else sentRows = sentRows.concat(prepSent(data)).sort(newest(opView ? "last_open_at" : "created_at"));
+        else sentRows = sentRows.concat(prepSent(data)).sort(newest(opView ? "last_open_at" : IB.tab === "confirm" ? "created_at" : "sent_at"));
       }
       deepIds = new Set(got); deepQ = w.join(" "); deepMax = got.length >= 300; deepState = "done"; paint();
     } catch (e) { if (my === seq && el.isConnected) { deepState = "fail"; hitBar(); } }
@@ -1396,7 +1399,7 @@ async function replyQuote(box, r, lead, sent = null) {
   return q;
 }
 // the CRM mail this reply answers: the last one we sent in the same Outlook / Gmail conversation, else the same lead + subject
-const OUT_COLS = "id, user_id, subject, body, created_at, counterpart, cc, quote_id, quote_gone, files, files_at, provider, sent_state";
+const OUT_COLS = "id, user_id, subject, body, created_at, sent_at, counterpart, cc, quote_id, quote_gone, files, files_at, provider, sent_state";
 const baseSubj = (v) => String(v || "").replace(/^\s*((re|fw|fwd|aw|sv|antw|wg|tr)\s*(\[\d+\])?\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
 async function sentFor(r) {
   if (r.reply_to) {                                       // the server knows it exactly (migration 234)
@@ -1423,7 +1426,7 @@ async function drawSent(box, s) {
   const waiting = !files.length && s.provider === "outlook" && s.sent_state === "sent" && !s.files_at;
   box.innerHTML = `<div class="ibs">
     <div class="ibs-h"><span class="ibs-ic" aria-hidden="true">↩</span><b>${L("Aapne bheja tha", "You sent")}</b>
-      <span class="mu">· ${h(dt(s.created_at))}${s.counterpart ? " · " + L("ko", "to") + " " + h(s.counterpart) : ""}${s.user_id !== S.me.id ? " · " + h(userName(s.user_id)) : ""}</span>
+      <span class="mu">· ${h(dt(s.sent_at || s.created_at))}${s.counterpart ? " · " + L("ko", "to") + " " + h(s.counterpart) : ""}${s.user_id !== S.me.id ? " · " + h(userName(s.user_id)) : ""}</span>
       ${s.sent_state === "draft" ? `<span class="badge warn">${L("Draft", "Draft")}</span>` : ""}${files.length ? `<span class="badge">📎 ${num(files.length)}</span>` : ""}</div>
     <div class="ibs-sub">${h(s.subject || "(no subject)")}</div>
     ${text ? `<div class="ibs-body">${h(text).replace(/\n/g, "<br>")}</div><button type="button" class="btn sm ghost ibs-more" data-ibs-more hidden>${L("Poori mail ▾", "Full mail ▾")}</button>` : ""}
