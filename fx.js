@@ -70,18 +70,18 @@ export function lockFlash(root = document) {
 }
 
 // ---------------------------------------------------------------- ▮ sidebar pill glides to the open page
+// The pill is the open page's own link (.nav a.on::before in styles.css), not a separate box placed by measurement:
+// when a number appears in the menu, a name wraps or the window changes, it moves with its link. Only the glide from
+// the last page is animated here; without it (motion off, old browser) the pill is simply already in place.
+let navLast = null;
 export function navGlide() {
-  const nav = document.querySelector(".nav"); if (!nav) return;
-  let ind = nav.querySelector(".nav-ind");
-  if (!ind) { ind = document.createElement("i"); ind.className = "nav-ind"; ind.setAttribute("aria-hidden", "true"); nav.prepend(ind); nav.classList.add("glide"); }
-  const a = nav.querySelector("a.on");
-  if (!a || !a.offsetHeight) { ind.style.opacity = "0"; return; }
-  const first = !ind.dataset.ready;
-  if (first || calm()) ind.style.transition = "none";
-  ind.style.opacity = "1";
-  ind.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`;
-  ind.style.width = a.offsetWidth + "px"; ind.style.height = a.offsetHeight + "px";
-  if (first || calm()) { void ind.offsetWidth; ind.style.transition = ""; ind.dataset.ready = "1"; }
+  const a = document.querySelector(".nav a.on"), old = navLast;
+  navLast = a;
+  if (!a || !old || a === old || !old.isConnected || calm() || !a.offsetHeight || !old.offsetHeight) return;
+  try {
+    a.animate([{ transform: `translateY(${old.offsetTop - a.offsetTop}px)`, height: old.offsetHeight + "px" }, { transform: "none", height: a.offsetHeight + "px" }],
+      { duration: 340, easing: "cubic-bezier(.3,1.25,.4,1)", pseudoElement: "::before" });
+  } catch { /* no animation on ::before here — the pill is in place anyway */ }
 }
 
 // ---------------------------------------------------------------- 🔔 a badge hops when its number goes up
@@ -109,5 +109,4 @@ export function initFx() {
     b.append(s);
     setTimeout(() => s.remove(), 600);
   }, { passive: true });
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(navGlide, 120); });
 }

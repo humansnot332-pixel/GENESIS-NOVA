@@ -17,7 +17,7 @@
   --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
   --shadow-lg: 0 12px 32px rgba(16,24,40,.14), 0 2px 6px rgba(16,24,40,.06);
   --r: 10px; --r-sm: 7px;
-  --side: 232px;
+  --side: 238px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -1401,12 +1401,18 @@ details.stg > summary::-webkit-details-marker { display: none; }
 /* ---------- v107 · moments of motion (fx.js) ---------- */
 /* 🎉 confetti layer */
 .fx-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 400; }
-/* ▮ sidebar pill that glides to the open page */
+/* ▮ sidebar pill: part of the open page's link, so it can never be left behind when the menu moves (fx.js animates the glide) */
 .nav { position: relative; }
 .nav a { position: relative; z-index: 1; }
-.nav.glide a.on { background: transparent; }
-.nav-ind { position: absolute; top: 0; left: 0; z-index: 0; border-radius: var(--r-sm); background: var(--accent-soft); pointer-events: none;
-  box-shadow: inset 3px 0 0 var(--accent); transition: transform .34s cubic-bezier(.3,1.25,.4,1), height .25s, width .25s, opacity .2s; will-change: transform; }
+.nav a.on { background: transparent; z-index: 0; }
+.nav a.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-sm); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); pointer-events: none; }
+/* a number beside a long name (OBF) stays on the same line: the menu does not jump when the numbers arrive */
+.nav a { gap: 9px; }
+@media (min-width: 901px) and (max-width: 960px) { .app { --side: 232px; } }      /* a narrow window: the page needs its last pixels */
+/* on a PC the menu's scroll bar takes 11px: its place is kept free all the time, so the names have the same room with and without it */
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) { .side { scrollbar-gutter: stable; padding-right: 4px; } }
+.nav a > span:not(.badge) { margin-right: -5px; letter-spacing: -.012em; }
+.nav a .badge { margin-right: -5px; flex: none; }
 /* 💧 ripple on primary buttons */
 .btn.primary, .btn.good, .chip.on { position: relative; overflow: hidden; isolation: isolate; }
 .fx-rip { position: absolute; border-radius: 50%; background: currentColor; opacity: .28; transform: scale(0); pointer-events: none; z-index: -1;
@@ -1429,7 +1435,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
 @media (hover: hover) { .kpi { transition: transform .18s ease, box-shadow .18s ease; } .kpi:hover { transform: translateY(-2px); box-shadow: 0 8px 22px -12px rgba(15, 23, 42, .35); } }
 @media (prefers-reduced-motion: reduce) {
   .fx-confetti, .fx-rip { display: none !important; }
-  .nav-ind, .lockbar.mine.fx-just, .lockbar.mine.fx-just::after, .badge.fx-bump, .page.enter .kpi { animation: none !important; transition: none !important; }
+  .lockbar.mine.fx-just, .lockbar.mine.fx-just::after, .badge.fx-bump, .page.enter .kpi { animation: none !important; transition: none !important; }
   .kpi:hover { transform: none; }
 }
 

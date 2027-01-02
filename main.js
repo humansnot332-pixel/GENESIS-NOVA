@@ -1035,7 +1035,7 @@ ACT.lang = (t) => {
   closeModal(); closeDrawer(); renderShell(); route(); loadAnnouncement();
   toast(v === "en" ? "Language: English" : "Language: Hinglish");
 };
-ACT.menu = () => { $("#side").classList.toggle("open"); FX.navGlide(); };
+ACT.menu = () => { $("#side").classList.toggle("open"); };
 ACT.logout = async () => { if (await confirmBox("Logout karna hai?", "Logout")) { olWipe = true; sb.auth.signOut({ scope: "local" }); } };   // this device only (the library default logged out every device)
 async function deleteAnnouncement(id) {
   if (!(await confirmBox(L("Ye announcement sab ke liye delete karna hai?", "Delete this announcement for everyone?"), "Delete"))) return false;
