@@ -216,8 +216,7 @@ let warmed = false;
 function warmPages() {
   if (warmed) return; warmed = true;
   const go = () => ["pg-quotes.js", "pg-profile.js", "find.js", "obf.js", "vpo.js", "rte.js", "qcheck.js", "qpick.js", "attendance.js", "rules.js", "chat.js", "welcome.js", "hr.js", "sales.js", "adsk.js", "proforma.js", "daysum.js", "teams.js", "pcard.js", ...(isMgr() ? ["pg-admin.js", "login-fx.js"] : []), ...(isAdmin() ? ["autodesk.js", "ovt.js", "tally.js", "import.js", "catimp.js", "renup.js"] : [])].forEach((f, i) => setTimeout(() => {
-    if (document.querySelector(`link[rel="modulepreload"][href="${f}"]`)) return;
-    const l = document.createElement("link"); l.rel = "modulepreload"; l.href = f; document.head.appendChild(l);
+    const l = document.createElement("link"); l.rel = "modulepreload"; l.href = import.meta.resolve?.("./" + f) || f; document.head.appendChild(l);      // resolve → the address with this version (import map)
   }, i * 120));
   setTimeout(() => ["html2canvas.min.js", "jspdf.umd.min.js"].forEach((f) => fetch(f, { priority: "low" }).catch(() => {})), 12e3);      // the PDF libraries: once per device (sw.js keeps them)
   (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(go, { timeout: 6000 });
