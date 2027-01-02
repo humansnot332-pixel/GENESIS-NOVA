@@ -1202,6 +1202,10 @@ details.stg > summary::-webkit-details-marker { display: none; }
 /* Quotations list: the products of each quotation */
 .qpls { min-width: 210px; max-width: 340px; white-space: normal; }
 /* quotations: a tick per row → one mail with several PDFs */
+/* Status and Total sit together: only as wide as they need, the spare width of a big screen goes to the other columns */
+.tbl .qst { width: 1%; padding-right: 4px; } .tbl .qtot { width: 1%; padding-left: 8px; padding-right: 22px; white-space: nowrap; }
+.tbl td.qst > .badge:first-child { min-width: 50px; justify-content: center; }
+.qst-x { display: flex; gap: 6px; justify-content: center; width: fit-content; min-width: 50px; margin-top: 3px; font-size: 11.5px; line-height: 1.3; color: var(--mu); white-space: nowrap; }
 .tbl .qtick { width: 40px; padding-left: 14px; padding-right: 4px; text-align: center; }
 .tbl td.qtick[data-id] { cursor: pointer; }
 .tbl td.qtick.off { cursor: not-allowed; }
