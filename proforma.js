@@ -188,7 +188,7 @@ export async function drawDeal(box, ctx) {
   const O = { date: today, mail: ymd(r?.created_at), mailAuto: r ? "reply" : "", mode: "full", pct: 50, amt: "", months: 0, start: "" };
   if (!r) {
     const mq = sb.from("email_messages").select("created_at, subject").eq("direction", "in").order("created_at", { ascending: false }).limit(1);
-    (lead ? mq.eq("lead_id", lead.id) : mq.eq("quote_id", ranked[0].id)).then(({ data }) => {
+    (lead ? mq.eq("lead_id", lead.id) : mq.or(`quote_id.eq.${ranked[0].id},quote_ids.cs.{${ranked[0].id}}`)).then(({ data }) => {
       const m0 = data?.[0]; if (!m0 || O.mailTouched) return;
       O.mail = ymd(m0.created_at); O.mailAuto = "found"; O.mailSub = m0.subject || "";
       const inp = $("#dlMail", box); if (inp) { inp.value = O.mail; const hn = $("#dlMailH", box); if (hn) hn.innerHTML = mailHint(); }

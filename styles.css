@@ -1201,6 +1201,37 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qhit b { color: var(--accent); }
 /* Quotations list: the products of each quotation */
 .qpls { min-width: 210px; max-width: 340px; white-space: normal; }
+/* quotations: a tick per row → one mail with several PDFs */
+.tbl .qtick { width: 40px; padding-left: 14px; padding-right: 4px; text-align: center; }
+.tbl td.qtick[data-id] { cursor: pointer; }
+.tbl td.qtick.off { cursor: not-allowed; }
+.tbl td.qtick input { vertical-align: middle; cursor: inherit; margin: 0; }
+.tbl td.qtick.off input { opacity: .35; pointer-events: none; }
+.tbl tr.qon td { background: var(--accent-soft); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#qsel { position: sticky; bottom: 16px; z-index: 15; }        /* the bar itself can only stick inside its own small box */
+.qbulk .qb-c { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qbulk .qb-n { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; opacity: .75; }
+/* composer: answer in the customer's mail, or a new mail */
+.loopbox { margin: 12px 0 2px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; }
+.loopbox.ask { border-color: var(--warn); background: var(--warn-soft); }
+.loopbox .loop-t { overflow-wrap: anywhere; line-height: 1.5; }
+.loopbox select { margin-top: 8px; }
+.loop-b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.loop-b button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; text-align: left; font: inherit; font-size: 15px; color: var(--tx); background: var(--surface); border: 1.5px solid var(--line-2); border-radius: var(--r-sm); cursor: pointer; }
+.loop-b button:hover { border-color: var(--accent); }
+.loop-b button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.loop-b button.on { border-color: var(--accent); background: var(--accent-soft); }
+.loop-b b { display: block; font-size: 13.5px; }
+.loop-b small { display: block; font-size: 12px; color: var(--mu); }
+.loop-more { margin-top: 6px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.loop-q { margin-top: 8px; font-weight: 600; }
+.loop-lock { background: var(--surface-2); color: var(--tx-2); cursor: default; }
+.loopbox.nudge { animation: nudge .4s; }
+@keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@media (prefers-reduced-motion: reduce) { .loopbox.nudge { animation: none; } }
+@media (max-width: 560px) { .loop-b { grid-template-columns: 1fr; } .tbl .qtick { width: 34px; padding-left: 10px; } .qbulk .qb-n { display: none; } }
+.ibq-also { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; color: var(--mu); }
 .qpl { display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 1.5; min-width: 0; }
 .qpl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qpl b { font-weight: 600; color: var(--tx); }

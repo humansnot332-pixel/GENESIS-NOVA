@@ -782,11 +782,42 @@ export async function shareQuote(q, channel, extra = {}) {
   if (lead && !(await ensureWork("lead", lead))) return;
   if (!lead) lead = { company: q.to_party?.name || "", contact_name: q.to_party?.contact || "", email: q.to_party?.email || "", products: [] };
   const prod = (q.items || []).filter((i) => !i.opt).map((i) => String(i.desc || "").split("\n")[0].trim()).filter(Boolean).slice(0, 2).join(", ");
-  openComposer({ channel, lead, to: q.to_party?.email, stage: "quote", quote: { id: q.id }, renewal: await renewalDates(q), attach: extra.attach ? extra.attach(link) : null, ...(extra.draft ? { draft: extra.draft } : {}), vars: {
+  openComposer({ channel, lead, to: q.to_party?.email, stage: "quote", quote: { id: q.id }, renewal: await renewalDates(q), attach: extra.attach ? extra.attach(link) : null, ...(extra.draft ? { draft: extra.draft } : {}), ...(extra.onSent ? { onSent: extra.onSent } : {}), vars: {
     // a mail has the PDF attached, no link; the customer cannot pick items in it or online, so no message says so
     ...(extra.attach ? { quote_link: "" } : { quote_link: link, quote_link_en: ` You can also view it online and accept it in one click: ${link}`, quote_link_hi: ` Online dekhein aur ek click mein accept karein: ${link}` }),
     quote_no: q.quote_no, ...(prod ? { product: prod } : {}) } });
   return link;
+}
+/** what a quotation is for, in a few words: its first item ("HP Laptop HP 14s (i5, 16 GB)" → "HP Laptop HP 14s") */
+const quoteFor = (q) => {
+  const its = (q.items || []).map((i) => ({ opt: i.opt, t: String(i.desc || "").split("\n")[0].replace(/\s+/g, " ").trim() })).filter((x) => x.t);
+  let t = (its.find((x) => !x.opt) || its[0])?.t || ""; const cut = t.indexOf("(");
+  if (cut > 5) t = t.slice(0, cut).trim();
+  return t.length > 48 ? t.slice(0, 48).replace(/\s+\S*$/, "") : t;
+};
+/** several quotations of ONE customer in one mail: every PDF attached, a short list in the text (migration 255).
+ *  qs: full quotation rows in the order they were ticked; attach(q, link) → { name, make } */
+export async function shareQuotes(qs, attach, onSent) {
+  let lead = qs[0].lead_id ? await fullLead(qs[0].lead_id) : null;
+  if (lead && !(await ensureWork("lead", lead))) return;
+  const got = await Promise.all(qs.map((q) => sb.rpc("share_quote", { p_id: q.id, p_mail: true })));
+  const bad = got.find((x) => x.error); if (bad) return fail(bad.error);
+  const tp = qs[0].to_party || {};
+  if (!lead) lead = { company: tp.name || "", contact_name: tp.contact || "", email: tp.email || "", products: [] };
+  const mail = (q) => String(q.to_party?.email || "").trim().toLowerCase(), to = qs.map(mail).find(Boolean) || "";
+  const other = qs.filter((q) => mail(q) && mail(q) !== to);
+  const name = (q) => quoteFor(q) || q.quote_no, names = [...new Map(qs.map((q) => [name(q).toLowerCase(), name(q)])).values()];
+  const what = names.length === 1 ? `${names[0]} (${qs.length} options)` : names.slice(0, 2).join(", ") + (names.length > 2 ? ` & ${names.length - 2} more` : "");
+  const gst = qs.every((q) => +q.tax_total > 0);
+  openComposer({ channel: "email", lead, to, stage: "quote", quotes: qs.map((q) => ({ id: q.id })), onSent,
+    warn: other.length ? L(`${other.map((q) => q.quote_no).join(", ")} mein alag email hai (${[...new Set(other.map(mail))].join(", ")}) — ye mail ${to} ko ja rahi hai. Dono ko bhejna ho toh CC mein daal do.`,
+      `${other.map((q) => q.quote_no).join(", ")} has another email (${[...new Set(other.map(mail))].join(", ")}) — this mail goes to ${to}. Add it in CC to reach both.`) : "",
+    attach: { list: qs.map((q, i) => attach(q, quoteUrl(got[i].data))) },
+    many: {
+      subject: `Quotations for ${what}`,
+      list: (en) => qs.map((q, i) => `${i + 1}. **${q.quote_no}** – ${name(q)} – **${inr(q.grand_total)}**`).join("\n") + (gst ? "\n" + (en ? "All totals include GST." : "Sab total GST ke saath hain.") : ""),
+    },
+    vars: { quote_link: "", quote_no: qs.map((q) => q.quote_no).join(", "), product: what } });
 }
 export function quoteTrackHtml(q) {
   if (!q.id) return "";

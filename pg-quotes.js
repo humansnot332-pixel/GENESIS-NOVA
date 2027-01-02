@@ -5,7 +5,7 @@ import { S, HOOK, ic, h, sb, num, dOnly, inr, userName, isMgr, isAdmin, mayEdit,
 import { dateState, dateBarHtml, wireDateBar, applyDates, dateActive, dateRange } from "./datebar.js";
 import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
-import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, orderFromQuote, amcEnd } from "./biz.js";
+import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, shareQuotes, orderFromQuote, amcEnd } from "./biz.js";
 import { saveBlob, elementToPdf, htmlToPdf, pdfTab, showPdf, pdfWarm } from "./qpdf.js";
 import { ensureWork, openComposer } from "./comms.js";
 import * as FX from "./fx.js";
@@ -147,7 +147,7 @@ VIEWS.quotes = async (el, soft) => {
 </div>
     <div id="qren"></div>
     <div id="qlead"></div>
-    <div class="card"><div class="tbl-wrap" id="qbody"><div class="empty">Loading…</div></div><div id="qfoot"></div></div>`;
+    <div class="card"><div class="tbl-wrap" id="qbody"><div class="empty">Loading…</div></div><div id="qfoot"></div></div><div id="qsel"></div>`;
     let t;
     $("#qq", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { QF.q = e.target.value.trim(); QF.n = 100; loadQuotes(el); }, 280); };
     let tp;
@@ -297,9 +297,11 @@ async function loadQuotes(el) {
   markClr(el);
   if (!badgeAt) { badgeAt = 1; if (QTABS) quoteBadges(el); else setTimeout(() => quoteBadges(el), 250); }      // the list first
   qCtl?.abort(); qCtl = null;            // a newer search / filter: the older request is dropped
+  if (QF.v) $("#qsel", el).innerHTML = "";           // ticks are for the quotation list only
   if (QF.v === "ren") return loadRenDrafts(el, seq);
   $("#qren", el).innerHTML = "";
   if (QF.v === "pf") return loadProformas(el, seq);
+  drawSel(el);
   const pw = prodWords(QF.p), key = qKey(), old = QCACHE.get(key), box = $("#qbody", el);
   if (old) drawQuotes(el, old.data, old.count, pw);
   else box?.classList.add("qbusy");
@@ -356,9 +358,67 @@ function drawQuotes(el, data, count, pw) {
   };
   $("#qbody", el).innerHTML = !data.length ? (filtered ? `<div class="empty"><b>${L("Kuch nahi mila", "Nothing found")}</b>${L("Search ya filter badal ke dekho", "Try another search or filter")}</div>`
       : `<div class="empty"><b>Abhi koi quotation nahi</b>Lead ya RFQ se “Quotation banao” dabao.</div>`)
-    : `<table class="tbl"><thead><tr><th>No.</th><th>Customer</th><th class="ph-hide">Products</th><th>Status</th><th class="num">Total</th><th>Owner</th><th class="ph-hide">Date</th><th></th></tr></thead><tbody>
-  ${data.map((q) => { const pr = prods(q); return `<tr data-act="quote" data-id="${q.id}"><td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div><div class="ph-only qpls">${pr}</div></td><td class="ph-hide qpls">${pr}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${mayEdit(q.owner_id) ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`;
+    : `<table class="tbl"><thead><tr><th class="qtick" title="${h(L("Ek customer ki kai quotations tick karo → ek hi mail mein bhejo", "Tick several quotations of one customer → send them in one mail"))}"><span aria-hidden="true">✉️</span><span class="sr">${L("Mail ke liye chuno", "Pick for a mail")}</span></th><th>No.</th><th>Customer</th><th class="ph-hide">Products</th><th>Status</th><th class="num">Total</th><th>Owner</th><th class="ph-hide">Date</th><th></th></tr></thead><tbody>
+  ${data.map((q) => { const pr = prods(q); return `<tr data-act="quote" data-id="${q.id}">${tickCell(q)}<td class="mono">${h(q.quote_no)}${q.import_batch ? ` <span class="badge" title="${h(L("Purane ERP (ant.myerp) se aayi", "Brought in from the old ERP (ant.myerp)"))}">ERP</span>` : ""}</td><td class="co">${h(q.to_party?.name || "")}<div class="sub ph-only">${h(dOnly(q.quote_date || q.created_at))}</div><div class="ph-only qpls">${pr}</div></td><td class="ph-hide qpls">${pr}</td><td><span class="badge ${q.status === "won" ? "good" : q.status === "lost" ? "bad" : q.status === "sent" ? "info" : ""}">${h(q.status)}</span>${q.customer_response === "accepted" ? ' <span class="badge good" title="Customer accepted online">✅</span>' : q.customer_response === "changes" ? ' <span class="badge warn" title="Customer requested changes">✏️</span>' : ""}${q.view_count ? ` <span class="badge info" title="${L("Customer ne online dekhi", "Viewed online by customer")}">👁 ${q.view_count}</span>` : ""}</td><td class="num">${inr(q.grand_total)}</td><td>${q.owner_id ? h(userName(q.owner_id)) : crmMade(q) ? `<span class="badge" title="${h(L("CRM ne renewal ke liye khud banayi", "Made by the CRM for a renewal"))}">⚡ CRM</span>` : h(erpBy(q) || "—")}</td><td class="sub ph-hide">${h(dOnly(q.quote_date || q.created_at))}</td><td style="width:44px">${mayEdit(q.owner_id) ? `<button class="btn ghost icon sm danger" data-act="delQuote" data-id="${q.id}" data-no="${h(q.quote_no)}" data-co="${h(q.to_party?.name || "")}" title="${L("Delete karo", "Delete")}" aria-label="Delete">${ic("trash")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`;
+  QROWS = new Map(data.map((q) => [q.id, q])); qEl = el;
+  drawSel(el);
   drawFoot(el, data.length, count);
+}
+// ---- ✉️ several quotations of one customer in one mail: a tick per row, a bar at the bottom ("Mail (3)") ----
+// The ticks stay while the filter / search changes, so a quotation found by another search can join.
+const QSEL = new Map(), SEL_MAX = 10; let QROWS = new Map(), qEl = null;
+const maySend = (q) => mayEdit(q.owner_id) || !!(q.import_batch && !q.owner_id);        // the same rule as Send inside the quotation
+const custKey = (q) => (q.lead_id ? "l" + q.lead_id : "n" + String(q.to_party?.name || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim());
+const firstSel = () => QSEL.values().next().value || null;
+const tickCell = (q) => !maySend(q) ? `<td class="qtick"></td>`
+  : `<td class="qtick" data-act="qTick" data-id="${q.id}"><input type="checkbox" ${QSEL.has(q.id) ? "checked" : ""} aria-label="${h(L(`${q.quote_no} mail ke liye chuno`, `Pick ${q.quote_no} for a mail`))}"></td>`;
+function drawSel(el) {
+  const box = $("#qsel", el); if (!box) return;
+  const f = firstSel(), list = [...QSEL.values()], k = f && custKey(f);
+  // the other customers' ticks are off while one customer is being picked
+  $$("td.qtick[data-id]", el).forEach((td) => {
+    const q = QROWS.get(+td.dataset.id), i = $("input", td); if (!q) return;
+    const off = !!f && !QSEL.has(q.id) && custKey(q) !== k;
+    i.checked = QSEL.has(q.id); i.disabled = off; td.classList.toggle("off", off);
+    td.title = off ? L("Ek mail mein ek hi customer ki quotations jaati hain", "One mail carries the quotations of one customer only") : "";
+    td.closest("tr").classList.toggle("qon", QSEL.has(q.id));
+  });
+  if (!f || QF.v) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="bulk qbulk" role="region" aria-label="${h(L("Chuni hui quotations", "Picked quotations"))}"><b>${L(`${list.length} quotation chuni`, `${list.length} quotation${list.length > 1 ? "s" : ""} picked`)}</b>
+    <span class="qb-c">${h(f.to_party?.name || "")}</span><span class="qb-n" title="${h(list.map((q) => q.quote_no).join(", "))}">${h(list.map((q) => q.quote_no).join(", "))}</span><b>${h(inr(list.reduce((n, q) => n + (+q.grand_total || 0), 0)))}</b>
+    <span class="sp" style="flex:1"></span>
+    <button type="button" class="btn sm primary" id="qsMail">✉️ Mail (${list.length})</button><button type="button" class="btn sm" id="qsClr">✕ ${L("Hatao", "Clear")}</button></div>`;
+  $("#qsClr", box).onclick = () => { QSEL.clear(); drawSel(el); };
+  $("#qsMail", box).onclick = (e) => busy(e.currentTarget, () => mailPicked(el));
+}
+ACT.qTick = (td) => {          // the whole cell works, not only the small box
+  const q = QROWS.get(+td.dataset.id); if (!q || !qEl) return;
+  if (td.classList.contains("off")) {
+    const f = firstSel(), same = String(f?.to_party?.name || "").trim().toLowerCase() === String(q.to_party?.name || "").trim().toLowerCase();
+    return toast(same ? L("Is quotation mein customer record alag hai — pehle quotation kholke wahi customer chuno", "This quotation is on another customer record — open it and pick the same customer first")
+      : L(`Ek mail mein ek hi customer: abhi ${f?.to_party?.name || ""} ki chuni hai`, `One mail, one customer: ${f?.to_party?.name || ""} is picked now`), true);
+  }
+  const on = !QSEL.has(q.id);
+  if (on && QSEL.size >= SEL_MAX) return toast(L(`Ek mail mein zyada se zyada ${SEL_MAX} quotations`, `At most ${SEL_MAX} quotations in one mail`), true);
+  on ? QSEL.set(q.id, q) : QSEL.delete(q.id);
+  drawSel(qEl);
+  setTimeout(() => drawSel(qEl));          // the browser puts a cancelled click's tick back: set it once more after the click
+};
+async function mailPicked(el) {
+  const ids = [...QSEL.keys()];
+  // as they are saved now: a price changed or a quotation deleted since it was ticked
+  const { data, error } = await sb.from("quotations").select("*").in("id", ids); if (error) throw error;
+  const by = new Map((data || []).map((q) => [q.id, q])), qs = ids.map((id) => by.get(id)).filter(Boolean);
+  ids.filter((id) => !by.has(id)).forEach((id) => QSEL.delete(id));
+  if (!qs.length) { drawSel(el); return toast(L("Ye quotation ab nahi hai", "That quotation no longer exists"), true); }
+  if (qs.length < ids.length) { drawSel(el); toast(L("Ek quotation delete ho chuki hai — baaki ki mail bana rahe hain", "One quotation was deleted — the mail is made with the others"), true); }
+  const zero = qs.filter((q) => !(+q.grand_total > 0));
+  if (zero.length) return toast(L(`${zero.map((q) => q.quote_no).join(", ")} ka total ₹0 hai — pehle price bharo`, `${zero.map((q) => q.quote_no).join(", ")} has a total of ₹0 — fill the price first`), true);
+  const attach = (q, url) => ({ name: pdfName(q), make: () => quotePdf(q, url) });
+  if (qs.length === 1) { await shareQuote(qs[0], "email", { attach: (url) => attach(qs[0], url), onSent: () => { QSEL.clear(); drawSel(el); } }); return; }
+  // two PDFs must not carry the same name in one mail
+  const names = qs.map(pdfName), nameOf = (i) => (names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : names[i].replace(/\.pdf$/, "") + ` - ${String(qs[i].quote_no).replace(/[\\/:*?"<>|]+/g, "-")}.pdf`);
+  await shareQuotes(qs, (q, url) => { const name = nameOf(qs.indexOf(q)); return { name, make: async () => ({ ...(await quotePdf(q, url)), name }) }; }, () => { QSEL.clear(); drawSel(el); });
 }
 // "100 / 18,003 dikh rahi hain" — total null = still counting (the button shows while a full page came back)
 function drawFoot(el, shown, total) {

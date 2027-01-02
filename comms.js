@@ -14,6 +14,7 @@ import { filesHtml, wireFiles, loadFiles } from "./files.js";
 import { blobB64, saveBlob, pdfWarm, showPdf } from "./qpdf.js";
 import { loadCatalog, productMessage, templateFit, productPicker, detectItems, replyDrafts } from "./lprod.js";
 import { avatar } from "./avatars.js";
+import { loopBox } from "./mloop.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -146,7 +147,10 @@ function emailPicker(m, ids, { lead, rfq, other, init = "" } = {}) {
   });
   inp.addEventListener("blur", () => setTimeout(() => { if (addEmail(inp.value)) inp.value = ""; close(); }, 120));
   splitEmails(init).forEach(addEmail);
-  return () => { if (addEmail(inp.value)) inp.value = ""; close(); };   // send pressed with a typed, not yet added email
+  const flush = () => { if (addEmail(inp.value)) inp.value = ""; close(); };   // send pressed with a typed, not yet added email
+  flush.get = () => [...chosen];
+  flush.set = (l) => { chosen.splice(0); l.forEach((e) => { e = String(e || "").trim().toLowerCase(); if (EMAIL_RE.test(e) && !chosen.includes(e)) chosen.push(e); }); draw(); sync(); };
+  return flush;
 }
 const PROVIDERS = [["gmail", "Gmail"], ["outlook", "Outlook"], ["mailto", "Mail app"]];
 const INTENT = {
@@ -247,12 +251,14 @@ async function uploadOutPdf(a) {
   if (sg.error || !sg.data?.signedUrl) throw sg.error || new Error("no link");
   return { name: a.name, url: sg.data.signedUrl, mime: "application/pdf" };
 }
-const OUTLOOK_MAX = 2.8e6;                    // Graph takes up to ~3 MB of attachment in one draft call
+const OUTLOOK_MAX = 2.8e6;                    // Graph takes up to ~3 MB for one attachment (and for all of them in one draft call)
+const OUTLOOK_ALL = 12e6;                     // …several PDFs are added to the draft one by one (the server does that)
 const kb = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 // no automatic attaching possible (plain compose link / mail app) → the file is saved on this device to attach by hand
 function attachByHand(att) {
   if (!att) return;
-  att.then((a) => { saveBlob(a.blob, a.name); toast(L(`📎 ${a.name} download ho gaya — mail mein attach karke Send karo`, `📎 ${a.name} downloaded — attach it to the mail and press Send`), false, 9000); },
+  att.then((l) => { l.forEach((a) => saveBlob(a.blob, a.name)); if (!l.length) return; const n = l.length > 1 ? `${l.length} PDF` : l[0].name;
+    toast(L(`📎 ${n} download ho gaya — mail mein attach karke Send karo`, `📎 ${l.length > 1 ? n + "s" : n} downloaded — attach ${l.length > 1 ? "them" : "it"} to the mail and press Send`), false, 9000); },
     () => toast(L("PDF nahi ban paya — Print se PDF save karke attach karo", "Couldn't make the PDF — save it from Print and attach it"), true));
 }
 
@@ -271,19 +277,19 @@ function openGmailDraft({ parts, text, toList, cc, bulk, bulkList, lead, opts, t
   let hadFile = false;
   const filesFor = async () => {
     if (!att) return null;
-    let a;
-    try { a = await att; } catch { toast(L("PDF nahi ban paya — draft bina PDF ke ban raha hai", "Couldn't make the PDF — the draft is made without it"), true); return null; }
+    let l;
+    try { l = await att; } catch { toast(L("PDF nahi ban paya — draft bina PDF ke ban raha hai", "Couldn't make the PDF — the draft is made without it"), true); return null; }
     if (scriptV < GMAIL_FILES_V) {
-      saveBlob(a.blob, a.name);
+      l.forEach((a) => saveBlob(a.blob, a.name));
       toast(L(`📎 PDF download ho gaya — draft mein attach kar do. Agli baar apne aap lagega: Inbox → Gmail code update karo`, `📎 PDF downloaded — attach it to the draft. To attach it automatically next time: Inbox → update the Gmail code`), true, 12000);
       return null;
     }
     let f = null;
     if (pre) f = await pre.catch(() => null);                 // usually already uploaded while the mail was open
-    if (!f) f = await uploadOutPdf(a).catch(() => null);
-    if (!f) { saveBlob(a.blob, a.name); toast(L("PDF upload nahi hua — download ho gaya, draft mein attach kar do", "Couldn't upload the PDF — it was downloaded, attach it to the draft"), true, 10000); return null; }
+    if (!f) f = await Promise.all(l.map(uploadOutPdf)).catch(() => null);
+    if (!f) { l.forEach((a) => saveBlob(a.blob, a.name)); toast(L("PDF upload nahi hua — download ho gaya, draft mein attach kar do", "Couldn't upload the PDF — it was downloaded, attach it to the draft"), true, 10000); return null; }
     hadFile = true;
-    return [f];
+    return f;
   };
   filesFor().then((files) => sb.from("email_outbox").insert({ kind: "draft", to_addr: parts.to, cc: parts.cc || null, bcc: parts.bcc || null, subject: parts.subject, html, body: parts.body,
     lead_id: !bulk && lead && canWork(lead) ? lead.id : null, ...(files ? { files } : {}) }).select("id").single()).then(async ({ data: row, error }) => {
@@ -368,20 +374,31 @@ async function olMake(b, token = null) {
     for (let i = 0; i < 3; i++) {
       const d = await outlookServerDraft(b);
       if (d.ok && d.webLink) return d;
-      if (d.code === "input") throw olErr("input", d.error);
+      if (["input", "nothread", "size"].includes(d.code)) throw olErr(d.code, d.error);
+      if (b.reply && d.code !== "fail") throw olErr("fail", d.error);      // an answer in the customer's conversation is made by the server only
       if (d.code !== "fail") break;                           // no permission / no such mailbox → this browser's login
+      if (b.reply && i === 2) throw olErr("fail", d.error);
       await nap(700 * 2 ** i);
     }
   }
+  if (b.reply) throw olErr("fail");
   if (!token) { try { token = await graphToken(false, MAIL_RW); } catch { throw olErr("login"); } }
+  const H = () => ({ Authorization: "Bearer " + token, "Content-Type": "application/json" }), att = (f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", ...f });
+  const many = b.files.reduce((n, f) => n + f.contentBytes.length, 0) > 3_750_000;       // more than one call takes: added one by one below
   const msg = { subject: b.subject, body: { contentType: "HTML", content: b.html }, toRecipients: graphAddrs(b.to), ccRecipients: graphAddrs(b.cc), bccRecipients: graphAddrs(b.bcc), isReadReceiptRequested: b.receipt,
-    ...(b.files.length ? { attachments: b.files.map((f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", ...f })) } : {}) };
+    ...(b.files.length && !many ? { attachments: b.files.map(att) } : {}) };
   let last = "";
   for (let i = 0; i < 4; i++) {
     let res = null;
-    try { res = await fetch("https://graph.microsoft.com/v1.0/me/messages", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(msg) }); }
+    try { res = await fetch("https://graph.microsoft.com/v1.0/me/messages", { method: "POST", headers: H(), body: JSON.stringify(msg) }); }
     catch (e) { last = navigator.onLine === false ? L("internet nahi hai", "no internet") : String(e?.message || e); }
-    if (res?.ok) { const d = await res.json(); if (d.webLink) return d; last = "webLink"; }
+    if (res?.ok) {
+      const d = await res.json(), at = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(d.id)}`;
+      for (const f of many ? b.files : []) {
+        const x = await fetch(at + "/attachments", { method: "POST", headers: H(), body: JSON.stringify(att(f)) }).catch(() => null);
+        if (!x?.ok) { await fetch(at, { method: "DELETE", headers: H() }).catch(() => {}); throw olErr("fail", f.name); }      // never half a mail
+      }
+      if (d.webLink) return { ...d, mid: d.internetMessageId }; last = "webLink"; }
     else if (res?.status === 401) { try { token = await graphToken(false, MAIL_RW, { force: true }); } catch { throw olErr("login"); } if (i > 1) throw olErr("login"); continue; }
     else if (res?.status === 403) throw olErr("login");
     else if (res) {
@@ -393,7 +410,7 @@ async function olMake(b, token = null) {
   throw olErr("fail", last);
 }
 /** "Outlook mein kholo". The mail window stays open until the whole draft exists; if anything is missing, it says so and nothing is lost. */
-async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkList, opts, tplId, fu, attNow, attRe }) {
+async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkList, opts, tplId, fu, attNow, attRe, loop = null, loopNew = null }) {
   if (m.dataset.olbusy) return; m.dataset.olbusy = "1";
   const old = btn.innerHTML, say = (t) => { btn.innerHTML = "⏳ " + h(t); };
   btn.disabled = true; const box = $("#cFallback", m); box.innerHTML = "";
@@ -408,18 +425,19 @@ async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkLis
       try { token = await graphToken(true, MAIL_RW, { popup: true }); } catch (e) { throw olErr(/popup_window_error|empty_window/.test(e?.errorCode || "") ? "popup" : "nologin", e?.errorMessage || e?.message); }
     }
     say(L("Outlook khul raha hai…", "Opening Outlook…"));
-    let a = null;
-    if (attNow()) { try { a = await attNow(); } catch { try { a = await attRe(); } catch { throw olErr("pdf"); } } }
-    let img = bannerOn() ? await bannerB64() : null;
-    const big = a && a.bytes > OUTLOOK_MAX, room = OUTLOOK_MAX - (a && !big ? a.bytes : 0);
-    if (img && img.data.length * 0.75 > room) img = null;     // too heavy together: the banner comes from its web address instead
-    const html0 = mailHtml(text, { banner: bannerOn(), src: img ? "cid:gnbanner" : null }), tr = bulk ? NO_TRACK(html0) : trackMail(html0);
-    const files = img ? [{ name: "geninfo-banner." + (img.type.split("/")[1] || "png"), contentType: img.type, contentBytes: img.data, isInline: true, contentId: "gnbanner" }] : [];
-    if (a && !big) files.push({ name: a.name, contentType: "application/pdf", contentBytes: await blobB64(a.blob) });
-    const d = await olMake({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: wantReceipt(tr, parts), files }, token);
-    logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track: tr, thread: bulk ? null : d.conversationId || opts.reply?.thread_id || null, link: d.webLink }).catch(fail);
+    let all = [];
+    if (attNow()) { try { all = await attNow(); } catch { try { all = await attRe(); } catch { throw olErr("pdf"); } } }
+    let img = bannerOn() ? await bannerB64() : null, sum = 0;
+    const fits = all.filter((a) => a.bytes <= OUTLOOK_MAX && (sum += a.bytes) <= OUTLOOK_ALL), big = all.filter((a) => !fits.includes(a));
+    if (img && img.data.length * 0.75 > (fits.length > 1 ? OUTLOOK_MAX : OUTLOOK_MAX - (fits[0]?.bytes || 0))) img = null;     // too heavy together: the banner comes from its web address instead
+    const cid = loop ? "gnbanner" + Math.random().toString(36).slice(2, 8) : "gnbanner";          // the mails below ours carry a banner of their own
+    const html0 = mailHtml(text, { banner: bannerOn(), src: img ? "cid:" + cid : null }), tr = bulk ? NO_TRACK(html0) : trackMail(html0);
+    const files = img ? [{ name: "geninfo-banner." + (img.type.split("/")[1] || "png"), contentType: img.type, contentBytes: img.data, isInline: true, contentId: cid }] : [];
+    for (const a of fits) files.push({ name: a.name, contentType: "application/pdf", contentBytes: await blobB64(a.blob) });
+    const d = await olMake({ subject: parts.subject, html: tr.html, to: parts.to, cc: parts.cc, bcc: parts.bcc, receipt: wantReceipt(tr, parts), files, ...(loop ? { reply: loop.id } : {}) }, token);
+    logEmail({ provider: "outlook", subject: (loop && d.subject) || parts.subject, text, toList, cc, opts, tplId, bulkList, fu, track: tr, thread: bulk ? null : d.conversationId || opts.reply?.thread_id || null, link: d.webLink, draft: { id: d.id, mid: d.mid }, loop }).catch(fail);
     const url = olCompose(d.webLink);
-    if (big) attachByHand(attNow());
+    if (big.length) attachByHand(Promise.resolve(big));
     if (w && !w.closed) { w.location.href = url; if (m.isConnected) closeModal(); return; }
     if (openTab(url)) { if (m.isConnected) closeModal(); return; }
     // the browser wants a fresh click to open a tab
@@ -436,10 +454,13 @@ async function openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkLis
       login: [L("Microsoft ka login khatam ho gaya hai (24 ghante mein hota hai). Aapka mail yahin safe hai — ek click login karo, draft apne aap ban jayega.", "Your Microsoft login has ended (it lasts 24 hours). Your mail is safe here — log in with one click and the draft is made by itself."), "🔑 " + L("Login karke draft banao", "Log in and make the draft")],
       nologin: [L("Microsoft login poora nahi hua. Mail yahin safe hai — dobara dabao aur khulne wali window mein apna office account chuno.", "The Microsoft login wasn't finished. Your mail is safe here — press again and pick your office account in the window."), "🔑 " + L("Login karke draft banao", "Log in and make the draft")],
       popup: [L("Browser ne login window block kar di. Address bar ke end mein popup icon pe “Always allow” karo, phir dobara dabao.", "The browser blocked the login window. Click the pop-up icon at the end of the address bar, choose “Always allow”, then press again."), "🔑 " + L("Dobara try", "Try again")],
+      nothread: [L("Customer ki wo mail tumhare Outlook mein nahi mili (delete ho gayi?). Loop mein reply nahi ban sakta — yahi mail nayi mail ki tarah bhej sakte ho.", "That mail isn't in your Outlook (deleted?), so it can't be answered there — you can send this as a new mail."), "✉️ " + L("Nayi mail bana ke bhejo", "Send as a new mail")],
+      size: [L("PDF bahut bade hain — Outlook ne mana kar diya. Ek-do PDF ✕ karke dobara try karo.", "The PDFs are too big for Outlook. Take one or two off (✕) and try again."), "↻ " + L("Dobara try", "Try again")],
       pdf: [L("PDF nahi ban paya, isliye draft roka hai — bina PDF ke mail na chala jaye. Dobara try karo.", "The PDF couldn't be made, so the draft was held back — no mail goes out without its PDF. Please try again."), "↻ " + L("Dobara try", "Try again")],
     }[e?.code] || [L("Outlook se jawab nahi aaya, draft nahi bana. Mail yahin safe hai — dobara try karo.", "Outlook didn't answer, so no draft was made. Your mail is safe here — please try again.") + (e?.message ? ` (${e.message.slice(0, 140)})` : ""), "↻ " + L("Dobara try", "Try again")];
     box.innerHTML = `<div class="banner ol-err"><div>⚠️ ${h(T[0])}</div><div class="ol-b"><button type="button" class="btn primary" id="olRe">${h(T[1])}</button><button type="button" class="btn sm ghost" id="olPlain" title="${h(L("CC / PDF / banner khud lagana padega", "You add the CC / PDF / banner yourself"))}">${L("Bina PDF / banner ke kholo", "Open without PDF / banner")}</button></div></div>`;
-    $("#olRe", m).onclick = () => btn.click();
+    $("#olRe", m).onclick = () => { if (e?.code === "nothread") loopNew?.(); btn.click(); };
+    if (loop) $("#olPlain", m).hidden = true;       // an answer in the conversation can only be made by the CRM's server
     $("#olPlain", m).onclick = () => {
       if (!openTab(composeUrl("outlook", parts))) return toast(L("Browser ne naya tab block kiya.", "Your browser blocked the new tab."), true);
       logEmail({ provider: "outlook", subject: parts.subject, text, toList, cc, opts, tplId, bulkList, fu }).catch(fail); attachByHand(attNow()); closeModal();
@@ -515,7 +536,7 @@ function tplOptions(list, sel, autoLabel = "") {
 export const defaultSignature = (me = S.me) => `Best Regards,\n\n${me.full_name || ""}\n${me.designation || ROLE[me.role] || ""}\nGENESIS INFOSERVE PVT. LTD.\n${me.email || ""}${me.phone ? "\n" + me.phone : ""}`;
 export const mySignature = () => String(S.me.signature || "").trim() || defaultSignature();
 // templates / older drafts still carry a "Best Regards, …" block at the end → cut it, the real signature is added on send
-const SIG_START = /\n[ \t>*_]*(?:(?:best|warm|kind|with\s+best)\s+regards|thanks\s*(?:&|and)\s*regards|regards|sincerely|yours\s+(?:sincerely|truly|faithfully))[ \t]*[,.!]?[ \t*_]*(?=\n|$)/gi;
+const SIG_START = /\n[ \t>*_]*(?:(?:best|warm|kind|with\s+best)\s+regards|thanks\s*(?:&|and)\s*regards|regards|dhanyavaad|dhanyawaad|dhanyavad|sincerely|yours\s+(?:sincerely|truly|faithfully))[ \t]*[,.!]?[ \t*_]*(?=\n|$)/gi;
 export function stripSignature(text) {
   const t = String(text || ""); let cut = -1;
   for (const mm of t.matchAll(SIG_START)) if (t.length - mm.index <= 600) { cut = mm.index; break; }
@@ -529,6 +550,7 @@ const withSignature = (text) => `${String(text || "").replace(/\s+$/, "")}\n\n${
 // ---------------------------------------------------------------------
 export async function openComposer(opts) {
   const { channel, lead, rfq, bulk, reply } = opts;
+  const qIds = (opts.quotes || (opts.quote ? [opts.quote] : [])).map((q) => q.id).filter(Boolean);
   // the admin may have switched the team banner since this tab loaded → always use the current one
   const freshBanner = channel === "email" ? sb.from("settings").select("value").eq("key", "email_banner").maybeSingle().then(({ data }) => { if (data?.value) S.settings.email_banner = data.value; }, () => {}) : null;
   const [allT] = await Promise.all([loadTemplates(), freshBanner]);
@@ -569,6 +591,7 @@ export async function openComposer(opts) {
   const warn = [];
   if (isEmail && lastMail && Date.now() - new Date(lastMail) < 3 * 864e5) warn.push(L(`Is ${rfq ? "RFQ" : "lead"} ko ${ago(lastMail)} email gaya tha — dobara bhejna hai?`, `This ${rfq ? "RFQ" : "lead"} was emailed ${ago(lastMail)} — send again?`));
   let to = "", phones = [];
+  if (opts.warn) warn.push(opts.warn);
   if (isEmail) {
     to = reply ? reply.counterpart : bulk ? "" : (opts.to || rfq?.email || lead?.email || "");
     if (!bulk && !to) warn.push("Email address nahi hai — upar daal do (lead mein bhi save ho jayega).");
@@ -587,6 +610,7 @@ export async function openComposer(opts) {
     body: `
     ${warn.length ? `<div class="banner" style="margin:12px 0 0;background:var(--warn-soft);border-color:transparent">⚠️ <div>${warn.map(h).join("<br>")}</div></div>` : ""}
     ${isEmail ? `
+      <div class="loopbox" id="cLoop" hidden></div>
       ${bulk ? `<label class="f">BCC (${bulkList.length}) — har company ko alag dikhega, ek doosre ka email nahi dikhega</label>
         <div class="script mono" style="max-height:72px;overflow:auto;font-size:12px">${h(bulkList.map((l) => l.email).join(", ")) || "Koi valid email nahi"}</div>
         ${bulk.length > bulkList.length ? `<div class="mu" style="font-size:12px">${bulk.length - bulkList.length} leads skip (email nahi hai)</div>` : ""}`
@@ -610,10 +634,10 @@ export async function openComposer(opts) {
       <div class="sigbox-t" id="cSigT">${h(mySignature())}</div>
       <div id="cSigF" hidden><textarea class="input" id="cSigIn" rows="7" maxlength="600"></textarea>
         <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm primary" id="cSigSave">💾 ${L("Profile mein save", "Save to profile")}</button><button type="button" class="btn sm ghost" id="cSigDef">↺ ${L("Default", "Default")}</button><button type="button" class="btn sm ghost" id="cSigX">${L("Cancel", "Cancel")}</button></div></div></div>` : ""}
-    ${opts.attach && (isEmail || opts.attach.wa) ? `<div class="attrow" id="cAtt" aria-live="polite">📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span></div>` : ""}
+    ${opts.attach && (isEmail || opts.attach.wa) ? `<div id="cAtts" aria-live="polite"></div>` : ""}
     ${isEmail && bannerOn() ? `<div class="sigtip" id="cSendInfo"><img src="${h(bannerUrl())}" alt=""><span>…</span></div>` : ""}
-    ${opts.quote ? `<p class="mu" style="margin:10px 0 0;font-size:12.5px">⏰ ${L("Follow-up 2 din baad apne aap lag jayega — customer ka reply aaya toh hat jayega", "The follow-up is set by itself, 2 days from now — a reply from the customer removes it")}</p>` : ""}
-    ${lead && !bulk && !opts.quote ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cFu" ${lead.next_follow_up ? "" : "checked"}> 3 din baad follow-up reminder set karo</label>` : ""}
+    ${qIds.length ? `<p class="mu" style="margin:10px 0 0;font-size:12.5px">⏰ ${L("Follow-up 2 din baad apne aap lag jayega — customer ka reply aaya toh hat jayega", "The follow-up is set by itself, 2 days from now — a reply from the customer removes it")}</p>` : ""}
+    ${lead && !bulk && !qIds.length ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cFu" ${lead.next_follow_up ? "" : "checked"}> 3 din baad follow-up reminder set karo</label>` : ""}
     <div id="cFallback"></div>`,
     foot: isEmail
       ? `<button class="btn" id="cCopy" title="Formatting ke saath copy">${ic("copy")} Copy</button><span style="flex:1"></span>
@@ -652,14 +676,15 @@ export async function openComposer(opts) {
     body.dataset.dirty = "";
   };
   // the customer's online page (see it, accept it in one click) is always in the mail
-  const addLink = () => {
+  const addLink = (t) => {
     const en = isEn() || /^(dear|hello|hi)\b/i.test(body.value.trim());
     const ins = (line) => { const i = body.value.indexOf("\n\n"); body.value = i < 0 ? body.value + "\n\n" + line : body.value.slice(0, i + 2) + line + "\n\n" + body.value.slice(i + 2); };
     // a PDF with its own line (e.g. the invoice on a payment reminder) — mail and WhatsApp
     if (opts.attach && typeof opts.attach.line === "object" && (isEmail || opts.attach.wa)) { if (!body.value.includes("📎")) ins(en ? opts.attach.line.en : opts.attach.line.hi); return; }
     if (!isEmail) return;
     if (opts.attach) {     // the PDF is attached: nothing goes between the greeting and the template's first line; only a text that never says it gets one short line at its end
-      if (opts.attach.line !== false && !/attach|enclosed|\bPFA\b/i.test(body.value)) body.value = body.value.trimEnd() + "\n\n" + (en ? "Please find our quotation attached." : "Quotation PDF attach hai.");
+      if (opts.attach.line !== false && !/attach|enclosed|\bPFA\b/i.test(body.value)) body.value = body.value.trimEnd() + "\n\n" + (qIds.length > 1 ? (en ? "Please find our quotations attached." : "Quotations ke PDF attach hain.") : en ? "Please find our quotation attached." : "Quotation PDF attach hai.");
+      addMany(en, t);
       return;
     }
     const url = ctx.quote_link; if (!url) return;
@@ -671,31 +696,59 @@ export async function openComposer(opts) {
                     : `✅ Quotation online dekhein aur ek click mein accept karein:\n${url}`;
     ins(line);
   };
+  // several quotations in one mail: "quotation" → "quotations" in the template's own words, and the list (number, product, total) below that line
+  const addMany = (en, t) => {
+    if (qIds.length < 2 || !opts.many) return;
+    if (sub) sub.value = !t || t.stage === "quote" ? opts.many.subject : sub.value.replace(/\bquotation\b/gi, (w) => w + "s");
+    const ps = body.value.split("\n\n"), at = ps.findIndex((x, i) => i && /\bquotations?\b/i.test(x)), list = opts.many.list(en);
+    if (at < 0) { ps.splice(Math.min(2, ps.length), 0, list); body.value = ps.join("\n\n"); return; }
+    ps[at] = ps[at].replace(/\bquotation\b/gi, (w) => w + "s").replace(/\bki quotations attach hai\b/g, "ki quotations attach hain");
+    // the list goes right after the sentence that says the quotations are attached; what follows it in the template ("Prices are valid …") stays below
+    const cut = /\b(attached|enclosed|hain?)[.।]\s+(?=\S)/i.exec(ps[at]), end = cut ? cut.index + cut[1].length + 1 : ps[at].length, a = ps[at].slice(0, end), b = ps[at].slice(end).trim();
+    ps.splice(at, 1, a, list, ...(b ? [b] : []));
+    body.value = ps.join("\n\n");
+  };
   const apply0 = apply;
-  const applyL = (t) => { apply0(t); addLink(); };
+  let loop = null;       // "reply in the customer's mail" (mloop.js)
+  const applyL = (t) => { apply0(t); addLink(t); loop?.subject(); };
   applyL(auto);
   if (opts.draft?.body) { body.value = isEmail ? stripSignature(fillTemplate(opts.draft.body, ctx)) : fillTemplate(opts.draft.body, ctx); if (sub && opts.draft.subject) sub.value = fillTemplate(opts.draft.subject, ctx); body.dataset.dirty = ""; }
-  // the PDF is made now (a few seconds) so it is ready when Send is pressed
-  let att = null, attVal = null, attOn = !!(opts.attach && (isEmail || opts.attach.wa));
-  const drawAtt = (a, err) => {
-    const box = $("#cAtt", m); if (!box || !m.isConnected) return;
-    if (!attOn) { box.innerHTML = `📎 <span class="mu">${L("PDF nahi jayega", "No PDF attached")}</span> <button type="button" class="btn sm" id="cAttOn">${L("PDF wapas lagao", "Attach the PDF again")}</button>`; $("#cAttOn", m).onclick = () => { attOn = true; drawAtt(a, err); }; return; }
-    if (err) { box.innerHTML = `⚠️ <span>${L("PDF nahi ban paya", "Couldn't make the PDF")}</span> <button type="button" class="btn sm" id="cAttRe">${L("Dobara try", "Try again")}</button>`; $("#cAttRe", m).onclick = makeAtt; return; }
-    if (!a) { box.innerHTML = `📎 <span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span>`; return; }
-    box.innerHTML = `📎 <b class="att-name">${h(a.name)}</b> <span class="mu">· ${a.pages} ${a.pages > 1 ? "pages" : "page"} · ${kb(a.bytes)}</span>
-      <button type="button" class="btn sm" id="cAttView">👁 ${L("Dekho", "View")}</button><button type="button" class="btn sm ghost" id="cAttOff" title="${h(L("Is mail mein PDF mat bhejo", "Don't attach the PDF to this mail"))}" aria-label="${h(L("PDF hatao", "Remove PDF"))}">✕</button>`;
-    $("#cAttView", m).onclick = () => showPdf(a.blob, a.name);
-    $("#cAttOff", m).onclick = () => { attOn = false; drawAtt(a, err); };
+  // the PDFs are made now (a few seconds), one after the other, so they are ready when Send is pressed
+  const atts = opts.attach && (isEmail || opts.attach.wa) ? (opts.attach.list || [opts.attach]).map((x) => ({ ...x, on: true, val: null, err: null, p: null })) : [];
+  const drawAtt = () => {
+    const wrap = $("#cAtts", m); if (!wrap || !m.isConnected) return;
+    const one = atts.length === 1, id = (v) => (one ? ` id="${v}"` : ""), who = (x) => (one ? "" : `<b class="att-name">${h(x.val?.name || x.name || "")}</b> `);
+    wrap.innerHTML = atts.map((x, i) => `<div class="attrow"${id("cAtt")} data-att="${i}">${
+      !x.on ? `📎 ${who(x)}<span class="mu">${L("PDF nahi jayega", "No PDF attached")}</span> <button type="button" class="btn sm" data-a="on"${id("cAttOn")}>${L("PDF wapas lagao", "Attach the PDF again")}</button>`
+      : x.err ? `⚠️ ${who(x)}<span>${L("PDF nahi ban paya", "Couldn't make the PDF")}</span> <button type="button" class="btn sm" data-a="re"${id("cAttRe")}>${L("Dobara try", "Try again")}</button>`
+      : !x.val ? `📎 ${who(x)}<span class="mu">${L("PDF ban raha hai…", "Making the PDF…")}</span>`
+      : `📎 <b class="att-name">${h(x.val.name)}</b> <span class="mu">· ${x.val.pages} ${x.val.pages > 1 ? "pages" : "page"} · ${kb(x.val.bytes)}</span>
+        <button type="button" class="btn sm" data-a="view"${id("cAttView")}>👁 ${L("Dekho", "View")}</button><button type="button" class="btn sm ghost" data-a="off"${id("cAttOff")} title="${h(L("Is mail mein PDF mat bhejo", "Don't attach the PDF to this mail"))}" aria-label="${h(L("PDF hatao", "Remove PDF"))}">✕</button>`}</div>`).join("");
+    $$("[data-a]", wrap).forEach((b) => b.onclick = () => {
+      const x = atts[+b.closest("[data-att]").dataset.att];
+      if (b.dataset.a === "view") return showPdf(x.val.blob, x.val.name);
+      if (b.dataset.a === "re") return makeAtt();
+      x.on = b.dataset.a === "on"; preUp = null; drawAtt();
+    });
   };
   let preUp = null;
-  function makeAtt() {
-    drawAtt(null, null); preUp = null; attVal = null;
-    att = Promise.resolve().then(() => opts.attach.make());
-    att.then((a) => { attVal = a; drawAtt(a, null); }, (e) => { console.error(e); drawAtt(null, e); });
-    att.catch(() => {});
+  function makeAtt() {        // all of them the first time, later only what failed
+    preUp = null;
+    let prev = Promise.resolve();
+    for (const x of atts) {
+      if (!x.val && (!x.p || x.err)) {
+        x.err = null;
+        x.p = prev.catch(() => {}).then(() => x.make());
+        x.p.then((v) => { x.val = v; drawAtt(); }, (e) => { console.error(e); x.err = e; drawAtt(); });
+      }
+      prev = x.p;
+    }
+    drawAtt();
   }
-  if (attOn) makeAtt();
-  const attNow = () => (attOn ? att : null);
+  if (atts.length) makeAtt();
+  const attNow = () => { const on = atts.filter((x) => x.on); return on.length ? Promise.all(on.map((x) => x.p)) : null; };
+  if (isEmail && !bulk && pref === "outlook" && outlookReady() && (reply ? reply.provider === "outlook" && reply.direction === "in" : lead?.id || rfq?.id || qIds.length))
+    loop = loopBox(m, { box: $("#cLoop", m), lead, rfq, reply, quotes: qIds, sub, to: flush[0], cc: flush[1] });
   body.addEventListener("input", () => { body.dataset.dirty = "1"; });
   let curT = auto;
   $("#cTpl", m).onchange = async (e) => {
@@ -785,8 +838,8 @@ export async function openComposer(opts) {
   let draftOk = false, scriptV = 0;
   if (isEmail) { if (pref === "outlook") { olWarm(); if (bannerOn()) bannerB64(); } else warmGmail(); }
   const preUpload = () => {
-    if (preUp || !attOn || !att || !draftOk || scriptV < GMAIL_FILES_V || (S.me.mail_provider || "gmail") === "outlook") return;
-    preUp = att.then(uploadOutPdf); preUp.catch(() => {});
+    if (preUp || !attNow() || !draftOk || scriptV < GMAIL_FILES_V || (S.me.mail_provider || "gmail") === "outlook") return;
+    const p0 = attNow(); preUp = p0.then((l) => Promise.all(l.map(uploadOutPdf))); preUp.catch(() => {});
   };
   if (isEmail) sb.rpc("mail_status").then(({ data: ms }) => {
     draftOk = !!ms?.draft_ok; scriptV = +ms?.script_v || 0;
@@ -835,6 +888,10 @@ export async function openComposer(opts) {
     if (!bulk && !toList.length) return toast("To mein email daalo", true);
     if (bulk && !bulkList.length) return toast("Kisi selected lead ka email nahi hai", true);
     if (!subject) return toast("Subject daalo", true);
+    if (loop) {
+      const w = provider === "outlook" ? loop.wait() : loop.use() ? L("Isi mail ka loop sirf Outlook se chalta hai — “Outlook mein kholo” dabao, ya upar “Nayi mail” chuno", "Only Outlook can answer in that mail — press “Outlook”, or choose “New mail” above") : "";
+      if (w) return toast(w, true);
+    }
     const bcc = bulk ? bulkList.map((l) => l.email).join(",") : "";
     const parts = { to: bulk ? S.me.email : toList.join(","), cc: cc.join(","), bcc, subject, body: mdToPlain(text) };
     // Gmail + banner + script ready → the script makes a real Gmail draft (template + banner) and we open it
@@ -842,7 +899,8 @@ export async function openComposer(opts) {
     // Outlook connected → a real Outlook draft (template + banner + open tracking + read receipt)
     if (provider === "outlook" && outlookReady()) {
       if (S.me.mail_provider !== "outlook") { S.me.mail_provider = "outlook"; sb.from("profiles").update({ mail_provider: "outlook" }).eq("id", S.me.id).then(() => {}, () => {}); }
-      return openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkList, opts, tplId: tplId(), fu: $("#cFu", m)?.checked, attNow, attRe: () => { makeAtt(); return att; } });
+      return openOutlookDraft({ m, btn, parts, text, toList, cc, bulk, bulkList, opts, tplId: tplId(), fu: $("#cFu", m)?.checked, attNow, attRe: () => { makeAtt(); return attNow(); },
+        loop: loop?.use() || null, loopNew: () => loop?.newMail() });
     }
     let url = composeUrl(provider, parts), copied = false;
     if (url.length > URL_LIMIT[provider]) { url = composeUrl(provider, { ...parts, body: "" }); copyRich(text); copied = true; }
@@ -859,7 +917,7 @@ export async function openComposer(opts) {
     const ph = $("#cPh", m)?.value;
     if (!ph) return toast("Number nahi hai", true);
     const text = mdToWhatsApp(fillTemplate(body.value, ctx));
-    const pdfOn = !!(opts.attach?.wa && attOn);
+    const wa1 = opts.attach?.wa ? atts.find((x) => x.on) : null, pdfOn = !!wa1, attVal = wa1?.val || null;
     if (pdfOn && !attVal) return toast(L("PDF abhi ban raha hai — 2 second ruko, phir dabao", "The PDF is still being made — wait 2 seconds and press again"), true);
     const fu = !!$("#cFu", m)?.checked;
     const logWa = () => { if (lead && canWork(lead)) {
@@ -933,8 +991,9 @@ async function dropDrafts(ids, after) {
   after(); HOOK.refreshBadges();
 }
 
-async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread = null, link = null }) {
+async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulkList, fu, track, thread = null, link = null, draft = null, loop = null }) {
   const { lead, rfq, bulk, reply } = opts;
+  const qIds = (opts.quotes || (opts.quote ? [opts.quote] : [])).map((q) => q.id).filter(Boolean);
   let rows;
   if (bulk) rows = bulkList.map((l) => ({ direction: "out", lead_id: l.id, counterpart: l.email, subject, body: text, provider, template_id: tplId, bulk: true }));
   else rows = [{
@@ -942,7 +1001,9 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
     counterpart: toList.join(", "), cc: cc.join(", ") || null, subject, body: text, provider, template_id: tplId,
     ...(track?.token ? { track_token: track.token, track_links: track.links } : {}),
     ...(thread ? { thread_id: String(thread).slice(0, 300) } : {}),   // Outlook conversation: a reply in it counts, whoever sends it
-    ...(opts.quote?.id ? { quote_id: opts.quote.id } : {}),   // Quotations → Send: the reply view shows this quotation (migration 160)
+    ...(draft?.id ? { draft_id: String(draft.id).slice(0, 400), ...(draft.mid ? { draft_mid: String(draft.mid).slice(0, 500) } : {}) } : {}),   // which draft went out (migration 255)
+    ...(qIds.length > 1 ? { quote_ids: qIds.slice(0, 20) } : {}),
+    ...(qIds.length ? { quote_id: qIds[0] } : {}),   // Quotations → Send: the reply view shows this quotation (migration 160)
     ...(fu && lead ? { fu_days: 3 } : {}),     // the lead's follow-up date is set when the mail is really sent (migration 140)
   }];
   // keep lead/RFQ links only where this user may work on them (RLS would reject otherwise)
@@ -963,7 +1024,8 @@ async function logEmail({ provider, subject, text, toList, cc, opts, tplId, bulk
     if (Object.keys(upd).length) await sb.from("leads").update(upd).eq("id", lead.id);
   }
   if (rfq && !rfq.email && toList[0] && canWork(rfq)) await sb.from("rfqs").update({ email: toList[0] }).eq("id", rfq.id);
-  if (reply && !reply.is_read) await sb.from("email_messages").update({ is_read: true }).eq("id", reply.id);
+  const seen = loop?.id || (reply && !reply.is_read ? reply.id : null);          // answered = read
+  if (seen) await sb.from("email_messages").update({ is_read: true }).eq("id", seen).eq("is_read", false);
   HOOK.softRefresh(); HOOK.refreshBadges();
   opts.onSent?.();
 }
@@ -1344,9 +1406,24 @@ export function onlyReply(t) {
 async function replyQuote(box, r, lead, sent = null) {
   if (!box) return;
   const QCOLS = "id, quote_no, quote_date, created_at, sent_at, import_batch, status, grand_total, items, view_count, customer_response";
-  let q = null, ranked = [];
+  let q = null, ranked = [], also = [];
+  // our last mail in this conversation had no quotation of its own (an answer in the loop) → the quotation that was mailed in it earlier
+  if (sent && !sent.quote_id && !sent.quote_ids && !sent.quote_gone && r.thread_id) {
+    const { data } = await sb.from("email_messages").select("quote_id, quote_ids, quote_gone").eq("direction", "out").eq("sent_state", "sent").eq("thread_id", r.thread_id).not("quote_id", "is", null)
+      .lt("created_at", r.created_at).order("created_at", { ascending: false }).limit(1);
+    if (data?.[0]) sent = { ...sent, ...data[0] };
+  }
   // the mail we sent carried this quotation (Quotations → Send) → no guessing
-  if (sent?.quote_id) q = (await sb.from("quotations").select(QCOLS).eq("id", sent.quote_id).maybeSingle()).data;
+  if (sent?.quote_ids) {       // several in one mail → the one the customer talks about first, the others below it
+    const { data } = await sb.from("quotations").select(QCOLS).in("id", sent.quote_ids);
+    const at = new Map(sent.quote_ids.map((id, i) => [id, i])), qs = (data || []).sort((a, b) => at.get(a.id) - at.get(b.id));
+    if (qs.length > 1) {
+      const { scoreQuotes } = await import("./proforma.js"), said = onlyReply(r.body || r.snippet || "").slice(0, 400), sc = scoreQuotes(qs, { ...r, subject: said }, said);
+      q = sc[0].num || sc[0].s - sc[1].s > 2 ? sc[0].q : qs[0];          // nothing in their words points to one of them → the first
+    } else q = qs[0] || null;
+    also = qs.filter((x) => x !== q);
+  }
+  if (!q && sent?.quote_id) q = (await sb.from("quotations").select(QCOLS).eq("id", sent.quote_id).maybeSingle()).data;
   const known = !!q;
   // v299 · our mail carried a quotation that was deleted afterwards (migration 197) → say so; never guess another one
   if (!q && sent?.quote_gone?.no) {
@@ -1385,6 +1462,7 @@ async function replyQuote(box, r, lead, sent = null) {
         <span class="badge ${st[0]}">${h(st[1])}</span>${q.view_count ? ` <span class="badge info" title="${h(L("Customer ne online dekhi", "Viewed online by the customer"))}">👁 ${num(q.view_count)}</span>` : ""}${q.customer_response === "accepted" ? ` <span class="badge good">✅ ${L("Accept ki", "Accepted")}</span>` : ""}</div>
       <div class="ibq-s">${h(dOnly(q.quote_date || q.created_at))} · ${num(items.length)} ${L("item", items.length === 1 ? "item" : "items")} · <b>${h(inr(+q.grand_total || 0))}</b></div>
       ${items.length ? `<ol class="ibq-items">${items.slice(0, 4).map((it) => `<li>${h(String(it.desc || "").slice(0, 90))}${+it.qty > 1 ? ` <b>× ${num(+it.qty)}</b>` : ""}</li>`).join("")}${items.length > 4 ? `<li class="mu">+ ${num(items.length - 4)} ${L("aur", "more")}</li>` : ""}</ol>` : ""}
+      ${also.length ? `<div class="ibq-also">${L("Isi mail mein ye bhi gayi thi", "Also in that mail")}: ${also.map((x) => `<button type="button" class="btn sm" data-act="quote" data-id="${x.id}"><b class="mono">${h(x.quote_no)}</b> ${h(inr(+x.grand_total || 0))}</button>`).join(" ")}</div>` : ""}
       ${ranked.length > 1 ? `<a href="#" class="ibq-more" data-ibq-all>${L(`Is customer ki ${ranked.length} quotations dekho →`, `See this customer's ${ranked.length} quotations →`)}</a>` : ""}
     </div>
     <div class="ibq-b"><button class="btn sm" data-ibq-pf hidden title="${h(L("Is quotation ka proforma invoice", "This quotation's proforma invoice"))}">🧾 Proforma</button><button class="btn sm" data-ibq-pdf title="${h(L("Quotation ka PDF", "The quotation PDF"))}">👁 ${L("Quotation PDF", "Quotation PDF")}</button><button class="btn sm primary" data-act="quote" data-id="${q.id}">${L("Quotation kholo", "Open quotation")}</button></div></div>`;
@@ -1399,7 +1477,7 @@ async function replyQuote(box, r, lead, sent = null) {
   return q;
 }
 // the CRM mail this reply answers: the last one we sent in the same Outlook / Gmail conversation, else the same lead + subject
-const OUT_COLS = "id, user_id, subject, body, created_at, sent_at, counterpart, cc, quote_id, quote_gone, files, files_at, provider, sent_state";
+const OUT_COLS = "id, user_id, subject, body, created_at, sent_at, counterpart, cc, quote_id, quote_ids, quote_gone, files, files_at, provider, sent_state";
 const baseSubj = (v) => String(v || "").replace(/^\s*((re|fw|fwd|aw|sv|antw|wg|tr)\s*(\[\d+\])?\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
 async function sentFor(r) {
   if (r.reply_to) {                                       // the server knows it exactly (migration 234)
