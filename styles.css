@@ -1114,6 +1114,10 @@ details.stg > summary::-webkit-details-marker { display: none; }
 
 /* v83 · one date filter on every list */
 .kpi .v.sm { font-size: 20px; }
+.kpis.money .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kpis.money .v.m2 { font-size: 22px; } .kpis.money .v.m3 { font-size: 18px; }
+@media (min-width: 641px) and (max-width: 1800px) { .kpis.money { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .kpis.money { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpis.money .v { font-size: 22px; } .kpis.money .v.m2 { font-size: 19px; } .kpis.money .v.m3 { font-size: 16px; } }
 .toolbar .datebar { margin: 0; }
 
 /* v84 · dashboard: date bar between live numbers and the range numbers */
