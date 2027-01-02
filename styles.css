@@ -1260,7 +1260,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qtab-n { display: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--warn); color: #fff; font-size: 11.5px; line-height: 20px; text-align: center; }
 .qtab-n.on { display: inline-block; animation: qtabPop .35s cubic-bezier(.3,1.6,.5,1); }
 @keyframes qtabPop { from { transform: scale(.4); } to { transform: scale(1); } }
-#qtb.qv-ren #qst, #qtb.qv-ren #qsrc, #qtb.qv-ren .qprod-w { display: none; }
+#qtb.qv-ren #qst, #qtb.qv-ren #qsrc, #qtb.qv-ren #qby, #qtb.qv-ren .qprod-w { display: none; }
 .ren-info { margin: 0 0 12px; flex-wrap: wrap; }
 .ren-info > div { display: grid; gap: 3px; flex: 1; min-width: 220px; }
 .ren-st { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
@@ -1285,7 +1285,7 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qtabs { gap: 6px; padding: 5px; }
 .qtab { font-size: 14.5px; padding: 9px 18px; }
 .qtab-pf.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); }
-#qtb.qv-pf #qst, #qtb.qv-pf #qsrc, #qtb.qv-pf .qprod-w { display: none; }
+#qtb.qv-pf #qst, #qtb.qv-pf #qsrc, #qtb.qv-pf #qby, #qtb.qv-pf .qprod-w { display: none; }
 #qtb.qv-pf #qq { flex: 1 1 160px; min-width: 0; }
 @media (max-width: 640px) { .qtabs { display: flex; width: 100%; } .qtab { flex: 1; justify-content: center; padding: 9px 8px; font-size: 13.5px; } }
 /* v94 · Quotations header: tabs + New button on one row; one tidy filter row */
@@ -1311,6 +1311,9 @@ details.stg > summary::-webkit-details-marker { display: none; }
 #qtb #qst { flex-wrap: nowrap; }
 @media (max-width: 640px) { .qhead > .btn { margin-left: 0; width: 100%; justify-content: center; } .qhead > .qx-w { margin-left: 0; } .qhead > .qx-w:not([hidden]) + .btn { width: auto; flex: 1; } .qx-pop { right: auto; left: 0; } #qtb #qq, #qtb .qprod-w { flex-basis: 100%; } #qtb #qst { flex-wrap: wrap; } }
 /* v94 · toolbar alignment: groups wrap together, no lone buttons */
+#qby { width: auto; max-width: 250px; }
+#qby.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); font-weight: 600; }
+@media (max-width: 640px) { #qby { flex: 1 1 160px; max-width: none; min-width: 0; } }
 .qf-g { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
 .toolbar .tb-note { flex: 1 1 260px; text-align: right; font-size: 12.5px; }
 .filters .datebar { margin: 0; }

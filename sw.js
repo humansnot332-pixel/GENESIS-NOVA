@@ -1,6 +1,6 @@
 // Genesis CRM service worker — makes the app installable and opens the shell offline.
 // Data (Supabase) is never cached: every API call always goes to the network.
-const CACHE = "gnova-v388";
+const CACHE = "gnova-v389";
 // the 32 MB video engine (ffmpeg/) lives in its own cache, kept across deploys — it never changes with the CRM
 const ENGINE = "gnova-ffmpeg-0.12.10";
 // big libraries (PDF, Excel, video…): *.min.js files that change once in months — they stay on the device across deploys, so the

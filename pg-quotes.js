@@ -76,16 +76,52 @@ const prodWords = (v) => {
   return [...new Set(base.toLowerCase().split(/[^\p{L}\p{N}.+-]+/u).filter((w) => w.length > 1 || /\d/.test(w)))];
 };
 // Quotations page: search (number / customer), status, CRM vs ERP history, one customer, 100 at a time
-const QF = { q: "", st: "", src: "", lead: null, leadName: "", n: 100, p: "", v: "" };   // p = product filter · v = "" (quotations) | "ren" (⚡ renewal drafts)
+const QF = { q: "", st: "", src: "", by: "", lead: null, leadName: "", n: 100, p: "", v: "" };   // p = product filter · by = who made it (makerKey) · v = "" (quotations) | "ren" (⚡ renewal drafts)
 const QD = dateState("quotes");
 let qSeq = 0;
 HOOK.quotesFor = (id, name) => {
-  Object.assign(QF, { lead: id, leadName: name || "", q: "", st: "", src: "", n: 100, v: "" });
+  Object.assign(QF, { lead: id, leadName: name || "", q: "", st: "", src: "", by: "", n: 100, v: "" });
   closeDrawer();
   if (S.route === "quotes") VIEWS.quotes($("#page")); else location.hash = "#/quotes";
 };
 const erpBy = (q) => (String(q.note_internal || "").match(/Banayi: ([^·]+)/) || [])[1]?.trim() || "";
 const crmMade = (q) => /^⚡ Made by the CRM/.test(q.note_internal || "");
+// v389 · "who made it" filter. One entry per person: their CRM quotations (owner_id) and their old ERP ones (erp_by, the
+// name written in it) together. Names and counts come from quote_makers() — only what this user may see.
+const makerKey = (n) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
+const properName = (k) => k.replace(/(^|[\s.'-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+const makerIds = (k) => S.team.filter((u) => makerKey(u.full_name) === k).map((u) => u.id);
+const makerName = (k) => S.team.find((u) => makerKey(u.full_name) === k)?.full_name || properName(k);
+let MAKERS = null;            // { at, list: [{ k, n }] }
+function byMaker(q, k) {
+  const ids = makerIds(k), name = `"${k.replace(/["\\]/g, "")}"`;
+  return ids.length ? q.or(`owner_id.in.(${ids.join(",")}),and(owner_id.is.null,erp_by.eq.${name})`) : q.is("owner_id", null).eq("erp_by", k);
+}
+function makerOptions() {
+  const now = new Set(S.team.filter((u) => u.active).map((u) => makerKey(u.full_name))), list = [...(MAKERS?.list || [])];
+  if (QF.by && !list.some((x) => x.k === QF.by)) list.push({ k: QF.by });
+  const o = (x) => `<option value="${h(x.k)}" ${x.k === QF.by ? "selected" : ""}>${h(makerName(x.k))}${x.n ? ` (${num(x.n)})` : ""}</option>`;
+  const az = (a, b) => makerName(a.k).localeCompare(makerName(b.k)), team = list.filter((x) => now.has(x.k)).sort(az), old = list.filter((x) => !now.has(x.k)).sort(az);
+  const grp = (t, l) => l.length ? `<optgroup label="${h(t)}">${l.map(o).join("")}</optgroup>` : "";
+  return `<option value="">👤 ${L("Kisne banayi: sab", "Made by: everyone")}</option>${grp(L("Abhi ki team", "Team now"), team)}${grp(L("Purane log (ERP)", "Earlier staff (ERP)"), old)}`;
+}
+function wireMakers(el) {
+  const s = $("#qby", el);
+  const show = () => { if (!s.isConnected) return; s.innerHTML = makerOptions(); s.hidden = !QF.by && (MAKERS?.list.length || 0) < 2; };
+  if (MAKERS) show();
+  if (MAKERS && Date.now() - MAKERS.at < 600e3 && !((window.__crmWriteAt || 0) > MAKERS.at)) return;
+  let asked = false;
+  const ask = async () => {
+    if (asked || !s.isConnected) return; asked = true;
+    const { data } = await sb.rpc("quote_makers", {}, { get: true }).then((r) => r, () => ({}));
+    if (!data) return;                    // no answer: the page works without this filter
+    const m = new Map();
+    for (const r of data) { const k = r.owner_id ? makerKey(S.teamById.get(r.owner_id)?.full_name) : r.erp_by; if (k) m.set(k, (m.get(k) || 0) + (+r.n || 0)); }
+    MAKERS = { at: Date.now(), list: [...m].map(([k, n]) => ({ k, n })) };
+    if (document.activeElement !== s) show(); else s.addEventListener("blur", show, { once: true });      // never change a list that is open
+  };
+  setTimeout(ask, 400);                   // the quotations first
+}
 VIEWS.quotes = async (el, soft) => {
   badgeAt = 0;
   if (!soft || !$("#qtb", el)) {
@@ -104,6 +140,7 @@ VIEWS.quotes = async (el, soft) => {
         aria-label="${h(L("Product se dhoondo", "Filter by product"))}" placeholder="${h(L("Product — jaise autocad, laptop, m365", "Product — e.g. autocad, laptop, m365"))}"><datalist id="qprodL"></datalist></div>
       <span id="qdb" ${QF.v === "ren" ? "hidden" : ""}>${dateBarHtml("quotes", QD)}</span>
       <div class="qf-g"><div class="chips boxes one" id="qst" role="group" aria-label="Status">${ST.map(([k, t]) => `<button class="chip ${QF.st === k ? "on" : ""}" data-st="${k}" aria-pressed="${QF.st === k}">${h(t)}</button>`).join("")}</div>
+      <select class="input ${QF.by ? "on" : ""}" id="qby" aria-label="${h(L("Kisne banayi", "Made by"))}" ${isMgr() || QF.by ? "" : "hidden"}>${makerOptions()}</select>
       <select class="input" id="qsrc" style="width:auto" aria-label="${h(L("Kahan se", "Source"))}">
         <option value="">CRM + ERP</option><option value="crm" ${QF.src === "crm" ? "selected" : ""}>${L("Sirf CRM", "CRM only")}</option><option value="erp" ${QF.src === "erp" ? "selected" : ""}>${L("Sirf ERP (purani)", "ERP only (old)")}</option></select>
       <button class="btn ghost" id="qclr" hidden>✕ ${L("Filters hatao", "Clear filters")}</button></div>
@@ -127,10 +164,12 @@ VIEWS.quotes = async (el, soft) => {
       $$("#qst .chip", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
       loadQuotes(el);
     });
+    $("#qby", el).onchange = (e) => { QF.by = e.target.value; QF.n = 100; e.target.classList.toggle("on", !!QF.by); loadQuotes(el); };
+    wireMakers(el);
     $("#qsrc", el).onchange = (e) => { QF.src = e.target.value; QF.n = 100; loadQuotes(el); };
     // v276 · one click back to everything (the date range is remembered between visits, so this matters)
     $("#qclr", el).onclick = () => {
-      Object.assign(QF, { q: "", p: "", st: "", src: "", lead: null, leadName: "", n: 100 });
+      Object.assign(QF, { q: "", p: "", st: "", src: "", by: "", lead: null, leadName: "", n: 100 });
       Object.assign(QD, { p: "all", from: "", to: "" }); try { localStorage.setItem("crm_dr_quotes", JSON.stringify(QD)); } catch { /* ignore */ }
       VIEWS.quotes(el);
     };
@@ -150,7 +189,7 @@ VIEWS.quotes = async (el, soft) => {
 };
 const QCOLS = ["search_text"];   // migration 184: number + customer + contact + email + phone + GSTIN + ref + items, trigram-indexed
 // "✕ Filters hatao" shows while anything narrows the list
-const qFiltered = () => !!(QF.q || QF.p || QF.st || QF.src || QF.lead || dateActive(QD));
+const qFiltered = () => !!(QF.q || QF.p || QF.st || QF.src || QF.by || QF.lead || dateActive(QD));
 const markClr = (el) => { const b = $("#qclr", el); if (b) b.hidden = !qFiltered(); };
 // the list's filters on a quotations query; all = false → no filters (everything this user may see — RLS decides)
 function quoteFilter(q, all = false, ids = null) {
@@ -161,6 +200,7 @@ function quoteFilter(q, all = false, ids = null) {
   if (QF.st) q = q.eq("status", QF.st);
   q = applyDates(q, "quote_date", QD);
   if (QF.src === "erp") q = q.not("import_batch", "is", null); else if (QF.src === "crm") q = q.is("import_batch", null);
+  if (QF.by) q = byMaker(q, QF.by);
   if (QF.lead) q = q.eq("lead_id", QF.lead);
   // v276 smart search: every word, any order — number, customer, contact, email, items, ref ("smart plan m365")
   return srchOr(q, QF.q, QCOLS);
@@ -179,6 +219,7 @@ function filterWords() {
   if (dateActive(QD)) w.push(dateRange(QD).label);
   if (QF.p && !pf) w.push(L("Product", "Product") + ": " + QF.p);
   if (QF.q) w.push(L("Search", "Search") + ": " + QF.q);
+  if (QF.by && !pf) w.push(L("Kisne banayi", "Made by") + ": " + makerName(QF.by));
   if (QF.src && !pf) w.push(QF.src === "erp" ? L("Sirf ERP", "ERP only") : L("Sirf CRM", "CRM only"));
   if (QF.lead) w.push(L("Customer", "Customer") + ": " + (QF.leadName || "#" + QF.lead));
   return w;
@@ -241,7 +282,7 @@ async function exportQuotes(b, all, fw, pf = false) {
 // v295 speed: the tab badges load once per page render (not on every filter change / keystroke)
 let badgeAt = 0, qCtl = null;
 const QCACHE = new Map();     // filters → the last list + total: going back to a filter shows it at once, then refreshes
-const qKey = () => JSON.stringify([QF.v, QF.q, QF.p, QF.st, QF.src, QF.lead, QF.n, QD.p, QD.from, QD.to]);
+const qKey = () => JSON.stringify([QF.v, QF.q, QF.p, QF.st, QF.src, QF.by, QF.lead, QF.n, QD.p, QD.from, QD.to]);
 let QTABS = null;             // { ren, pf, at }: shown at once, asked again after 3 minutes or after I saved something
 function quoteBadges(el) {
   const put = (id, n) => { const b = $(id, el); if (b) { b.textContent = n ? num(n) : ""; b.classList.toggle("on", !!n); } return b; };
@@ -299,7 +340,7 @@ function drawQuotes(el, data, count, pw) {
   QF.cnt = count ?? data.length;
   $("#qlead", el).innerHTML = QF.lead ? `<div class="row" style="margin:0 0 10px"><span class="badge info" style="height:28px;padding:0 10px">🏢 ${h(L("Sirf", "Only"))}: ${h(QF.leadName || "#" + QF.lead)}</span><button class="btn sm" id="qlx">✕ ${L("Sab customers", "All customers")}</button></div>` : "";
   if (QF.lead) $("#qlx", el).onclick = () => { QF.lead = null; QF.leadName = ""; QF.n = 100; loadQuotes(el); };
-  const filtered = QF.q || QF.st || QF.src || QF.lead || pw.length;
+  const filtered = QF.q || QF.st || QF.src || QF.by || QF.lead || pw.length;
   // what is in it: name + the first line of its details ("HP LAPTOP · HP 14-ep0159TU Laptop"), × quantity. Up to three lines; with more, two and the rest behind "+ 3 aur".
   // While a product is being searched, its lines come first (🏷).
   const prods = (qq) => {
