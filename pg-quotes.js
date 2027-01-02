@@ -755,9 +755,11 @@ async function quoteEditor(q0, { pf = null } = {}) {
   let costsWere = false;
   const costsOut = () => q.items.filter((it) => it._c && buyOf(it) > 0 && String(it.desc || "").trim()).slice(0, 200)
     .map((it) => ({ desc: String(it.desc).slice(0, 400), cost: buyOf(it), vendor: it._vendor || "", calc: { v: +it._c.v, g: !!it._c.g, p: !!it._c.p } }));
+  // the line between two items: its button puts a new item right there (v396: a row of its own, so it stays under an open GST / margin box)
+  const gapRow = (at) => `<tr class="qgap"><td colspan="8"><button type="button" class="qins" data-ins="${at}" title="${h(L("Yahan naya item jodo", "Add an item here"))}" aria-label="${h(L(`Item ${at} aur ${at + 1} ke beech naya item`, `New item between ${at} and ${at + 1}`))}">${ic("plus")}<span>${L("Yahan item jodo", "Add item here")}</span></button></td></tr>`;
   const drawItems = () => {
     $("#qi tbody", m).innerHTML = q.items.map((it, i) => `<tr style="cursor:default"${it.opt ? ' class="opt"' : ""}>
-      <td class="qchk"><input type="checkbox" data-inc data-i="${i}"${it.opt ? "" : " checked"} title="${h(L("Total mein shamil", "Included in the total"))}" aria-label="${h(L("Total mein shamil: ", "Included in the total: ") + (it.desc || "item " + (i + 1)))}"><div class="qsr">${i + 1}</div>${i < q.items.length - 1 ? `<button type="button" class="qins" data-ins="${i + 1}" title="${h(L("Yahan naya item jodo", "Add an item here"))}" aria-label="${h(L(`Item ${i + 1} aur ${i + 2} ke beech naya item`, `New item between ${i + 1} and ${i + 2}`))}">+</button>` : ""}</td>
+      <td class="qchk"><input type="checkbox" data-inc data-i="${i}"${it.opt ? "" : " checked"} title="${h(L("Total mein shamil", "Included in the total"))}" aria-label="${h(L("Total mein shamil: ", "Included in the total: ") + (it.desc || "item " + (i + 1)))}"><div class="qsr">${i + 1}</div></td>
       <td><input class="input" data-i="${i}" data-k="desc" value="${h(it.desc)}" maxlength="400" list="prodDL" placeholder="${h(L("Product list se chuno ya likho…", "Pick from product list or type…"))}">
         <div class="qmeta"><label title="${h(L("Ginti kis mein hai: Number, Set, User, Month…", "What the quantity counts: Number, Set, User, Month…"))}"><span>Unit</span><input class="input" data-i="${i}" data-k="unit" value="${h(it.unit || "")}" maxlength="20" list="unitDL" placeholder="Number"></label>
           <label class="qlic"${it.lic || needsLic(it.desc) ? "" : " hidden"} title="${h(L("Kitne license / users — software ke liye", "How many licences / users — for software"))}"><span>Lic. Qty</span><input class="input" data-i="${i}" data-k="lic" value="${h(it.lic || "")}" maxlength="20" placeholder="N/A"></label>
@@ -766,7 +768,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
         <div class="qrow-x"><button type="button" class="linkbtn qdet-add" data-det="${i}"${it.details ? " hidden" : ""}>＋ ${L("details / specs", "details / specs")}</button>${it._hint ? `<span class="qhint">↺ ${h(it._hint)}</span>` : ""}</div></td><td><input class="input" data-i="${i}" data-k="hsn" value="${h(it.hsn)}" maxlength="8" inputmode="numeric"></td>
       <td><input class="input" type="number" min="0" data-i="${i}" data-k="qty" value="${h(it.qty)}"></td><td><input class="input" type="number" min="0" data-i="${i}" data-k="price" value="${h(it.price)}"><button type="button" class="linkbtn qk-b${it._c && +it._c.v ? " on" : ""}" data-calc="${i}" aria-expanded="${!!it._open}" title="${h(L("Vendor ka GST wala rate daalo, margin daalo — rate apne aap nikal aayega", "Type the vendor's rate with GST and your margin — the rate is worked out for you"))}">🧮 ${L("GST / margin", "GST / margin")}</button></td>
       <td><select class="input" data-i="${i}" data-k="tax">${[0, 5, 12, 18, 28].map((t) => `<option ${+it.tax === t ? "selected" : ""}>${t}</option>`).join("")}</select></td>
-      <td class="num qamt">${amtHtml(it)}</td><td><button class="btn ghost icon sm" data-rm="${i}" aria-label="Remove">${ic("x")}</button></td></tr>${calcRow(it, i)}`).join("");
+      <td class="num qamt">${amtHtml(it)}</td><td><button class="btn ghost icon sm" data-rm="${i}" aria-label="Remove">${ic("x")}</button></td></tr>${calcRow(it, i)}${i < q.items.length - 1 ? gapRow(i + 1) : ""}`).join("");
     syncTicks(); drawTotals(); hooks.items();
   };
   const drawTotals = () => {
@@ -848,7 +850,7 @@ async function quoteEditor(q0, { pf = null } = {}) {
   });
   m.addEventListener("click", (e) => {
     const dt = e.target.closest("[data-det]"); if (dt) { const td = dt.closest("td"); td.querySelector(".qdet").hidden = false; dt.hidden = true; td.querySelector("textarea").focus(); return; }
-    const ins = e.target.closest("[data-ins]"); if (ins) { const at = +ins.dataset.ins; q.items.splice(at, 0, { desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); $(`[data-i="${at}"][data-k="desc"]`, m)?.focus(); return; }   // ⊕ between two items (v232)
+    const ins = e.target.closest("[data-ins]"); if (ins) { const at = +ins.dataset.ins; q.items.splice(at, 0, { desc: "", hsn: "", qty: 1, price: 0, tax: 18 }); drawItems(); const d = $(`[data-i="${at}"][data-k="desc"]`, m); if (d) { d.closest("tr").classList.add("qnew"); d.focus(); } return; }   // ⊕ between two items (v232)
     const ck = e.target.closest("[data-calc]"); if (ck) {
       const i = +ck.dataset.calc, it = q.items[i], d = calcDef(); it._open = !it._open;
       if (it._open && !it._c) it._c = { v: "", g: d.g !== false, p: !!d.p, m: "" };
