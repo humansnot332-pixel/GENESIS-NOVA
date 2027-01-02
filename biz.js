@@ -782,7 +782,7 @@ export async function shareQuote(q, channel, extra = {}) {
   if (lead && !(await ensureWork("lead", lead))) return;
   if (!lead) lead = { company: q.to_party?.name || "", contact_name: q.to_party?.contact || "", email: q.to_party?.email || "", products: [] };
   const prod = (q.items || []).filter((i) => !i.opt).map((i) => String(i.desc || "").split("\n")[0].trim()).filter(Boolean).slice(0, 2).join(", ");
-  openComposer({ channel, lead, to: q.to_party?.email, stage: "quote", quote: { id: q.id }, renewal: await renewalDates(q), attach: extra.attach ? extra.attach(link) : null, ...(extra.draft ? { draft: extra.draft } : {}), ...(extra.onSent ? { onSent: extra.onSent } : {}), vars: {
+  openComposer({ channel, lead, to: q.to_party?.email, stage: "quote", quote: { id: q.id }, renewal: await renewalDates(q), attach: extra.attach ? extra.attach(link) : null, ...(extra.draft ? { draft: extra.draft } : {}), ...(extra.onSent ? { onSent: extra.onSent } : {}), ...(extra.loop ? { loop: extra.loop } : {}), vars: {
     // a mail has the PDF attached, no link; the customer cannot pick items in it or online, so no message says so
     ...(extra.attach ? { quote_link: "" } : { quote_link: link, quote_link_en: ` You can also view it online and accept it in one click: ${link}`, quote_link_hi: ` Online dekhein aur ek click mein accept karein: ${link}` }),
     quote_no: q.quote_no, ...(prod ? { product: prod } : {}) } });

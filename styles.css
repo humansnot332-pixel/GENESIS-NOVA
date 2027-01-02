@@ -1232,6 +1232,15 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .qbulk .qb-c { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qbulk .qb-n { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; opacity: .75; }
 /* composer: answer in the customer's mail, or a new mail */
+/* the same choice on top of the quotation (v397) */
+.qloop { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 12px; background: var(--accent-soft); font-size: 13px; }
+.qloop.wait { border-color: var(--line-2); background: var(--surface-2); }
+.qloop .ql-i { font-size: 18px; line-height: 1; }
+.qloop .ql-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.qloop .ql-s, .qloop .ql-q { color: var(--tx-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qloop .ql-q { font-style: italic; }
+.qloop .btn { flex: none; }
+@media (max-width: 560px) { .qloop { flex-wrap: wrap; } .qloop .ql-t { flex-basis: calc(100% - 40px); } .qloop .btn { width: 100%; justify-content: center; } }
 .loopbox { margin: 12px 0 2px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; }
 .loopbox.ask { border-color: var(--warn); background: var(--warn-soft); }
 .loopbox .loop-t { overflow-wrap: anywhere; line-height: 1.5; }

@@ -7,7 +7,8 @@ import { L } from "./i18n.js";
 import { TPL, tplDoc, tplFill } from "./qtpl.js";
 import { loadProducts, findProduct, prodLabel, quoteTrackHtml, productDatalist, marginHtml, quotedHint, shareQuote, shareQuotes, orderFromQuote, amcEnd } from "./biz.js";
 import { saveBlob, elementToPdf, htmlToPdf, pdfTab, showPdf, pdfWarm } from "./qpdf.js";
-import { ensureWork, openComposer } from "./comms.js";
+import { ensureWork, openComposer, outlookReady } from "./comms.js";
+import { loopBar } from "./mloop.js";
 import * as FX from "./fx.js";
 import { STATE_NAMES, phoneOk, cleanPhone, canonState, gstinInfo, checkQuote } from "./qcheck.js";
 import { CONFIG } from "./config.js";
@@ -1135,12 +1136,12 @@ async function quoteEditor(q0, { pf = null } = {}) {
   // a quotation that has gone to the customer (sent / won / lost, or a PDF / link was made) is locked:
   // only its status and the internal note change; "Revise" makes a new version (… -R1) to change anything
   let locked = view || !!(q.id && (q.status !== "draft" || q.sent_at));
-  const shared = async (ch) => {
+  const shared = async (ch, loop = null) => {
     if (!locked && ch && q.id && savedSig != null) {
       syncAll();
       if (saveSig() !== savedSig) return toast(L("Pehle Save dabao — customer ko saved quotation hi jaati hai (PDF + online link)", "Press Save first — the customer gets the saved quotation (PDF + online link)"), true);
     }
-    const link = await shareQuote(q, ch, ch === "email" ? { attach: (url) => ({ name: pdfName(q), make: () => quotePdf(q, url) }) } : undefined);
+    const link = await shareQuote(q, ch, ch === "email" ? { attach: (url) => ({ name: pdfName(q), make: () => quotePdf(q, url) }), loop } : undefined);
     if (link && !q.share_token) { q.share_token = link.split("#")[1]; const t = $(".qtrack", m); if (t) t.outerHTML = quoteTrackHtml(q); }
     // WhatsApp / link: it has left now. A mail only once it is confirmed sent ("Send dabaya?" → yes, or the customer opens it)
     if (link && !locked && ch !== "email" && m.isConnected) { locked = true; q.sent_at ||= new Date().toISOString(); lockQuote(); }
@@ -1176,6 +1177,8 @@ async function quoteEditor(q0, { pf = null } = {}) {
     });
   });
   $("#qmail", m)?.addEventListener("click", (e) => busy(e.target, () => shared("email")));
+  // the mail this quotation can go on in ("loop"): a bar on top, for whoever sends with Outlook
+  if (!pf && $("#qmail", m) && S.me.mail_provider === "outlook" && outlookReady()) loopBar(q, m, (x) => shared("email", x)).catch(() => {});
   $("#qwa", m)?.addEventListener("click", (e) => busy(e.target, () => shared("whatsapp")));
   $("#qord", m)?.addEventListener("click", () => orderFromQuote(q, () => { if (S.route === "quotes") VIEWS.quotes($("#page")); }));
   function lockQuote() {

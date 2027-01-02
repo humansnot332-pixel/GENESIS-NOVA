@@ -748,7 +748,7 @@ export async function openComposer(opts) {
   if (atts.length) makeAtt();
   const attNow = () => { const on = atts.filter((x) => x.on); return on.length ? Promise.all(on.map((x) => x.p)) : null; };
   if (isEmail && !bulk && pref === "outlook" && outlookReady() && (reply ? reply.provider === "outlook" && reply.direction === "in" : lead?.id || rfq?.id || qIds.length))
-    loop = loopBox(m, { box: $("#cLoop", m), lead, rfq, reply, quotes: qIds, sub, to: flush[0], cc: flush[1] });
+    loop = loopBox(m, { box: $("#cLoop", m), lead, rfq, reply, want: opts.loop || null, quotes: qIds, sub, to: flush[0], cc: flush[1] });
   body.addEventListener("input", () => { body.dataset.dirty = "1"; });
   let curT = auto;
   $("#cTpl", m).onchange = async (e) => {
