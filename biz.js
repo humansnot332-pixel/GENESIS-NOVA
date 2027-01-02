@@ -59,9 +59,20 @@ function wireLeadPicker(m, id) {
 //  PRODUCTS & VENDOR PRICES
 // =====================================================================
 let PROD = null, COSTS = null;
+// the costs, page by page too: the server sends at most 1,000 rows per request (a cost past the first 1,000 products was saved but never shown)
+async function loadCosts() {
+  const all = new Map();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await sb.rpc("product_costs").order("id").range(from, from + 999);
+    if (error) return null;
+    (data || []).forEach((x) => all.set(x.id, x));
+    if (!data || data.length < 1000) break;
+  }
+  return all;
+}
 export async function loadProducts(force = false) {
   if (PROD && !force) return PROD;
-  const costP = isMgr() ? Promise.resolve(sb.rpc("product_costs")) : null;   // Promise.resolve → starts now (a supabase query is lazy)
+  const costP = isMgr() ? loadCosts() : null;   // starts now, beside the products
   // v280: the server sends at most 1,000 rows per request → read in pages (1,236+ products after the ERP import)
   const COLS = "id, brand, name, model, category, hsn, gst_rate, unit, sell_price, active, notes, pitch, pitch_hi, erp_id, sku, erp_category, quoted_n, quoted_won, quoted_last, quoted_last_at";
   const all = new Map();
@@ -72,7 +83,7 @@ export async function loadProducts(force = false) {
     if (!data || data.length < 1000 || all.size === n0) break;
   }
   PROD = [...all.values()];
-  if (costP) { const { data: c } = await costP; COSTS = new Map((c || []).map((x) => [x.id, x])); }
+  if (costP) COSTS = (await costP) || COSTS || new Map();      // no answer: what was known before stays
   return PROD;
 }
 // "Microsoft" + "Microsoft 365 Business" → "Microsoft 365 Business" (the brand only once)
@@ -118,7 +129,7 @@ function catalogueHtml(rows, mgr, open) {
       <div class="plist">${list.map((p) => `<div class="pitem ${p.active ? "" : "off"}" ${mgr ? `data-pid="${p.id}"` : ""}>${brandBadge(p.brand)}
         <div class="pmain"><div class="pname">${h(p.brand && p.brand !== "Genesis" && !p.name.toLowerCase().startsWith(p.brand.toLowerCase()) ? p.brand + " " : "")}<b>${h(p.name)}</b></div>
           <div class="sub">${h([p.model, p.notes].filter(Boolean).join(" · ").slice(0, 160))}</div>${p.quoted_n ? `<div class="sub qhint">${h(quotedHint(p))}</div>` : ""}</div>
-        ${mgr ? `<button class="btn ghost icon sm pdel" data-pdx="${p.id}" title="${h(L("Delete", "Delete"))}" aria-label="Delete ${h(prodLabel(p))}">${ic("trash")}</button>` : ""}<div class="pprice">${p.sell_price != null ? `<b>${inr(p.sell_price)}</b><div class="sub">${h(p.unit || "")}</div>` : `<span class="mu" style="font-size:12px">${mgr ? L("Price daalo", "Add price") : L("Price on request", "Price on request")}</span>`}</div></div>`).join("")}</div>
+        ${mgr ? `<button class="btn ghost icon sm pdel" data-pdx="${p.id}" title="${h(L("Delete", "Delete"))}" aria-label="Delete ${h(prodLabel(p))}">${ic("trash")}</button>` : ""}<div class="pprice">${p.sell_price != null ? `<b>${inr(p.sell_price)}</b><div class="sub">${h(p.unit || "")}</div>` : `<span class="mu" style="font-size:12px">${mgr ? L("Price daalo", "Add price") : L("Price on request", "Price on request")}</span>`}${mgr && COSTS?.get(p.id)?.cost_price != null ? `<div class="sub" title="${h(L("Cost — sirf Admin / Manager ko dikhti hai", "Cost — only Admin / Manager can see it"))}">🔒 Cost ${inr(COSTS.get(p.id).cost_price)}</div>` : ""}</div></div>`).join("")}</div>
       ${more > 0 ? `<button class="btn sm ghost pmore" data-pcat="${h(c)}">${L(`+ ${more} aur dekho`, `+ ${more} more`)}</button>` : ""}</div>`;
   }).join("")}</div>`;
 }
@@ -195,10 +206,16 @@ function drawProducts(el, listOnly = false) {
   $("#perpi", el)?.addEventListener("click", () => import("./erpitems.js").then((x) => x.openErpItemsImport(() => viewProducts(el))).catch(fail));
 }
 
-async function productForm(p, done) {
-  let vps = [];
-  if (p.id) { const { data } = await sb.from("vendor_prices").select("*").eq("product_id", p.id).order("price"); vps = data || []; }
-  const c = p.id ? COSTS?.get(p.id) : null;
+// keep = what was typed and not saved yet (the form opens again after a vendor price is added / removed)
+async function productForm(p, done, keep = null) {
+  let vps = [], cost0 = null, costErr = false;
+  if (p.id) {
+    // the cost is read fresh for this product, never from the list: an empty box must mean "no cost", because Save writes it
+    const [v, c] = await Promise.all([sb.from("vendor_prices").select("*").eq("product_id", p.id).order("price"), sb.from("product_cost").select("cost_price").eq("product_id", p.id).maybeSingle()]);
+    vps = v.data || []; costErr = !!c.error; cost0 = c.data?.cost_price == null ? null : +c.data.cost_price;
+  }
+  const costV = keep ? keep.cost_price : cost0;
+  if (keep) p = { ...p, ...keep };
   const m = modal({
     title: p.id ? prodLabel(p) : L("Naya product", "New product"), wide: true,
     body: `<div class="grid3">
@@ -209,7 +226,7 @@ async function productForm(p, done) {
       <div><label class="f">HSN/SAC</label><input class="input" name="hsn" value="${h(p.hsn || "")}" maxlength="12"></div>
       <div><label class="f">GST %</label><select class="input" name="gst_rate">${opt([[0, "0"], [5, "5"], [12, "12"], [18, "18"], [28, "28"]], p.gst_rate ?? 18)}</select></div>
       <div><label class="f">Unit</label><input class="input" name="unit" value="${h(p.unit || "Nos")}" maxlength="20"></div>
-      <div><label class="f">🔒 Cost price ₹</label><input class="input" type="number" min="0" step="0.01" name="cost_price" value="${h(c?.cost_price ?? "")}"></div>
+      <div><label class="f">🔒 Cost price ₹</label><input class="input" type="number" min="0" step="0.01" name="cost_price" value="${h(costV ?? "")}"${costErr ? ` placeholder="${h(L("Cost load nahi hui", "The cost did not load"))}"` : ""}></div>
       <div><label class="f">${L("Selling price", "Selling price")} ₹</label><input class="input" type="number" min="0" step="0.01" name="sell_price" value="${h(p.sell_price ?? "")}"></div></div>
       <label class="f">Notes</label><input class="input" name="notes" value="${h(p.notes || "")}" maxlength="1000">
       <div class="grid2">
@@ -222,15 +239,31 @@ async function productForm(p, done) {
         <div class="row" style="margin-top:8px"><input class="input" id="vN" placeholder="Vendor (Ingram, Redington…)" maxlength="120" style="flex:2"><input class="input" id="vP" type="number" min="0" placeholder="₹ price" style="flex:1"><input class="input" id="vD" type="date" style="flex:1" title="Valid till"><button class="btn" id="vAdd">${ic("plus")} Add</button></div></div>` : ""}`,
     foot: `${p.id ? `<button class="btn danger" id="pdel">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="psave">Save</button>`,
   });
+  // a vendor price typed in the boxes below: "+ Add" saves it, and so does Save. false = something is missing (told)
+  const addVendor = async (must) => {
+    const vendor = $("#vN", m)?.value.trim() || "", pv = $("#vP", m)?.value || "", price = +pv;
+    if (!must && !vendor && !pv) return true;
+    if (!vendor || !(price > 0)) { toast(L("Vendor aur price dono daalo", "Enter both the vendor and the price"), true); return false; }
+    const { error } = await sb.from("vendor_prices").insert({ product_id: p.id, vendor, price, valid_till: $("#vD", m).value || null });
+    if (error) throw error;
+    $("#vN", m).value = ""; $("#vP", m).value = ""; return true;
+  };
+  const typed = () => { const f = formData(m); return { ...f, gst_rate: +f.gst_rate, active: !!f.active, sell_price: f.sell_price == null ? null : +f.sell_price, cost_price: f.cost_price == null ? null : +f.cost_price }; };
   $("#psave", m).onclick = (e) => busy(e.target, async () => {
     const f = formData(m); if (!f.name) return toast(L("Product naam daalo", "Enter product name"), true);
+    const bad = ["cost_price", "sell_price"].map((n) => m.querySelector(`[name="${n}"]`)).find((i) => i.validity.badInput || i.validity.rangeUnderflow);
+    if (bad) { bad.focus(); return toast(L("Price mein sirf number likho, jaise 3300", "Write only a number in the price, e.g. 3300"), true); }
+    if (p.id && !(await addVendor(false))) return;
     const row = { brand: f.brand, name: f.name, model: f.model, category: f.category, hsn: f.hsn, gst_rate: +f.gst_rate, unit: f.unit || "Nos", sell_price: f.sell_price == null ? null : +f.sell_price, notes: f.notes, active: !!f.active,
       pitch: (f.pitch || "").trim().slice(0, 300) || null, pitch_hi: (f.pitch_hi || "").trim().slice(0, 300) || null };
     const r = p.id ? await sb.from("products").update(row).eq("id", p.id).select("id").single() : await sb.from("products").insert(row).select("id").single();
     if (r.error) throw r.error;
-    const c2 = await sb.from("product_cost").upsert({ product_id: r.data.id, cost_price: f.cost_price == null ? null : +f.cost_price, updated_at: new Date().toISOString() });
-    if (c2.error) throw c2.error;
-    toast(L("Product saved ✔", "Product saved ✔")); closeModal(); PROD = null; loadCatalog(true).catch(() => {}); done?.();
+    const cost = f.cost_price == null ? null : +f.cost_price;
+    if (cost !== cost0 && !(costErr && cost == null)) {      // only when it was changed; a cost that did not load is never emptied
+      const c2 = await sb.from("product_cost").upsert({ product_id: r.data.id, cost_price: cost, updated_at: new Date().toISOString() }).select("cost_price").single();
+      if (c2.error) throw c2.error;
+    }
+    toast(L("Product saved ✔", "Product saved ✔") + (cost != null ? ` · 🔒 Cost ${inr(cost)}` : "")); closeModal(); PROD = null; loadCatalog(true).catch(() => {}); done?.();
   });
   $("#pdel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(L(`"${prodLabel(p)}" delete karna hai?`, `Delete "${prodLabel(p)}"?`), "Delete"))) return;
@@ -238,15 +271,13 @@ async function productForm(p, done) {
     PROD = null; toast("Deleted"); done?.();
   });
   $("#vAdd", m)?.addEventListener("click", (e) => busy(e.target, async () => {
-    const vendor = $("#vN", m).value.trim(), price = +$("#vP", m).value;
-    if (!vendor || !(price > 0)) return toast(L("Vendor aur price daalo", "Enter vendor and price"), true);
-    const { error } = await sb.from("vendor_prices").insert({ product_id: p.id, vendor, price, valid_till: $("#vD", m).value || null });
-    if (error) throw error;
-    await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done);
+    if (!(await addVendor(true))) return;
+    const k = typed(); await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done, k);
   }));
   $$("[data-vdel]", m).forEach((b) => b.onclick = () => busy(b, async () => {
     if (!(await confirmBox(L("Ye vendor price hatana hai?", "Remove this vendor price?"), L("Haan, hatao", "Yes, remove"), { danger: true }))) return;
-    const { error } = await sb.from("vendor_prices").delete().eq("id", +b.dataset.vdel); if (error) throw error; await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done);
+    const { error } = await sb.from("vendor_prices").delete().eq("id", +b.dataset.vdel); if (error) throw error;
+    const k = typed(); await loadProducts(true); productForm(PROD.find((x) => x.id === p.id) || p, done, k);
   }));
 }
 
