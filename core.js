@@ -45,6 +45,7 @@ async function netFetch(input, init) {
 }
 async function crmFetch(input, init = {}) {
   const res = await netFetch(input, init);
+  if (res.status === 401) res.clone().json().then((e) => e?.code === "PT401" && dispatchEvent(new Event("crm:out")), () => {});      // this login has ended (api_gate, migration 256)
   try {
     const url = typeof input === "string" ? input : input.url, m = String(init.method || "GET").toUpperCase();
     if (m !== "GET" && m !== "HEAD" && /\/rest\/v1\//.test(url) && !READ_RPC.test(url)) window.__crmWriteAt = Date.now();

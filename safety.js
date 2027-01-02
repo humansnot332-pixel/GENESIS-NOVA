@@ -101,7 +101,7 @@ HOOK.stale = (e) => {
 };
 
 // ---------- unexpected errors → recorded for the Admin ----------
-const NOISE = /ResizeObserver|Script error\.?$|Non-Error promise rejection|AbortError|The user aborted|Failed to fetch|NetworkError|Load failed|cancelled|play\(\) request|chrome-extension|moz-extension/i;
+const NOISE = /Login khatam ho gaya|ResizeObserver|Script error\.?$|Non-Error promise rejection|AbortError|The user aborted|Failed to fetch|NetworkError|Load failed|cancelled|play\(\) request|chrome-extension|moz-extension/i;
 export function catchErrors(getRoute) {
   const sent = new Map(); let n = 0;
   const send = (msg, stack) => {

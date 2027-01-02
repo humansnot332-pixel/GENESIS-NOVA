@@ -91,8 +91,17 @@ function toggleTheme() {
 //  Auth screens
 // ---------------------------------------------------------------------
 let loginMode = "login";
+let recovering = false;      // came from the "forgot password" mail: first the new password, nothing may be drawn over that form
+const MFA = () => import("./mfa.js");      // 2-step login (migration 256): loads only for those who use it
+/** the password was right but this login may not come in yet: the code page / the set-up page */
+async function stepScreen(state, session) {
+  if (state === "ok") return start();
+  const M = await MFA();
+  S.me = null; renderLogin("step", "", M.stepHtml(state));
+  M.wireStep(state, { session, done: (st) => (st === "ok" ? (fx?.surge(), start()) : stepScreen(st, session)), out: () => { olWipe = true; sb.auth.signOut({ scope: "local" }).then(() => renderLogin(), () => renderLogin()); } });
+}
 const langSwitch = () => `<div class="langsw" role="group" aria-label="Language"><button type="button" class="${isEn() ? "on" : ""}" data-act="lang" data-v="en" aria-label="English"><span class="lw">English</span><span class="lsh">EN</span></button><button type="button" class="${isEn() ? "" : "on"}" data-act="lang" data-v="hinglish" aria-label="Hinglish"><span class="lw">Hinglish</span><span class="lsh">HI</span></button></div>`;
-function renderLogin(mode = "login", msg = "") {
+function renderLogin(mode = "login", msg = "", step = "") {
   loginMode = mode;
   stopApp();
   const bc = brandCache(), tag = bc.tagline || TAGLINES[0], small = matchMedia("(max-width: 860px)").matches;
@@ -112,7 +121,7 @@ function renderLogin(mode = "login", msg = "") {
       <small class="auth-copy">© ${new Date().getFullYear()} Genesis Infoserve Pvt. Ltd.</small>
     </div>
     <div class="auth-form"><div class="auth-lang">${langSwitch()}</div>
-      ${mode === "login" ? `
+      ${mode === "step" ? step : mode === "login" ? `
       <form id="loginF" autocomplete="on">
         <h1>${L("Welcome back", "Welcome back")}</h1><p class="mu">${L("Apne office account se login karo.", "Sign in with your office account.")}</p>
         <label class="f" for="em">Email</label><input class="input" id="em" type="email" autocomplete="username" required maxlength="200">
@@ -133,6 +142,7 @@ function renderLogin(mode = "login", msg = "") {
         <h1>Naya password</h1><p class="mu">Kam se kam 10 characters, letters + number.</p>
         <label class="f" for="pw">New password</label><input class="input" id="pw" type="password" autocomplete="new-password" required minlength="10">
         <label class="f" for="pw2">Confirm</label><input class="input" id="pw2" type="password" autocomplete="new-password" required>
+        <div id="pw3w" hidden><label class="f" for="pw3">${L("Phone ka code (2-step)", "Code from your phone (2-step)")}</label><input class="input tf-code" id="pw3" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div>
         <div class="err" id="err">${h(msg)}</div>
         <button class="btn primary nova-btn"><span>Save password</span></button>
       </form>`}
@@ -185,9 +195,11 @@ function renderLogin(mode = "login", msg = "") {
     const p = $("#pw").value;
     if (p !== $("#pw2").value) return err("Dono password same nahi hain");
     if (p.length < 10 || !/[a-z]/i.test(p) || !/\d/.test(p)) return err("10+ characters, letters aur number dono");
+    if (!$("#pw3w").hidden) { try { await (await MFA()).stepUp($("#pw3").value); } catch (x) { return err(x.message); } }
     const { error } = await sb.auth.updateUser({ password: p });
+    if (error && (await MFA()).needsCode(error)) { $("#pw3w").hidden = false; $("#pw3").focus(); return err(L("Is account par 2-step login hai — phone ka code bhi daalo", "This account has 2-step login — enter the code from your phone too")); }
     if (error) return err(error.message);
-    toast("Password update ho gaya ✔"); history.replaceState(null, "", location.pathname); start();
+    recovering = false; toast("Password update ho gaya ✔"); history.replaceState(null, "", location.pathname); start();
   });
 }
 
@@ -255,8 +267,15 @@ const ME_COLS = "id, email, full_name, role, active, daily_target, categories, p
 async function start() {
   fx?.stop(); fx = null;
   const { data: { session } } = await sb.auth.getSession();
+  if (recovering) return;
   if (!session) return renderLogin();
   S.session = session;
+  // 2-step login: has this login done its second step (or is this a remembered device)? Only for those who switched it on
+  if (!started && session.user?.factors?.some((x) => x.status === "verified")) {
+    const st = await MFA().then((M) => M.passGate(session)).catch(() => "ok");      // no answer → go on: the database still refuses everything
+    if (recovering) return;
+    if (st !== "ok" && st !== "ended") return stepScreen(st, session);
+  }
   // my profile, the team and the settings in one round trip (they used to load one after the other);
   // a second start() running at the same time shares the same request
   if (!started && bootRest?.uid !== session.user.id) bootRest = { uid: session.user.id, p: teamAndSettings() };
@@ -265,7 +284,7 @@ async function start() {
   if (!started && earlyUid !== session.user.id) {
     earlyUid = session.user.id;
     const b = await Promise.race([SF.bootGet(session.user.id).catch(() => null), new Promise((r) => setTimeout(r, 250, null))]);
-    if (!started && b?.me?.active && b.me.id === session.user.id && Date.now() - (b.at || 0) < 3 * 864e5) {
+    if (!started && !recovering && b?.me?.active && b.me.id === session.user.id && Date.now() - (b.at || 0) < 3 * 864e5) {
       earlyBoot = b;
       S.me = b.me; S.team = b.team || []; S.teamById = new Map(S.team.map((u) => [u.id, u]));
       S.teams = b.teams || []; S.teamsById = new Map(S.teams.map((t) => [t.id, t]));
@@ -274,12 +293,19 @@ async function start() {
     }
   }
   const { data: me, error } = await meP;
+  if (recovering) { bootRest = null; return; }
   if (error && SF.isNetErr(error)) {           // server / internet down → open from this device's offline copy
     bootRest = null;
     const b = await SF.bootGet(session.user.id);
     if (b?.me) return startOffline(b);
   }
-  if (error || !me) { bootRest = null; return renderLogin("login", "Profile load nahi hua: " + (error?.message || "")); }
+  if (error || !me) {
+    bootRest = null;
+    const st = await MFA().then((M) => M.passGate(session)).catch(() => null);        // the database said no: does this login still owe a step?
+    if (["code", "setup", "locked"].includes(st)) return stepScreen(st, session);
+    if (st === "ended") return kicked();
+    S.me = null; return renderLogin("login", "Profile load nahi hua: " + (error?.message || ""));
+  }
   if (!me.active) { bootRest = null; return renderPending(); }
   S.me = me; meAt = Date.now(); // just loaded → the focus / visibility re-check can wait
   try { localStorage.setItem("crm_role_" + me.id, me.role); } catch { /* fine */ }
@@ -351,7 +377,7 @@ let TKA = null;       // taskalert.js, once it is loading
 let olWipe = false;   // set by a deliberate logout (button / kicked out), not by the idle timer
 const reportErr = SF.catchErrors(() => S.route);
 sb.auth.onAuthStateChange((ev, session) => {
-  if (ev === "PASSWORD_RECOVERY") return renderLogin("newpw");
+  if (ev === "PASSWORD_RECOVERY") { recovering = true; return renderLogin("newpw"); }
   // the Microsoft (Outlook tracking) sign-in is forgotten only on a real logout — an idle logout keeps it,
   // so people turn tracking on once in the morning, not after every coffee break (it stays tied to this CRM user)
   if (ev === "SIGNED_OUT") { if (olWipe) outlookForget(); else outlookPause(); olWipe = false; SF.wipe(); }
@@ -493,6 +519,8 @@ async function reloadMe(force = false, beat = null) {
   })().catch(() => {}).finally(() => { meP = null; meAt = Date.now(); });
   return meP;
 }
+// any request was refused because this login has ended → ask once, and log out here at once (not at the next minute check)
+addEventListener("crm:out", () => { if (started && S.me) reloadMe(true); });
 // this device was signed out (Mera profile → Logins / an Admin): the database refuses it already, here it logs itself out with a message
 async function kicked() {
   try { sessionStorage.setItem(LG.KICK_KEY, "1"); } catch { /* fine */ }
@@ -1029,7 +1057,7 @@ HOOK.install = async () => { if (!installEvt) return; installEvt.prompt(); await
 ACT.lang = (t) => {
   const v = t.dataset.v; if (v === getLang()) return;
   setLang(v);
-  if (!S.me) return renderLogin(loginMode === "newpw" ? "newpw" : loginMode);
+  if (!S.me) return loginMode === "step" ? start() : renderLogin(loginMode);      // step = the 2-step code page: draw it again in the new language
   S.me.lang = v;
   sb.from("profiles").update({ lang: v }).eq("id", S.me.id).then(() => {}, () => {});
   closeModal(); closeDrawer(); renderShell(); route(); loadAnnouncement();

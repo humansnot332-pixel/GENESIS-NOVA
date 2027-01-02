@@ -1202,6 +1202,21 @@ details.stg > summary::-webkit-details-marker { display: none; }
 /* Quotations list: the products of each quotation */
 .qpls { min-width: 210px; max-width: 340px; white-space: normal; }
 /* quotations: a tick per row → one mail with several PDFs */
+/* ---------- 2-step login (mfa.js) ---------- */
+.input.tf-code { font: 600 20px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .32em; text-align: center; max-width: 240px; }
+.auth-form .input.tf-code { max-width: none; height: 54px; font-size: 24px; }
+.tf-keep { display: flex; gap: 9px; align-items: flex-start; margin: 12px 0; font-size: 13.5px; cursor: pointer; } .tf-keep input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); flex: none; } .tf-keep small { color: var(--mu); }
+.tf-steps { list-style: none; counter-reset: tf; margin: 0; padding: 0; display: grid; gap: 16px; }
+.tf-steps > li { counter-increment: tf; position: relative; padding-left: 38px; display: grid; gap: 7px; justify-items: start; } .tf-steps > li > span { color: var(--mu); font-size: 13px; }
+.tf-steps > li::before { content: counter(tf); position: absolute; left: 0; top: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--accent-soft); color: var(--accent); }
+.tf-qr { width: 190px; height: 190px; padding: 6px; border-radius: 12px; background: #fff; border: 1px solid var(--line); } .tf-qr svg { display: block; width: 100%; height: 100%; }
+.tf-steps details { font-size: 13px; color: var(--mu); max-width: 100%; } .tf-steps summary { cursor: pointer; } .tf-key { gap: 8px; margin-top: 6px; } .tf-key code { overflow-wrap: anywhere; color: var(--tx); font-size: 13px; }
+#tfBox, #p2s { display: grid; gap: 10px; } #tfBox:empty { display: none; } #tfGo { margin-top: 12px; justify-self: start; } .auth-form #tfGo { width: 100%; height: 46px; }
+#p2s .err { color: var(--bad); font-size: 13px; } #p2s .err:empty { display: none; } .tf-off[hidden], .tf-x[hidden] { display: none; }
+.tf-x { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .tf-x .err { flex-basis: 100%; }
+.tf-dev { font-size: 13px; } .tf-d { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); } .tf-d:last-child { border: 0; }
+.tf-team { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; padding: 12px 16px; margin-bottom: 12px; } .tf-team .mu { font-size: 12.5px; } .tf-tt { flex: 1 1 320px; } .tf-team label { display: flex; gap: 10px; align-items: center; } .tf-team select { width: auto; }
+.tf-rs { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); } .tf-rs .mu { font-size: 12.5px; }
 /* Status and Total sit together: only as wide as they need, the spare width of a big screen goes to the other columns */
 .tbl .qst { width: 1%; padding-right: 4px; } .tbl .qtot { width: 1%; padding-left: 8px; padding-right: 22px; white-space: nowrap; }
 .tbl td.qst > .badge:first-child { min-width: 50px; justify-content: center; }

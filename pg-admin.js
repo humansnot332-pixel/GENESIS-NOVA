@@ -57,8 +57,8 @@ async function teamDirectory(el) {
 
 VIEWS.team = async (el) => {
   if (!isAdmin()) return teamDirectory(el);
-  const [tm, , { data: cnt0 }, { data: subs }, { data: ob }, { data: lc0 }] = await Promise.all([
-    import("./teams.js"),
+  const [tm, M2, { data: m2 }, , { data: cnt0 }, { data: subs }, { data: ob }, { data: lc0 }] = await Promise.all([
+    import("./teams.js"), import("./mfa.js"), sb.rpc("mfa_team"),
     loadTeam(),
     sb.rpc("open_lead_counts"),
     sb.from("push_subs").select("user_id"),
@@ -71,13 +71,15 @@ VIEWS.team = async (el) => {
   const phones = {}; (subs || []).forEach((x) => { phones[x.user_id] = (phones[x.user_id] || 0) + 1; });
   el.innerHTML = `<div class="toolbar"><span class="mu">${S.team.filter((u) => u.active).length} active users · ${S.team.filter(online).length} online</span><span class="sp" style="flex:1"></span>
     <span class="tb-acts"><button class="btn tm-dist" data-act="distribute" title="${h(L("Free pool ke leads team mein baanto (har user ko max 250)", "Share the free-pool leads across the team (up to 250 each)"))}">${ic("zap")} ${L("Pool auto-distribute", "Auto-distribute pool")}</button><button class="btn primary" data-act="addUser">${ic("userPlus")} ${L("Naya user", "Add user")}</button></span></div>
+  ${M2.teamCard(m2, S.team.filter((u) => u.active))}
   ${isAdmin() ? tm.teamsCardHtml() : ""}
   <div class="card"><div class="tbl-wrap"><table class="tbl tm-tbl"><thead><tr><th>Naam</th><th>Role</th><th>${L("Access", "Access")}</th><th class="num">Target</th><th class="num">Open leads</th><th>Last seen</th><th></th></tr></thead><tbody>
   ${S.team.map((u) => { const lg = lc.get(u.id), tot = lg?.total || 0;
     const pg = u.role === "admin" ? L("Sab", "All") : u.pages ? `${u.pages.length} ${L("chune hue", "custom")}` : `${rolePages(u.role).length} ${L("default", "default")}`;
     const tags = (u.team_id ? `<span class="badge acc" title="Team">${ic("users")} ${h(tm.teamName(u.team_id))}</span>` : "")
       + (u.role !== "admin" && isApprover(u.id) ? `<span class="badge info" title="${h(L("OBF approve kar sakta hai", "Can approve OBFs"))}">${ic("check")} Director</span>` : "")
-      + (phones[u.id] ? `<span class="badge" title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">${ic("bell")} ${phones[u.id]}</span>` : "");
+      + (phones[u.id] ? `<span class="badge" title="${h(L("Phone notification ON", "Phone notifications on") + " · " + phones[u.id])}">${ic("bell")} ${phones[u.id]}</span>` : "")
+      + (M2.isOn(u.id) ? `<span class="badge good" title="${h(L("2-step login chalu hai", "2-step login is on"))}">🛡 2-step</span>` : "");
     return `<tr style="cursor:default"><td><div class="tm-person"><span class="av-w pc-tap" data-act="person" data-uid="${h(u.id)}">${AV.avatar(u, 40)}<span class="dot ${online(u) ? "on" : ""}" title="${online(u) ? "Online" : "Offline"}"></span></span>
       <div class="tm-pi"><div class="tm-pn"><b>${h(u.full_name)}</b>${u.designation ? `<span class="tm-pd">${h(u.designation)}</span>` : ""}${u.active ? "" : '<span class="badge bad">Disabled</span>'}</div>
         <div class="tm-pe" title="${h(u.email)}">${h(u.email)}</div>
@@ -90,6 +92,7 @@ VIEWS.team = async (el) => {
   </tbody></table></div></div>
   <p class="mu" style="font-size:12.5px">🔒 Disable karte hi user ka login band, aur uske pending (new/contacted) leads pool mein wapas. Har change Audit log mein record hota hai.</p>`;
   if (isAdmin()) tm.wireTeams(el, () => VIEWS.team(el));
+  M2.wireTeam(el, m2, () => VIEWS.team(el));
   $$("[data-logins]", el).forEach((b) => b.onclick = () => LG.openLogins(b.dataset.logins));
 };
 const catChecks = (sel = []) => `<div class="chips">${CATEGORIES.map((c) => `<label class="chip ${sel.includes(c) ? "on" : ""}"><input type="checkbox" class="sr" name="categories" data-multi="1" value="${h(c)}" ${sel.includes(c) ? "checked" : ""}>${h(c)}</label>`).join("")}</div><div class="mu" style="font-size:12px;margin-top:4px">Kuch select nahi = saari categories</div>`;
@@ -274,9 +277,10 @@ async function delUserText(u) {
   return (has ? L(`Uske naam par abhi: ${has}. Leads aur RFQ free pool mein jayenge, baaki bina naam ke reh jayenge. `, `Theirs right now: ${has}. Leads and RFQs go back to the free pool, the rest stays without an owner. `) : "")
     + L("Uski attendance, chhutti aur HR file bhi hat jayegi. Ye wapas nahi aayega. Sirf login band karna ho to Disable karo.", "Their attendance, leave and HR file are removed too. This cannot be undone. To only stop the login, use Disable.");
 }
-ACT.pwUser = (t) => {
-  const u = S.teamById.get(t.dataset.id), pw = genPw();
-  const m = modal({ title: "Password reset · " + u.full_name, body: `<label class="f">Naya password</label><input class="input mono" id="np" value="${h(pw)}">`, foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="nps">Reset</button>` });
+ACT.pwUser = async (t) => {
+  const u = S.teamById.get(t.dataset.id), pw = genPw(), M2 = await import("./mfa.js");
+  const m = modal({ title: "Password reset · " + u.full_name, body: `<label class="f">Naya password</label><input class="input mono" id="np" value="${h(pw)}">${M2.resetHtml(u.id)}`, foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="nps">Reset</button>` });
+  M2.wireReset(m, u.id, () => VIEWS.team($("#page")));
   $("#nps", m).onclick = (e) => busy(e.target, async () => {
     const p = $("#np", m).value; if (!pwOk(p)) return toast("10+ chars, letters + number", true);
     const copied = copyText(p);      // at the tap itself, not after the server's answer

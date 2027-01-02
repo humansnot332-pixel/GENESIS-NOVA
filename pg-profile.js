@@ -97,15 +97,19 @@ ACT.profile = () => {
         <div class="card set-row"><div class="sr-main"><div class="sr-t">${L("App guide", "App guide")}</div>
           <div class="sr-d">${L("CRM ka chhota tour phir se dekho.", "Take the short tour of the CRM again.")}</div></div>
           <div class="sr-act"><button type="button" class="btn sm" id="pTour">${L("Guide dekho", "Replay guide")}</button></div></div></div>
+      <div class="sec-t">🛡 ${L("2-step login — password + phone ka code", "2-step login — password + phone code")}</div>
+      <div id="p2s"></div>
       <div class="sec-t">🔑 ${L("Mere logins — kab, kis device se", "My logins — when, on which device")}</div>
       <div id="pLogins"></div>
       <div class="sec-t">🔐 ${L("Password badlo", "Change password")}</div>
       <input class="input" id="pp1" type="password" placeholder="${h(L("Naya password (10+ chars)", "New password (10+ chars)"))}" autocomplete="new-password" style="margin-bottom:8px">
-      <input class="input" id="pp2" type="password" placeholder="Confirm" autocomplete="new-password">`,
+      <input class="input" id="pp2" type="password" placeholder="Confirm" autocomplete="new-password">
+      <div id="pp3w" hidden style="margin-top:8px"><input class="input tf-code" id="pp3" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="${h(L("Phone ka code", "Phone code"))}"></div>`,
     foot: `<button class="btn" data-close>Close</button><button class="btn primary" id="ps">Save</button>`,
   });
   m.classList.add("pf-modal");
   LG.fillLogins($("#pLogins", m));
+  import("./mfa.js").then((M) => M.card($("#p2s", m))).catch(() => {});
   wireSig(m);
   const ab = $("#pab", m), abC = () => { $("#pabC", m).textContent = `${ab.value.length}/200`; }; ab.oninput = abC; abC();
   // the photo buttons follow the photo: "Add" when there is none, "Change" + "Remove" when there is
@@ -156,7 +160,11 @@ ACT.profile = () => {
     if (p1) {
       if (p1 !== p2) return toast("Password match nahi hua", true);
       if (!pwOk(p1)) return toast("10+ chars, letters + number", true);
-      const { error } = await sb.auth.updateUser({ password: p1 }); if (error) throw error;
+      const M = await import("./mfa.js"), w3 = $("#pp3w", m);
+      if (!w3.hidden) await M.stepUp($("#pp3", m).value);
+      const { error } = await sb.auth.updateUser({ password: p1 });
+      if (error && M.needsCode(error)) { w3.hidden = false; $("#pp3", m).focus(); return toast(L("2-step chalu hai — phone ka code bhi daalo, phir Save", "2-step is on — enter the phone code too, then Save"), true); }
+      if (error) throw error;
     }
     closeModal(); toast("Saved ✔");
     if (langChanged) { await loadTeam(); renderShell(); route(); return; }
