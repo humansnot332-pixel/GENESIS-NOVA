@@ -35,8 +35,18 @@ async function leadsById(ids) {
 async function fullLead(id) { const { data } = await sb.from("leads").select("*").eq("id", id).maybeSingle(); return data; }
 
 // ---------- lead picker (type company → choose) ----------
-function leadPickerHtml(id, lead) {
-  return `<input class="input" id="${id}" autocomplete="off" placeholder="${h(L("Company ka naam likho…", "Type company name…"))}" value="${lead ? h(lead.company + " #" + lead.id) : ""}">`;
+function leadPickerHtml(id, lead, only = "") {      // only = a name that is not in the CRM (external OBF)
+  return `<input class="input" id="${id}" autocomplete="off" placeholder="${h(L("Company ka naam likho…", "Type company name…"))}" value="${lead ? h(lead.company + " #" + lead.id) : h(only)}">`;
+}
+// an order that came from an OBF without a quotation: customer and items for its invoice are on the OBF
+async function obfOf(orderId) {
+  const { data: b } = await sb.from("obfs").select("customer, items, subtotal, tax_total, grand_total, extra_charges").eq("order_id", orderId).order("id", { ascending: false }).limit(1).maybeSingle();
+  if (!b) return null;
+  const c = b.customer || {}, extra = +b.extra_charges || 0;
+  return { to_party: { name: c.name || "", address: c.address || "", gstin: c.gstin || "", contact: c.contact?.name || "", email: c.contact?.email || "", phone: c.contact?.mobile || c.contact?.tel || "" },
+    items: [...(b.items || []).map((x) => ({ desc: x.desc, details: x.details || "", unit: x.unit || "", qty: +x.qty || 0, price: +x.rate || 0, tax: +x.tax || 0, hsn: x.hsn || "" })),
+      ...(extra ? [{ desc: "Additional charges", details: "", unit: "", qty: 1, price: extra, tax: 0, hsn: "" }] : [])],
+    subtotal: (+b.subtotal || 0) + extra, tax_total: +b.tax_total || 0, grand_total: +b.grand_total || 0 };
 }
 function wireLeadPicker(m, id) {
   const inp = $("#" + id, m);
@@ -520,6 +530,7 @@ export async function viewOrders(el) {
   const { data: pg, error } = await sb.rpc("orders_page", { p_from: dr.from, p_to: dr.to });
   if (error) throw error;
   const inv = pg.inv, ords = pg.ord, recd = +pg.pay.sum || 0, leads = new Map(pg.leads.map((l) => [l.id, l]));
+  ords.forEach((o) => { if (!o.lead_id && pg.obfn?.[o.id]) o.to_party = { name: pg.obfn[o.id] }; });      // external OBF without a CRM customer: the name on the OBF
   const live = inv.filter((i) => !i.cancelled && +i.balance > 0.5);
   const age = (i) => i.due_date ? -daysTo(i.due_date) : 0;
   const bucket = [["0–30", (a) => a <= 30], ["31–60", (a) => a > 30 && a <= 60], ["61–90", (a) => a > 60 && a <= 90], ["90+", (a) => a > 90]];
@@ -580,10 +591,11 @@ export async function orderForm(o, done) {
   const lead = o.lead_id ? (await leadsById([o.lead_id])).get(o.lead_id) : null;
   let invs = [];
   if (o.id) { const { data } = await sb.from("invoice_balances").select("*").eq("order_id", o.id); invs = data || []; }
+  const only = o.id && !o.lead_id ? o.to_party?.name || (await obfOf(o.id))?.to_party.name || "" : "";      // no CRM customer, only a name (external OBF)
   const view = !!o.id && !mayEdit(o.owner_id);
   const m = modal({
     title: o.id ? `📦 ${o.order_no}` : L("Naya order", "New order"), wide: true,
-    body: `${view ? viewNote(o.owner_id) : ""}<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead || (o.lead_id ? { id: o.lead_id, company: L("Customer", "Customer") } : null))}
+    body: `${view ? viewNote(o.owner_id) : ""}<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("oLead", lead || (o.lead_id ? { id: o.lead_id, company: L("Customer", "Customer") } : null), only)}
       <div class="grid3 sec"><div><label class="f">${L("Customer PO no.", "Customer PO no.")}</label><input class="input" name="po_number" value="${h(o.po_number || "")}" maxlength="80"></div>
       <div><label class="f">PO date</label><input class="input" type="date" name="po_date" value="${h(o.po_date || today())}" min="${h(o.po_date && o.po_date < today() ? o.po_date : today())}"></div>
       <div><label class="f">${L("Amount (GST ke saath)", "Amount (incl. GST)")} ₹ *</label><input class="input" type="number" min="0" name="amount" value="${h(o.amount ?? "")}"></div>
@@ -598,7 +610,7 @@ export async function orderForm(o, done) {
   const pick = wireLeadPicker(m, "oLead");
   const save = async () => {
     const f = formData(m), lead_id = pick();
-    if (!lead_id) throw new Error(L("List se company chuno", "Pick a company from the list"));
+    if (!lead_id && !(only && $("#oLead", m).value.trim() === only)) throw new Error(L("List se company chuno", "Pick a company from the list"));
     const row = { lead_id, po_number: f.po_number, po_date: f.po_date, amount: +f.amount || 0, expected_delivery: f.expected_delivery, delivered_at: f.delivered_at, status: f.delivered_at && f.status === "open" ? "delivered" : f.status, notes: f.notes, quotation_id: o.quotation_id || null };
     const res = o.id ? await sb.from("orders").update(row).eq("id", o.id).select("*").single() : await sb.from("orders").insert(row).select("*").single();
     if (res.error) throw res.error;
@@ -613,12 +625,14 @@ export async function invoiceForm(i, done) {
   const lead = i.lead_id ? await fullLead(i.lead_id) : null;
   let q = null;
   if (i.quotation_id) { const { data } = await sb.from("quotations").select("to_party, items, subtotal, tax_total, grand_total").eq("id", i.quotation_id).single(); q = data; }
+  if (!q && !i.id && i.order_id) q = await obfOf(i.order_id);
+  const only = !i.lead_id ? (i.id ? i.to_party?.name : q?.to_party?.name) || "" : "";
   // the customer's lead may be with someone else (not readable for me): the company still comes from the order / quotation
   const shown = lead || (i.lead_id ? { id: i.lead_id, company: i.to_party?.name || q?.to_party?.name || L("Customer", "Customer") } : null);
   const terms = +(S.settings.payment_terms_days ?? 30);
   const m = modal({
     title: i.id ? `🧾 ${i.invoice_no}` : L("Naya invoice", "New invoice"),
-    body: `<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("iLead", shown)}
+    body: `<label class="f">${L("Company", "Company")} *</label>${leadPickerHtml("iLead", shown, only)}
       <div class="grid2 sec"><div><label class="f">${L("Invoice kahan bana?", "Where was the invoice raised?")}</label><select class="input" name="source" id="iSrc">${opt([["crm", L("CRM (auto number)", "CRM (auto number)")], ["tally", "Tally"], ["other", L("Dusra software", "Other software")]], i.source || "crm")}</select></div>
       <div id="iNoW" ${(i.source || "crm") === "crm" ? "hidden" : ""}><label class="f">Invoice no. *</label><input class="input" name="invoice_no" value="${h(i.source !== "crm" ? i.invoice_no || "" : "")}" maxlength="60" placeholder="GIPL/25-26/0142"></div>
       <div><label class="f">${L("Invoice date", "Invoice date")}</label><input class="input" type="date" name="invoice_date" value="${h(i.invoice_date || today())}"></div>
@@ -631,18 +645,20 @@ export async function invoiceForm(i, done) {
   $("#iSrc", m).onchange = (e) => { $("#iNoW", m).hidden = e.target.value === "crm"; };
   $("#isave", m).onclick = (e) => busy(e.target, async () => {
     const f = formData(m), lead_id = pick();
-    if (!lead_id) return toast(L("List se company chuno", "Pick a company from the list"), true);
+    if (!lead_id && !(only && $("#iLead", m).value.trim() === only)) return toast(L("List se company chuno", "Pick a company from the list"), true);
     if (f.source !== "crm" && !f.invoice_no) return toast(L("Tally / software ka invoice number daalo", "Enter the Tally / software invoice number"), true);
     if (!(+f.amount > 0)) return toast(L("Amount daalo", "Enter the amount"), true);
-    const L0 = lead || (await leadsById([lead_id])).get(lead_id) || {};
+    const L0 = (lead?.id === lead_id && lead) || (lead_id && (await leadsById([lead_id])).get(lead_id)) || {};
+    // changing an invoice (date, notes…) keeps its customer and items; they are only read again when the company changes
+    const src = q || (i.id && (lead_id || null) === (i.lead_id || null) ? i : null);
     const row = { lead_id, source: f.source, invoice_date: f.invoice_date, due_date: f.due_date, amount: +f.amount, notes: f.notes, order_id: i.order_id || null,
-      to_party: q?.to_party || { name: L0.company, address: L0.address, state: L0.state, gstin: L0.gstin }, items: (q?.items || []).filter((x) => !x.opt), subtotal: q?.subtotal || 0, tax_total: q?.tax_total || 0 };
+      to_party: src?.to_party?.name ? src.to_party : { name: L0.company, address: L0.address, state: L0.state, gstin: L0.gstin }, items: (src?.items || []).filter((x) => !x.opt), subtotal: src?.subtotal || 0, tax_total: src?.tax_total || 0 };
     if (f.source !== "crm") row.invoice_no = f.invoice_no;
     const res = i.id ? await sb.from("invoices").update(row).eq("id", i.id).select("*").single() : await sb.from("invoices").insert(row).select("*").single();
     if (res.error) throw /duplicate key/.test(res.error.message) ? new Error(L("Ye invoice number pehle se hai", "This invoice number already exists")) : res.error;
     if (!i.id) {
       if (i.order_id) await sb.from("orders").update({ status: "invoiced" }).eq("id", i.order_id);
-      await sb.from("activities").insert({ lead_id, kind: "system", body: `🧾 Invoice ${res.data.invoice_no} — ${inr(row.amount)}, due ${dOnly(row.due_date)}` }).then(() => {}, () => {});
+      if (lead_id) await sb.from("activities").insert({ lead_id, kind: "system", body: `🧾 Invoice ${res.data.invoice_no} — ${inr(row.amount)}, due ${dOnly(row.due_date)}` }).then(() => {}, () => {});
     }
     toast(L(`Invoice ${res.data.invoice_no} saved ✔`, `Invoice ${res.data.invoice_no} saved ✔`)); closeModal(); done?.();
   });

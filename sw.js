@@ -1,6 +1,6 @@
 // Genesis CRM service worker — makes the app installable and opens the shell offline.
 // Data (Supabase) is never cached: every API call always goes to the network.
-const CACHE = "gnova-v387";
+const CACHE = "gnova-v388";
 // the 32 MB video engine (ffmpeg/) lives in its own cache, kept across deploys — it never changes with the CRM
 const ENGINE = "gnova-ffmpeg-0.12.10";
 // big libraries (PDF, Excel, video…): *.min.js files that change once in months — they stay on the device across deploys, so the
@@ -16,7 +16,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).catch(() => {}).then(() => self.skipWaiting()));
 });
 // the last versions stay for pages that are still open on them: such a page asks for its own ?v= and keeps getting files that fit together
-const OLDER = 2, verOf = (k) => +(/^gnova-v(\d+)$/.exec(k)?.[1] || 0);
+const OLDER = 6, verOf = (k) => +(/^gnova-v(\d+)$/.exec(k)?.[1] || 0);
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => {
     const older = ks.filter((k) => k !== CACHE && verOf(k) >= 387).sort((a, b) => verOf(b) - verOf(a)).slice(0, OLDER);      // before 387 files had no ?v=
@@ -28,6 +28,13 @@ self.addEventListener("activate", (e) => {
 // every open (that was ~30 extra requests each time, fighting the data requests on mobile internet), and neither is
 // index.html: a newer index.html next to these files would be two versions mixed. A file not cached yet is fetched once and kept.
 // ?v= (tools/bump.mjs) says which version the page is: its files come from that version's cache, never from another one's.
+// A file missing from its version's cache (an iPhone empties caches by itself): is the server still on that version? If it has a newer one,
+// the page does not get that newer file — it gets "import not found", and safety.js (healStale) opens the new version. So two versions never meet.
+let live = null;
+const liveVer = () => {
+  if (!live || Date.now() - live.at > 30e3) live = { at: Date.now(), v: fetch("./", { cache: "no-cache", credentials: "same-origin" }).then((r) => (r.ok ? r.text() : "")).then((t) => +(/start\.js\?v=(\d+)/.exec(t)?.[1] || 0)).catch(() => 0) };
+  return live.v;
+};
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.endsWith("quote.html") || /\/(rest|auth|functions|storage|realtime)\/v1\//.test(u.pathname)) return;
@@ -38,7 +45,8 @@ self.addEventListener("fetch", (e) => {
     const other = name.startsWith("gnova-v") && name !== CACHE, c = !other || await caches.has(name) ? await caches.open(name) : null;
     const cached = c && await c.match(e.request, { ignoreSearch: !page });
     if (cached) return cached;
-    const r = await fetch(u.href, { cache: "no-cache", credentials: "same-origin" }).catch(() => null);
+    const [r, now] = await Promise.all([fetch(u.href, { cache: "no-cache", credentials: "same-origin" }).catch(() => null), name === "gnova-v" + v && /\.js$/.test(u.pathname) ? liveVer() : 0]);
+    if (now > +v) return new Response(`throw new Error("import not found: version ${now} is out, this page is ${+v}");`, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
     if (r?.ok && r.type === "basic" && !other) e.waitUntil(c.put(e.request, r.clone()).catch(() => {}));      // the server only has the newest version: never kept under another one's name
     return r || (await caches.match("index.html"));
   })());

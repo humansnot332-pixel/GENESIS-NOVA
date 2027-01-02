@@ -28,7 +28,29 @@ shell.forEach((f) => { if (f !== "./" && !existsSync(at(f))) bad.push("sw.js lis
 if (!html.includes(map) || !html.includes(hash)) bad.push("index.html: the import map or its CSP hash is missing");
 if (html.indexOf("importmap") > html.search(/modulepreload|type="module"/)) bad.push("index.html: the import map must come before the first module");
 [...mods, "start.js"].forEach((f) => { for (const [, i] of readFileSync(at(f), "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.\/[^"]+)"/g)) if (!/^\.\/ffmpeg\/|\.min\.js$|\?/.test(i) && !mods.includes(i.slice(2))) bad.push(`${f} imports ${i}, which is not in the map`); });
+// every name a file asks another file for must really be there — else the page says "Importing binding name 'x' is not found" for everybody
+const strip = (t) => t.replace(/^\s*\/\/.*$/gm, ""), exportsOf = {};
+for (const f of mods) {
+  const t = strip(readFileSync(at(f), "utf8")), x = exportsOf[f] = new Set();
+  for (const [, n] of t.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\s*\*?|class)\s+([\w$]+)/gm)) x.add(n);
+  for (const [, l] of t.matchAll(/^export\s+(?:const|let|var)\s+([^\n]+)/gm)) { x.add(/^[\w$]+/.exec(l)?.[0]); const o = /^\{([^}]*)\}/.exec(l); if (o) o[1].split(",").forEach((n) => x.add(n.split(":").pop().trim())); for (const [, n] of l.matchAll(/,\s*([\w$]+)\s*=/g)) x.add(n); }
+  for (const [, l] of t.matchAll(/^export\s*\{([^}]*)\}/gm)) l.split(",").forEach((n) => x.add(n.trim().split(/\s+as\s+/).pop()));
+  if (/^export\s+default/m.test(t)) x.add("default");
+  if (/^export\s*\*/m.test(t)) x.add("*");
+}
+let names = 0;
+for (const f of [...mods, "start.js"]) {
+  const t = strip(readFileSync(at(f), "utf8"));
+  const need = [...[...t.matchAll(/(?:^|[;\n])\s*(?:import|export)\s*(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*"\.\/([\w.-]+)"/g)].map(([, l, g]) => [l, g, /\s+as\s+/]),
+    ...[...t.matchAll(/\{([^{}=]*)\}\s*=\s*await\s+import\("\.\/([\w.-]+)"\)/g)].map(([, l, g]) => [l, g, /\s*:\s*/]),
+    ...[...t.matchAll(/import\("\.\/([\w.-]+)"\)\.then\(\(\{([^}]*)\}\)/g)].map(([, g, l]) => [l, g, /\s*:\s*/]),
+    ...[...t.matchAll(/import\("\.\/([\w.-]+)"\)\.then\(\((\w+)\)\s*=>\s*\2\.([\w$]+)/g)].map(([, g, , n]) => [n, g, / /])];
+  for (const [list, g, as] of need) for (const n0 of list.split(",")) {
+    const n = n0.trim().split(as)[0].trim(); if (!n || !exportsOf[g] || exportsOf[g].has("*")) continue;
+    names++; if (!exportsOf[g].has(n)) bad.push(`${f} asks ${g} for "${n}", but ${g} does not export it`);
+  }
+}
 if (check && (html !== html0 || sw !== sw0)) bad.push("index.html and sw.js do not fit together — run: node tools/bump.mjs");
 if (bad.length) { console.error("NOT OK\n" + bad.join("\n")); process.exit(1); }
 if (!check) { writeFileSync(at("index.html"), html); writeFileSync(at("sw.js"), sw); }
-console.log(`v${v} ok · ${mods.length} files in the map`);
+console.log(`v${v} ok · ${mods.length} files in the map · ${names} shared names checked`);

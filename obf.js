@@ -4,9 +4,10 @@
 //  already filled from the quotation, the customer record and their payment
 //  history. The salesperson adds PO + costs and sends it; the Director checks
 //  it on the phone and approves → the order is created and billing can start.
+//  "+ OBF" makes an external one by hand, without a quotation (number EXT-0001…, migration 252); the rest of the road is the same.
 // =====================================================================
 import { celebrate } from "./fx.js";
-import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr } from "./core.js";
+import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, HOOK } from "./core.js";
 import { L } from "./i18n.js";
 import { invoiceForm } from "./biz.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
@@ -53,18 +54,26 @@ function calc(o) {
 }
 
 // ---------------------------------------------------------------- list page
+// "+ OBF" and "+ Vendor PO", top right on both pages (the page's own one is the coloured one); only for who has that page
+export const newBtns = (own) => `<div class="pg-acts">${[["purchase", "poNew", "Vendor PO", L("Bahar ka vendor PO — bina OBF ke", "An external vendor PO — without an OBF")], ["obf", "obNew", "OBF", L("Bahar ka OBF — bina quotation ke", "An external OBF — without a quotation")]]
+  .sort((a, b) => (a[0] === own) - (b[0] === own)).filter(([pg]) => HOOK.canSee?.(pg)).map(([pg, id, t, tip]) => `<button class="btn${pg === own ? " primary" : ""}" id="${id}" title="${h(tip)}">${ic("plus")} ${t}</button>`).join("")}</div>`;
+export function wireNewBtns(el, done) {
+  $("#obNew", el)?.addEventListener("click", (e) => busy(e.currentTarget, () => openObf(null, done)));
+  $("#poNew", el)?.addEventListener("click", (e) => busy(e.currentTarget, () => import("./vpo.js").then((m) => m.openPo(null, done))));
+}
 export async function viewObf(el) {
   const ap = await amApprover();
   const f = el.dataset.f || (ap ? "pending" : "mine"), q0 = el.dataset.q || "";
   const tabs = [["pending", ap ? L("⏳ Meri approval chahiye", "⏳ Waiting for my approval") : L("⏳ Director ke paas", "⏳ With the Director")],
     ["draft", L("Draft / wapas aaye", "Drafts / sent back")], ["approved", "✅ Approved"], ["mine", L("Mere", "Mine")], ["all", L("Sab", "All")]];
-  el.innerHTML = `<div class="toolbar"><div class="chips boxes">${tabs.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-of="${k}" aria-pressed="${f === k}">${h(l)}</button>`).join("")}</div>
-    <input class="input grow obf-q" id="obQ" type="search" maxlength="80" autocomplete="off" value="${h(q0)}" aria-label="${h(L("OBF dhoondo", "Search OBFs"))}"
+  el.innerHTML = `<div class="pg-head"><div class="chips boxes">${tabs.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-of="${k}" aria-pressed="${f === k}">${h(l)}</button>`).join("")}</div>${newBtns("obf")}</div>
+  <div class="toolbar"><input class="input grow obf-q" id="obQ" type="search" maxlength="80" autocomplete="off" value="${h(q0)}" aria-label="${h(L("OBF dhoondo", "Search OBFs"))}"
       placeholder="${h(L("OBF no., customer, PO no. ya vendor PO…", "OBF no., customer, PO no. or vendor PO…"))}">
     ${dateBarHtml("obf", OD)}<span class="mu tb-note">📋 ${L("Customer quotation accept kare → OBF apne aap ban jaata hai", "A customer accepts a quotation → the OBF is made by itself")}</span></div>
   <div class="card"><div class="tbl-wrap" id="obBody"><div class="skel" style="height:220px"></div></div></div>`;
   $$("[data-of]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.of; viewObf(el); });
   wireDateBar(el, "obf", OD, () => viewObf(el));
+  wireNewBtns(el, () => viewObf(el));
   let t; $("#obQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { el.dataset.q = e.target.value.trim(); loadObf(el, f).catch(fail); }, 280); };
   await loadObf(el, f);
 }
@@ -85,7 +94,7 @@ async function loadObf(el, f) {
   const { data, error } = await qy; if (error) throw error;
   if (!box.isConnected || (el.dataset.q || "") !== qv) return;          // a newer search has started
   box.innerHTML = !data.length ? (term ? `<div class="empty"><b>${L("Kuch nahi mila", "Nothing found")}</b>${f !== "all" ? `<button class="btn sm" id="obAll">${L("Sab OBF mein dhoondo", "Search all OBFs")}</button>` : L("Doosra naam ya number try karo", "Try another name or number")}</div>`
-    : `<div class="empty"><b>${L("Yahan koi OBF nahi", "No OBFs here")}</b>${L("Quotation kholo → “📋 OBF” dabao, ya customer online link se accept kare.", "Open a quotation → press “📋 OBF”, or let the customer accept on the online link.")}</div>`)
+    : `<div class="empty"><b>${L("Yahan koi OBF nahi", "No OBFs here")}</b>${L("Quotation kholo → “📋 OBF” dabao, ya customer online link se accept kare.", "Open a quotation → press “📋 OBF”, or let the customer accept on the online link.")}<br>${L("Bahar ki cheez ke liye upar “+ OBF” dabao.", "For something external press “+ OBF” above.")}</div>`)
     : `<table class="tbl"><thead><tr><th>OBF</th><th>Customer</th><th>Status</th><th class="num">Grand total</th><th class="num">Contribution</th><th>M.E.</th><th>${L("Kab", "When")}</th></tr></thead><tbody>
     ${data.map((o) => { const p = pctOf(o.subtotal, o.contribution); return `<tr data-obf="${o.id}"><td class="mono">${h(o.obf_no || "—")}</td>
       <td class="co">${h(o.customer?.name || "")}<div class="sub">${h(o.category || "")}${o.po_no ? `${o.category ? " · " : ""}PO ${h(o.po_no)}` : ""}${+o.prev_outstanding > 0 ? ` · <span style="color:var(--bad)">${L("baaki", "due")} ${inr(o.prev_outstanding)}</span>` : ""}</div></td>
@@ -97,12 +106,16 @@ async function loadObf(el, f) {
 }
 
 // ---------------------------------------------------------------- one OBF: fill / send / approve
+const newLine = () => ({ desc: "", details: "", unit: "", rate: null, qty: 1, tax: 18, hsn: "", cost: null, vendor: "", remarks: "" });
+const usedLine = (it) => [it.desc, it.details, it.hsn, it.vendor, it.remarks].some((x) => String(x || "").trim()) || +it.rate > 0 || +it.cost > 0;
+// id null = a new external OBF: nothing is written to the database before the first Save
 export async function openObf(id, done) {
-  const [{ data: o0, error }, ap] = await Promise.all([sb.from("obfs").select("*").eq("id", id).single(), amApprover()]);
+  const [{ data: o0, error }, ap] = await Promise.all([id ? sb.from("obfs").select("*").eq("id", id).single()
+    : { data: { id: null, status: "draft", obf_date: todayIST(), owner_id: S.me.id, customer: {}, items: [newLine()], extra_charges: 0 } }, amApprover()]);
   if (error) return fail(error);
   const o = structuredClone(o0); o.customer ||= {}; o.customer.contact ||= {}; o.items ||= [];
   const mine = o.owner_id === S.me.id || isMgr();
-  const edit = mine && ["draft", "rejected"].includes(o.status);
+  const edit = mine && ["draft", "rejected"].includes(o.status), ext = edit && !o.quotation_id;      // no quotation → the lines are made here
   const decide = ap && o.status === "pending";
   const c0 = o.customer, ct = c0.contact;
   const dis = edit ? "" : " disabled";
@@ -117,9 +130,10 @@ export async function openObf(id, done) {
       <div class="row" style="margin-top:8px"><button class="btn primary" id="obOk">✅ ${L("Approve karo", "Approve")}</button><button class="btn danger" id="obNo">↩️ ${L("Wapas bhejo", "Send back")}</button></div></div>` : "";
   const banner = o.status === "rejected" ? `<div class="obf-ban bad">↩️ ${L("Director ne wapas bheja", "Sent back by the Director")} (${h(userName(o.decided_by))}, ${h(ago(o.decided_at))}): <b>${h(o.decision_note || "")}</b> — ${L("theek karke dobara bhejo", "fix it and send it again")}</div>`
     : o.status === "approved" ? `<div class="obf-ban good">✅ ${L("Approved by", "Approved by")} <b>${h(userName(o.decided_by))}</b> · ${h(dOnly(o.decided_at))}${o.decision_note ? ` · “${h(o.decision_note)}”` : ""}${o.vendor_po ? ` · 📦 <a href="#/purchase">${h(o.vendor_po)}</a>` : ""}${o.order_id ? ` <button class="btn sm primary" id="obInv">🧾 ${L("Invoice banao", "Create invoice")}</button>` : ""}</div>`
+    : !o.id ? `<div class="obf-ban warn">📝 ${L("Bahar ka OBF (bina quotation) — customer aur items bharo, phir Director ko bhejo", "External OBF (no quotation) — fill in the customer and the items, then send it to the Director")}</div>`
     : o.status === "pending" && !decide ? `<div class="obf-ban warn">⏳ ${L("Director ke paas approval ke liye — bheja", "With the Director for approval — sent")} ${h(ago(o.submitted_at))}</div>` : "";
   const m = modal({
-    title: `OBF ${o.obf_no || L("(draft)", "(draft)")} · ${c0.name || ""}`, wide: true,
+    title: o.id ? `OBF ${o.obf_no || L("(draft)", "(draft)")} · ${c0.name || ""}` : L("Naya OBF (external)", "New OBF (external)"), wide: true,
     body: `${banner}${head}
     <div class="obf-grid">
       <div><label class="f">Date</label><input class="input" type="date" data-o="obf_date" value="${h(o.obf_date || "")}" min="${minDay(o0.obf_date)}"${dis}></div>
@@ -128,7 +142,8 @@ export async function openObf(id, done) {
       <div><label class="f">P.O. Date</label><input class="input" type="date" data-o="po_date" value="${h(o.po_date || "")}" min="${minDay(o0.po_date)}"${dis}></div>
       <label class="obf-chk"><input type="checkbox" data-o="customer_po_ok"${o.customer_po_ok ? " checked" : ""}${dis}> ${L("Customer PO mil gaya", "Customer PO received")}</label></div>
     <div class="obf-cust sec">
-      <div><label class="f">${L("Customer ka naam", "Customer name")}</label>${inp("customer.name", c0.name, 'maxlength="200"')}
+      <div><label class="f">${L("Customer ka naam", "Customer name")}${ext ? " *" : ""}</label>${inp("customer.name", c0.name, `maxlength="200"${ext ? ` placeholder="${h(L("Naam likho — CRM ka customer ho toh list se chuno", "Type the name — pick it from the list if it is in the CRM"))}"` : ""}`)}
+        ${ext ? `<p class="mu obf-link" id="obLink"></p>` : ""}
         <label class="f">Address</label><textarea class="input" data-o="customer.address" rows="2" maxlength="400"${dis}>${h(c0.address || "")}</textarea>
         <label class="f">GST Number</label>${inp("customer.gstin", c0.gstin, 'maxlength="15"')}</div>
       <div><label class="f">End user</label>${inp("customer.end_user", c0.end_user, 'maxlength="120"')}
@@ -136,6 +151,7 @@ export async function openObf(id, done) {
         <div class="obf-2"><div><label class="f">Contact person</label>${inp("customer.contact.name", ct.name, 'maxlength="120"')}</div><div><label class="f">E-mail</label>${inp("customer.contact.email", ct.email, 'maxlength="200"')}</div>
         <div><label class="f">Tel.</label>${inp("customer.contact.tel", ct.tel, 'maxlength="40"')}</div><div><label class="f">Mobile</label>${inp("customer.contact.mobile", ct.mobile, 'maxlength="40"')}</div></div></div></div>
     <div class="sec"><div class="obl-h"><b>${L("Order ki lines", "Order lines")}</b><span class="mu">— ${L("har line ki cost / unit bharo, contribution apne aap ban jaata hai", "fill each line's cost / unit; the contribution works itself out")}</span></div><div id="obLines"></div>
+      ${ext ? `<button type="button" class="btn sm" id="obAdd" style="margin-top:6px">${ic("plus")} ${L("Item jodo", "Add item")}</button>` : ""}
       ${edit && isMgr() ? `<button type="button" class="btn sm ghost" id="obSug" style="margin-top:6px">💡 ${L("Vendor price list se cost bharo", "Fill costs from the vendor price list")}</button>` : ""}</div>
     <div class="obf-foot sec">
       <div class="obf-box"><b>${L("Customer details", "Customer details")}</b>
@@ -150,8 +166,8 @@ export async function openObf(id, done) {
           <div><label class="f">Commission ₹</label><input class="input" type="number" min="0" data-o="commission" value="${h(o.commission ?? "")}"${dis}></div></div>
         <label class="f">${L("Commission kisko", "Commission to")}</label>${inp("commission_to", o.commission_to, 'maxlength="120"')}
         <label class="f">${L("Director ke liye note", "Note for the Director")}</label><textarea class="input" data-o="remarks" rows="2" maxlength="2000"${dis}>${h(o.remarks || "")}</textarea>
-        <p class="mu" style="font-size:12px;margin:8px 0 0">M.E.: <b>${h(userName(o.owner_id))}</b> · ${L("Quotation", "Quotation")} ${o.quotation_id ? `<a href="#/quotes/${o.quotation_id}">${L("kholo", "open")}</a>` : "—"}</p></div></div>`,
-    foot: `${isAdmin() ? `<button class="btn danger" id="obDel" title="${h(L("Admin: ye OBF hamesha ke liye hatao", "Admin: delete this OBF for good"))}">${ic("trash")}</button>` : ""}<button class="btn" id="obPr">${ic("print")} PDF</button>${o.id ? `<button class="btn" data-recchat="obf:${o.id}">💬 Chat</button>` : ""}${o.status === "pending" && !decide ? `<button class="btn" id="obWa">${ic("wa")} ${L("Director ko WhatsApp", "WhatsApp the Director")}</button>` : ""}
+        <p class="mu" style="font-size:12px;margin:8px 0 0">M.E.: <b>${h(userName(o.owner_id))}</b> · ${L("Quotation", "Quotation")} ${o.quotation_id ? `<a href="#/quotes/${o.quotation_id}">${L("kholo", "open")}</a>` : L("nahi (external)", "none (external)")}</p></div></div>`,
+    foot: `${isAdmin() && o.id ? `<button class="btn danger" id="obDel" title="${h(L("Admin: ye OBF hamesha ke liye hatao", "Admin: delete this OBF for good"))}">${ic("trash")}</button>` : ""}${o.id ? `<button class="btn" id="obPr">${ic("print")} PDF</button><button class="btn" data-recchat="obf:${o.id}">💬 Chat</button>` : ""}${o.status === "pending" && !decide ? `<button class="btn" id="obWa">${ic("wa")} ${L("Director ko WhatsApp", "WhatsApp the Director")}</button>` : ""}
       <span style="flex:1"></span><button class="btn" data-close>${L("Band karo", "Close")}</button>
       ${edit ? `<button class="btn" id="obSave">${L("Draft save", "Save draft")}</button><button class="btn primary" id="obSend">✈ ${L("Director ko bhejo", "Send to the Director")}</button>` : ""}`,
   });
@@ -162,13 +178,14 @@ export async function openObf(id, done) {
   const lineHtml = (it, i) => {
     const tot = r2((+it.qty || 0) * (+it.rate || 0)), g = r2((tot * (+it.tax || 0)) / 100);
     const noCost = it.cost === null || it.cost === "" || it.cost === undefined, cn = noCost ? null : r2(tot - (+it.qty || 0) * +it.cost);
-    return `<div class="obl"><div class="obl-n">${i + 1}</div>
+    return `<div class="obl"><div class="obl-n">${i + 1}${ext && o.items.length > 1 ? `<button type="button" class="btn sm ghost obl-x" data-delline="${i}" title="${h(L("Ye item hatao", "Remove this item"))}" aria-label="${h(L("Ye item hatao", "Remove this item"))}">✕</button>` : ""}</div>
       <div><label class="f">Description of order</label><input class="input" data-i="${i}" data-f="desc" value="${h(it.desc || "")}" maxlength="400"${dis}>
         <textarea class="input obf-det" data-i="${i}" data-f="details" rows="${Math.max(3, Math.min(8, String(it.details || "").split("\n").length))}" maxlength="1000" placeholder="${h(L("Configuration / specs", "Configuration / specs"))}"${dis}>${h(it.details || "")}</textarea></div>
-      <div><div class="obl-3"><div><label class="f">Rate ₹</label><input class="input" type="number" min="0" data-i="${i}" data-f="rate" value="${h(it.rate)}"${dis}></div>
+      <div><div class="obl-3${ext ? " obl-4" : ""}"><div><label class="f">Rate ₹</label><input class="input" type="number" min="0" data-i="${i}" data-f="rate" value="${h(it.rate)}"${dis}></div>
           <div><label class="f">Qty</label><input class="input" type="number" min="0" data-i="${i}" data-f="qty" value="${h(it.qty)}"${dis}></div>
-          <div><label class="f">HSN</label><input class="input" data-i="${i}" data-f="hsn" value="${h(it.hsn || "")}" maxlength="12"${dis}></div></div>
-        <div class="obl-calc">Total <b class="obl-tot">${num(tot)}</b> · GST <span class="obl-gst">${num(g)} (${h(it.tax)}%)</span></div></div>
+          <div><label class="f">HSN</label><input class="input" data-i="${i}" data-f="hsn" value="${h(it.hsn || "")}" maxlength="12"${dis}></div>
+          ${ext ? `<div><label class="f">GST %</label><input class="input" type="number" min="0" max="100" data-i="${i}" data-f="tax" value="${h(it.tax ?? "")}"></div>` : ""}</div>
+        <div class="obl-calc">Total <b class="obl-tot">${num(tot)}</b> · GST <span class="obl-gst">${num(g)} (${h(+it.tax || 0)}%)</span></div></div>
       <div><div class="obl-2"><div><label class="f">${L("Cost / unit", "Cost / unit")} ₹ *</label><input class="input${edit && noCost ? " need" : ""}" type="number" min="0" data-i="${i}" data-f="cost" value="${h(it.cost ?? "")}"${dis}></div>
           <div><label class="f">Vendor</label><input class="input" data-i="${i}" data-f="vendor" value="${h(it.vendor || "")}" maxlength="120" list="obVendors" autocomplete="off" placeholder="${h(L("Vendor list se chuno", "Pick from the vendor list"))}"${dis}></div></div>
         <label class="f">Remarks</label><textarea class="input" data-i="${i}" data-f="remarks" rows="2" maxlength="300" placeholder="${h(L("jaise: cpu 16467 + mbd 6150 + ram 15750…", "e.g. cpu 16467 + mbd 6150 + ram 15750…"))}"${dis}>${h(it.remarks || "")}</textarea>
@@ -190,10 +207,10 @@ export async function openObf(id, done) {
     const t = e.target;
     if (t.dataset.o) { const v = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? null : +t.value) : t.value; setPath(t.dataset.o, v); if (["extra_charges", "commission"].includes(t.dataset.o)) drawTot(); }
     if (t.dataset.f) {
-      const it = o.items[+t.dataset.i]; it[t.dataset.f] = ["rate", "qty", "cost"].includes(t.dataset.f) ? (t.value === "" ? null : +t.value) : t.value;
-      if (["rate", "qty", "cost"].includes(t.dataset.f)) {
+      const it = o.items[+t.dataset.i]; it[t.dataset.f] = ["rate", "qty", "cost", "tax"].includes(t.dataset.f) ? (t.value === "" ? (t.dataset.f === "tax" ? 0 : null) : +t.value) : t.value;
+      if (["rate", "qty", "cost", "tax"].includes(t.dataset.f)) {
         const row = t.closest(".obl"), tot = r2((+it.qty || 0) * (+it.rate || 0)), cn = it.cost == null ? null : r2(tot - (+it.qty || 0) * +it.cost);
-        row.querySelector(".obl-tot").textContent = num(tot); row.querySelector(".obl-gst").textContent = `${num(r2((tot * (+it.tax || 0)) / 100))} (${it.tax}%)`;
+        row.querySelector(".obl-tot").textContent = num(tot); row.querySelector(".obl-gst").textContent = `${num(r2((tot * (+it.tax || 0)) / 100))} (${+it.tax || 0}%)`;
         row.querySelector(".obl-cn").innerHTML = cnHtml(tot, cn);
         if (t.dataset.f === "cost") t.classList.toggle("need", it.cost == null);
         drawTot();
@@ -201,6 +218,26 @@ export async function openObf(id, done) {
     }
   });
   m.addEventListener("change", (e) => { const t = e.target; if (t.dataset.o && (t.tagName === "SELECT" || t.type === "checkbox" || t.type === "date")) setPath(t.dataset.o, t.type === "checkbox" ? t.checked : t.value || null); });
+
+  // ---- external OBF: add / remove lines, and the customer picked from the CRM (or only a name)
+  if (ext) {
+    $("#obAdd", m).addEventListener("click", () => { o.items.push(newLine()); drawLines(); $(`[data-i="${o.items.length - 1}"][data-f="desc"]`, m)?.focus(); });
+    $("#obLines", m).addEventListener("click", (e) => { const b = e.target.closest("[data-delline]"); if (b) { o.items.splice(+b.dataset.delline, 1); drawLines(); } });
+    const nm = $('[data-o="customer.name"]', m); let picked = o.lead_id ? c0.name : null;
+    const linkNote = () => { $("#obLink", m).textContent = o.lead_id ? L("🔗 CRM ke customer se juda — order, invoice aur purana baaki usi mein dikhega", "🔗 Linked to the CRM customer — the order, invoice and old dues show there")
+      : nm.value.trim() ? L("CRM ke customer se juda nahi — sirf naam se banega", "Not linked to a CRM customer — made with the name only") : ""; };
+    nm.addEventListener("input", () => { if (o.lead_id && nm.value !== picked) o.lead_id = null; linkNote(); });
+    import("./lsearch.js").then(({ leadSuggest }) => leadSuggest(nm, { empty: L("CRM mein nahi mila — naam aise hi rehne do", "Not in the CRM — just keep the name"), onPick: async (l) => {
+      const { data: x, error: e1 } = await sb.from("leads").select("id, company, contact_name, email, phone, alt_phones, address, state, gstin").eq("id", l.id).maybeSingle();
+      if (e1 || !x) return fail(e1 || new Error(L("Customer nahi khula", "Could not open the customer")));
+      o.lead_id = x.id; picked = x.company;
+      o.customer = { ...o.customer, name: x.company, address: [x.address, x.state].filter(Boolean).join(", "), gstin: x.gstin || "", end_user: x.contact_name || "",
+        contact: { name: x.contact_name || "", email: x.email || "", mobile: x.phone || "", tel: x.alt_phones?.[0] || "" } };
+      $$('[data-o^="customer."]', m).forEach((f) => { f.value = f.dataset.o.split(".").reduce((a, k1) => a?.[k1], o) ?? ""; });
+      linkNote();
+    } })).catch(() => {});
+    linkNote();
+  }
 
   // ---- managers: costs from the vendor price list (cheapest valid price per product)
   $("#obSug", m)?.addEventListener("click", (e) => busy(e.target, async () => {
@@ -236,10 +273,24 @@ export async function openObf(id, done) {
   const save = async () => {
     const bv = badVendor();
     if (bv >= 0) { $(`[data-i="${bv}"][data-f="vendor"]`, m)?.focus(); throw new Error(L("Vendor ke khaane mein naam likho, number nahi (cost alag khaane mein)", "Write the vendor's name in the Vendor box, not a number (cost has its own box)")); }
+    if (ext) {
+      if (!String(o.customer.name || "").trim()) { $('[data-o="customer.name"]', m).focus(); throw new Error(L("Customer ka naam likho", "Write the customer's name")); }
+      const { data: r, error: e } = await sb.rpc("obf_ext_save", { p_id: o.id, p_lead: o.lead_id || null, p: { ...row(), items: o.items.filter(usedLine) } }); if (e) throw e;
+      if (o.lead_id && !r.lead_id) toast(L("Ye customer kisi aur ke paas hai — OBF sirf naam se bana, customer se juda nahi", "This customer is with someone else — the OBF is made with the name only, not linked"), false, 7000);
+      o.id = r.id; o.obf_no = r.obf_no; o.lead_id = r.lead_id; return;
+    }
     const { error: e } = await sb.from("obfs").update(row()).eq("id", o.id); if (e) throw e;
   };
-  $("#obSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { await save(); m._typed?.clear(); toast(L("✔ Draft save ho gaya", "✔ Draft saved")); done?.(); }));
+  $("#obSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { const fresh = !o.id; await save(); m._typed?.clear(); toast(fresh ? L(`✔ OBF ${o.obf_no} ban gaya (draft)`, `✔ OBF ${o.obf_no} made (draft)`) : L("✔ Draft save ho gaya", "✔ Draft saved")); done?.(); if (fresh) openObf(o.id, done); }));
   $("#obSend", m)?.addEventListener("click", (e) => busy(e.target, async () => {
+    if (ext) {
+      const keep = o.items.filter(usedLine); if (keep.length && keep.length < o.items.length) { o.items = keep; drawLines(); }
+      const at = (i, f, msg) => { $(`[data-i="${i}"][data-f="${f}"]`, m)?.focus(); toast(msg, true); };
+      if (!String(o.customer.name || "").trim()) { $('[data-o="customer.name"]', m).focus(); return toast(L("Customer ka naam likho", "Write the customer's name"), true); }
+      const d = o.items.findIndex((it) => !String(it.desc || "").trim()); if (d >= 0) return at(d, "desc", L("Item ka naam likho", "Write the item's name"));
+      const q1 = o.items.findIndex((it) => !(+it.qty > 0)); if (q1 >= 0) return at(q1, "qty", L("Qty bharo", "Fill in the quantity"));
+      const r1 = o.items.findIndex((it) => it.rate == null || it.rate === ""); if (r1 >= 0) return at(r1, "rate", L("Rate bharo", "Fill in the rate"));
+    }
     const miss = o.items.findIndex((it) => it.cost == null || it.cost === "");
     if (miss >= 0) { $(`[data-i="${miss}"][data-f="cost"]`, m)?.focus(); return toast(L("Har item ki cost bharo (service ho toh 0 likho) — Director ko contribution dikhana hai", "Fill the cost of every item (0 for services) — the Director needs the contribution"), true); }
     if (!o.items.length) return toast(L("OBF mein koi item nahi", "No items in the OBF"), true);
@@ -266,7 +317,7 @@ export async function openObf(id, done) {
 
   // ---- after approval: billing
   $("#obInv", m)?.addEventListener("click", () => { closeModal(); invoiceForm({ order_id: o.order_id, lead_id: o.lead_id, amount: o.grand_total, quotation_id: o.quotation_id }, done); });
-  $("#obPr", m).addEventListener("click", () => printObf(o));
+  $("#obPr", m)?.addEventListener("click", () => printObf(o));
   $("#obDel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(L(`OBF ${o.obf_no || "(draft)"} permanently delete karna hai? ${o.order_id ? "Iska order aur vendor PO rahenge (unhe alag se delete kar sakte ho). " : ""}Ye wapas nahi aayega.`,
       `Delete OBF ${o.obf_no || "(draft)"} permanently? ${o.order_id ? "Its order and vendor POs stay (delete them separately if needed). " : ""}This cannot be undone.`), L("Haan, delete karo", "Yes, delete")))) return;

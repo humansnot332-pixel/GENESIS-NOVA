@@ -257,9 +257,12 @@ function toastNext() {
 export function toast(msg, bad = false, ms = 0) { toastQueue({ msg: String(msg ?? ""), bad, ms }); }
 // toast with one action button (e.g. "↩ Undo"); stays a bit longer so it can be clicked
 export function toastAction(msg, label, fn, ms = 8000) { toastQueue({ msg: String(msg ?? ""), ms, act: { label, fn } }); }
-export const fail = (e) => { console.error(e); toast(friendly(e), true); };
+const STALE = /Importing binding name|does not provide an export named|import not found:/i;      // two versions of the app met
+export const isStale = (e) => STALE.test(String(e?.message || e || ""));
+export const fail = (e) => { console.error(e); if (isStale(e) && HOOK.stale) return HOOK.stale(e); toast(friendly(e), true); };
 export function friendly(e) {
   const m = String(e?.message || e || "Error");
+  if (isStale(m)) return isEn() ? "A new version of the CRM is out — close the app and open it again" : "CRM ka naya version aa gaya — app band karke dobara kholo";
   if (/duplicate key.*phone/i.test(m)) return "Ye phone number pehle se kisi lead mein hai";
   if (/row-level security|permission denied/i.test(m)) return "Aapko ye karne ki permission nahi hai";
   if (/Failed to fetch|NetworkError/i.test(m)) return "Internet / server se connect nahi ho paya";

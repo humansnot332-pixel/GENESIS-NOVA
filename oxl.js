@@ -62,12 +62,12 @@ export async function exportOrders(btn, { dated, q, label }) {
   const [leads, quotes, obfs, payOfInv] = await Promise.all([
     byIds("leads", "id, company, contact_name, phone, email, city, state, gstin", "id", [...ords, ...invAll.values()].map((x) => x.lead_id)),
     byIds("quotations", "id, quote_no", "id", ords.map((o) => o.quotation_id)),
-    byIds("obfs", "id, obf_no, order_id, status, items, cost_total, contribution, grand_total", "order_id", ords.map((o) => o.id)),
+    byIds("obfs", "id, obf_no, order_id, status, customer, items, cost_total, contribution, grand_total", "order_id", ords.map((o) => o.id)),
     byIds("payments", "invoice_id, amount, paid_on", "invoice_id", orderInv.map((i) => i.id)),
   ]);
   const LD = new Map(leads.map((x) => [x.id, x])), QN = new Map(quotes.map((x) => [x.id, x.quote_no]));
   const OBF = new Map(); obfs.forEach((b) => { if (!OBF.has(b.order_id) || b.id > OBF.get(b.order_id).id) OBF.set(b.order_id, b); });
-  const name = (x) => LD.get(x.lead_id)?.company || x.to_party?.name || "";
+  const name = (x) => LD.get(x.lead_id)?.company || x.to_party?.name || (x.order_no && OBF.get(x.id)?.customer?.name) || "";      // an external OBF: the name on it
   // the page's search (same words the table on screen matches)
   const O = srchFilter(ords, q, (o) => [o.order_no, name(o), o.po_number, o.notes, o.status, userName(o.owner_id), o.amount]);
   const I = srchFilter(invs, q, (i) => [i.invoice_no, name(i), i.notes, i.pay_status, userName(i.owner_id), i.grand_total, i.balance]);

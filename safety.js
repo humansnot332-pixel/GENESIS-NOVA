@@ -7,7 +7,7 @@
 //   · error log: an unexpected JS error is recorded (log_client_error, migration 115) for the Admin's
 //     "App health" card instead of silently breaking a page.
 // =====================================================================
-import { sb, h, ago, L } from "./core.js";
+import { sb, h, ago, L, HOOK, isStale, toast, toastAction, friendly } from "./core.js";
 import { CONFIG } from "./config.js";
 
 // ---------- IndexedDB (tiny key/value) ----------
@@ -84,8 +84,7 @@ async function ping() {
 // The browser then says "Importing binding name 'x' is not found" / "does not provide an export named". Fix it
 // by itself: drop the cached app files, ask for the new version and reload — at most once in 5 minutes.
 // (only the "name not found" errors — a failed download can just be bad internet, and clearing the copy then would leave a blank app)
-const STALE = /Importing binding name|does not provide an export named|import not found:/i;
-export const isStale = (e) => STALE.test(String(e?.message || e || ""));
+// ("import not found" also comes from sw.js: a file of this page's version is gone and the server already has a newer one)
 export async function healStale() {
   if (!navigator.onLine) return false;
   try { if (Date.now() - (+sessionStorage.getItem("gn-heal") || 0) < 300e3) return false; sessionStorage.setItem("gn-heal", String(Date.now())); } catch { return false; }
@@ -93,6 +92,13 @@ export async function healStale() {
   try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch {}
   location.reload(); return true;
 }
+// the same when it happens at a button: nothing open → the new version opens by itself; a form is open → only a button, so nothing typed is lost
+let asked = 0;
+HOOK.stale = (e) => {
+  if (!document.querySelector("[data-modal], .drawer")) return healStale().then((fixing) => { if (!fixing) toast(friendly(e), true); });
+  if (Date.now() - asked < 60e3) return; asked = Date.now();
+  toastAction(L("🔄 CRM ka naya version aa gaya — ye kaam save karke reload karo", "🔄 A new version of the CRM is out — save this, then reload"), L("Reload", "Reload"), () => healStale().then((ok) => { if (!ok) location.reload(); }), 60000);
+};
 
 // ---------- unexpected errors → recorded for the Admin ----------
 const NOISE = /ResizeObserver|Script error\.?$|Non-Error promise rejection|AbortError|The user aborted|Failed to fetch|NetworkError|Load failed|cancelled|play\(\) request|chrome-extension|moz-extension/i;
@@ -100,6 +106,7 @@ export function catchErrors(getRoute) {
   const sent = new Map(); let n = 0;
   const send = (msg, stack) => {
     msg = String(msg || "").slice(0, 500); if (!msg || NOISE.test(msg) || NOISE.test(stack || "")) return;
+    if (isStale(msg) && document.querySelector("[data-modal], .drawer")) return void HOOK.stale(msg);
     if (isStale(msg)) { healStale().then((fixing) => { if (!fixing) send2(msg, stack); }); return; }   // recorded only if it comes back after the fix
     send2(msg, stack);
   };

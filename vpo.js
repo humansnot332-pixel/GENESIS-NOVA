@@ -2,10 +2,12 @@
 //  Vendor POs — made by themselves when the Director approves an OBF
 //  (one PO per vendor, at the OBF cost), mailed to the vendor from the
 //  salesperson's Gmail; "Maal aa gaya" on every PO → the order is delivered.
+//  "+ Vendor PO" makes an external one by hand, without an OBF (migration 252).
 // =====================================================================
 import { sb, S, h, inr, ic, toast, fail, modal, closeModal, busy, isMgr, isAdmin, userName, dOnly, ago, confirmBox, srchOr, srchFilter, srchBox, wireSrch, waHref, openTab } from "./core.js";
 import { L } from "./i18n.js";
 import { dateState, dateBarHtml, wireDateBar, applyDates } from "./datebar.js";
+import { newBtns, wireNewBtns } from "./obf.js";
 const PD = dateState("vpo");
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -31,7 +33,7 @@ const poTabs = (f) => `<div class="seg" role="tablist" aria-label="${h(L("Vendor
 export async function viewPurchase(el) {
   const f = el.dataset.f || "open";
   if (f === "vendors") return viewVendors(el);
-  let q = sb.from("purchase_orders").select("id, po_no, vendor_name, status, grand_total, po_date, expected_at, sent_at, received_at, notes, owner_id").order("created_at", { ascending: false }).limit(300);
+  let q = sb.from("purchase_orders").select("id, po_no, vendor_name, status, grand_total, po_date, expected_at, sent_at, received_at, notes, owner_id, obf_id").order("created_at", { ascending: false }).limit(300);
   if (f === "open") q = q.in("status", ["draft", "sent"]); else if (f === "received") q = q.eq("status", "received");
   q = applyDates(q, "created_at", PD, true);
   const pq = el.dataset.pq || "";
@@ -39,15 +41,17 @@ export async function viewPurchase(el) {
   const { data, error } = await q; if (error) throw error;
   const ist = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), today = ist(new Date());
   const late = (p) => p.status === "sent" && (p.expected_at || (p.sent_at && ist(new Date(new Date(p.sent_at).getTime() + 7 * 864e5)))) < today;
-  el.innerHTML = `<div class="pg-head">${poTabs(f)}<span class="mu pg-note">📦 ${L("OBF approve hote hi har vendor ka PO apne aap banta hai", "Every vendor gets a PO by itself when an OBF is approved")}</span>
+  el.innerHTML = `<div class="pg-head">${poTabs(f)}${newBtns("purchase")}</div>
+  <div class="pg-head"><span class="mu pg-note">📦 ${L("OBF approve hote hi har vendor ka PO apne aap banta hai", "Every vendor gets a PO by itself when an OBF is approved")}</span>
     ${srchBox("pq", pq, L("PO no., vendor ya customer…", "PO no., vendor or customer…"))}${dateBarHtml("vpo", PD)}</div>
-  <div class="card"><div class="tbl-wrap">${!data.length ? `<div class="empty"><b>${L("Koi vendor PO nahi", "No vendor POs")}</b>${L("OBF mein vendor + cost bharo — approve hote hi PO yahan aa jayega.", "Fill vendor + cost in the OBF — the PO shows up here once it is approved.")}</div>`
+  <div class="card"><div class="tbl-wrap">${!data.length ? `<div class="empty"><b>${L("Koi vendor PO nahi", "No vendor POs")}</b>${L("OBF mein vendor + cost bharo — approve hote hi PO yahan aa jayega.", "Fill vendor + cost in the OBF — the PO shows up here once it is approved.")}<br>${L("Bahar ki cheez ke liye upar “+ Vendor PO” dabao.", "For something external press “+ Vendor PO” above.")}</div>`
     : `<table class="tbl"><thead><tr><th>PO</th><th>Vendor</th><th>Status</th><th class="num">Total</th><th>${L("Kiske liye", "For")}</th><th>${L("Kab tak", "Due")}</th></tr></thead><tbody>
-    ${data.map((p) => `<tr data-po="${p.id}"><td class="mono">${h(p.po_no)}</td><td class="co">${h(p.vendor_name)}</td><td>${badge(p.status)}${late(p) ? ` <span class="badge bad">⏰ ${L("late", "late")}</span>` : ""}</td>
-      <td class="num">${inr(p.grand_total)}</td><td class="sub">${h(String(p.notes || "").split(" · ")[0].replace(/^For /, ""))} · ${h(userName(p.owner_id))}</td>
+    ${data.map((p) => `<tr data-po="${p.id}"><td class="mono">${h(p.po_no)}</td><td class="co">${h(p.vendor_name)}${p.obf_id ? "" : ` <span class="badge">External</span>`}</td><td>${badge(p.status)}${late(p) ? ` <span class="badge bad">⏰ ${L("late", "late")}</span>` : ""}</td>
+      <td class="num">${inr(p.grand_total)}</td><td class="sub">${h([String(p.notes || "").split(" · ")[0].replace(/^For /, ""), userName(p.owner_id)].filter(Boolean).join(" · "))}</td>
       <td class="sub">${p.status === "received" ? "✅ " + h(ago(p.received_at)) : p.expected_at ? h(dOnly(p.expected_at)) : p.sent_at ? h(ago(p.sent_at)) : "—"}</td></tr>`).join("")}</tbody></table>`}</div></div>`;
   $$("[data-pf]", el).forEach((b) => b.onclick = () => { el.dataset.f = b.dataset.pf; viewPurchase(el); });
   wireDateBar(el, "vpo", PD, () => viewPurchase(el));
+  wireNewBtns(el, () => viewPurchase(el));
   wireSrch(el, "pq", (v) => { el.dataset.pq = v; return viewPurchase(el); });
   $$("[data-po]", el).forEach((r) => r.onclick = () => openPo(+r.dataset.po, () => viewPurchase(el)));
 }
@@ -194,23 +198,28 @@ function vendorForm(v, done, sup0 = [], allCats = []) {
 }
 
 // ---------------------------------------------------------------- one PO
+const newLine = () => ({ desc: "", details: "", unit: "", qty: 1, rate: null, tax: 18, hsn: "" });
+// id null = a new external PO: nothing is written to the database before the first Save
 export async function openPo(id, done) {
-  const { data: p0, error } = await sb.from("purchase_orders").select("*").eq("id", id).single();
+  const co = S.settings.company || {};
+  const { data: p0, error } = id ? await sb.from("purchase_orders").select("*").eq("id", id).single()
+    : { data: { id: null, status: "draft", po_date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), owner_id: S.me.id, items: [newLine()], vendor_name: "", terms: "As agreed", deliver_to: [co.name, co.address].filter(Boolean).join(", ") } };
   if (error) return fail(error);
   const p = structuredClone(p0); p.items ||= [];
   let v = {};
   if (p.vendor_id) { const { data } = await sb.from("vendors").select("*").eq("id", p.vendor_id).single(); v = data || {}; }
-  const mine = p.owner_id === S.me.id || isMgr(), draft = p.status === "draft" && mine, open = ["draft", "sent"].includes(p.status) && mine;
+  const mine = p.owner_id === S.me.id || isMgr(), draft = p.status === "draft" && mine, open = ["draft", "sent"].includes(p.status) && mine, ext = draft && !p.obf_id;      // no OBF → vendor and lines are made here
   const dis = draft ? "" : " disabled";
   const ban = p.status === "sent" ? `<div class="obf-ban warn">📧 ${L("Vendor ko bheja", "Sent to the vendor")} ${h(ago(p.sent_at))} — ${L("maal aate hi", "when the goods arrive press")} <b>“${L("Maal aa gaya", "Goods received")}”</b></div>`
     : p.status === "received" ? `<div class="obf-ban good">✅ ${L("Maal aa gaya", "Goods received")} · ${h(dOnly(p.received_at))}</div>`
     : p.status === "cancelled" ? `<div class="obf-ban bad">${L("Ye PO cancel hai", "This PO is cancelled")}</div>`
+    : !p.id ? `<div class="obf-ban warn">📝 ${L("Bahar ka PO (bina OBF) — vendor, item aur rate bharo, phir Save. Uske baad Email / WhatsApp / PDF ke button aayenge.", "External PO (no OBF) — fill in the vendor, items and rates, then Save. The Email / WhatsApp / PDF buttons come after that.")}</div>`
     : `<div class="obf-ban warn">📝 ${v.email ? L("Draft — ek baar check karo aur “Vendor ko email” dabao", "Draft — check it once and press “Email the vendor”") : L("Draft — vendor ka email daalo aur bhejo", "Draft — add the vendor's email and send it")}</div>`;
   const m = modal({
-    title: `${p.po_no} · ${p.vendor_name}`, wide: true,
+    title: p.id ? `${p.po_no} · ${p.vendor_name}` : L("Naya Vendor PO (external)", "New vendor PO (external)"), wide: true,
     body: `${ban}
     <div class="obf-cust"><div><b>Vendor</b>
-        <div class="obf-2"><div><label class="f">${L("Naam", "Name")}</label><input class="input" value="${h(p.vendor_name)}" disabled></div><div><label class="f">Contact</label><input class="input" data-v="contact" value="${h(v.contact || "")}" maxlength="120"${mine ? "" : " disabled"}></div>
+        <div class="obf-2"><div><label class="f">${L("Naam", "Name")}${ext ? " *" : ""}</label><input class="input" id="poVn" value="${h(p.vendor_name)}" maxlength="120"${ext ? ` list="poVl" autocomplete="off" placeholder="${h(L("List se chuno ya naya naam likho", "Pick from the list or type a new name"))}"` : " disabled"}>${ext ? `<datalist id="poVl"></datalist>` : ""}</div><div><label class="f">Contact</label><input class="input" data-v="contact" value="${h(v.contact || "")}" maxlength="120"${mine ? "" : " disabled"}></div>
         <div><label class="f">Email *</label><input class="input" type="email" data-v="email" value="${h(v.email || "")}" maxlength="200"${mine ? "" : " disabled"}></div><div><label class="f">Phone</label><input class="input" data-v="phone" value="${h(v.phone || "")}" maxlength="40"${mine ? "" : " disabled"}></div>
         <div><label class="f">GSTIN</label><input class="input" data-v="gstin" value="${h(v.gstin || "")}" maxlength="15"${mine ? "" : " disabled"}></div><div><label class="f">Address</label><input class="input" data-v="address" value="${h(v.address || "")}" maxlength="400"${mine ? "" : " disabled"}></div></div>
         <p class="mu" style="font-size:12px;margin:6px 0 0">${L("Vendor ki details ek baar bharo — agle PO mein apne aap aayengi.", "Fill the vendor's details once — the next PO picks them up by itself.")}</p></div>
@@ -218,18 +227,19 @@ export async function openPo(id, done) {
         <div class="obf-2"><div><label class="f">PO date</label><input class="input" value="${h(dOnly(p.po_date))}" disabled></div><div><label class="f">${L("Maal kab tak chahiye", "Required by")}</label><input class="input" type="date" data-p="expected_at" value="${h(p.expected_at || "")}"${open ? "" : " disabled"}></div></div>
         <label class="f">${L("Kahan deliver karna hai", "Deliver to")}</label><textarea class="input" data-p="deliver_to" rows="2" maxlength="500"${dis}>${h(p.deliver_to || "")}</textarea>
         <label class="f">Payment terms</label><input class="input" data-p="terms" value="${h(p.terms || "")}" maxlength="1000"${dis}>
-        <label class="f">Note</label><input class="input" data-p="notes" value="${h(p.notes || "")}" maxlength="1000"${mine ? "" : " disabled"}></div></div>
-    <div class="sec tbl-wrap"><table class="tbl" id="poIt"><thead><tr><th>#</th><th>Description</th><th style="width:90px">HSN</th><th class="num" style="width:80px">Qty</th><th class="num" style="width:120px">Rate ₹</th><th class="num" style="width:80px">GST %</th><th class="num">Amount</th></tr></thead><tbody></tbody></table>
+        <label class="f">Note</label><input class="input" data-p="notes" value="${h(p.notes || "")}" maxlength="1000"${ext ? ` placeholder="${h(L("Kiske liye / kis kaam ke liye (PO par bhi chhapega)", "Who / what it is for (printed on the PO too)"))}"` : ""}${mine ? "" : " disabled"}></div></div>
+    <div class="sec tbl-wrap"><table class="tbl" id="poIt"><thead><tr><th>#</th><th>Description</th><th style="width:90px">HSN</th><th class="num" style="width:80px">Qty</th><th class="num" style="width:120px">Rate ₹</th><th class="num" style="width:80px">GST %</th><th class="num">Amount</th>${ext ? `<th style="width:40px"></th>` : ""}</tr></thead><tbody></tbody></table>
+      ${ext ? `<button type="button" class="btn sm" id="poAdd" style="margin-top:8px">${ic("plus")} ${L("Item jodo", "Add item")}</button>` : ""}
       <dl class="kv" id="poTot" style="max-width:360px;margin-left:auto"></dl></div>`,
-    foot: `${isAdmin() ? `<button class="btn danger" id="poDel" title="${h(L("Admin: ye PO hamesha ke liye hatao", "Admin: delete this PO for good"))}">${ic("trash")}</button>` : ""}<button class="btn" id="poPr">${ic("print")} PDF</button>${open ? `<button class="btn" id="poMail">📧 ${L("Vendor ko email", "Email the vendor")}</button><button class="btn tint-wa" id="poWa" title="${h(L("PO ka PDF + message WhatsApp pe", "The PO PDF + a message on WhatsApp"))}">${ic("wa")} WhatsApp</button><button class="btn" id="poGot">✅ ${L("Maal aa gaya", "Goods received")}</button><button class="btn danger ghost" id="poCx">${L("Cancel PO", "Cancel PO")}</button>` : ""}
+    foot: `${isAdmin() && p.id ? `<button class="btn danger" id="poDel" title="${h(L("Admin: ye PO hamesha ke liye hatao", "Admin: delete this PO for good"))}">${ic("trash")}</button>` : ""}${p.id ? `<button class="btn" id="poPr">${ic("print")} PDF</button>` : ""}${open && p.id ? `<button class="btn" id="poMail">📧 ${L("Vendor ko email", "Email the vendor")}</button><button class="btn tint-wa" id="poWa" title="${h(L("PO ka PDF + message WhatsApp pe", "The PO PDF + a message on WhatsApp"))}">${ic("wa")} WhatsApp</button><button class="btn" id="poGot">✅ ${L("Maal aa gaya", "Goods received")}</button><button class="btn danger ghost" id="poCx">${L("Cancel PO", "Cancel PO")}</button>` : ""}
       <span style="flex:1"></span><button class="btn" data-close>${L("Band karo", "Close")}</button>${mine ? `<button class="btn primary" id="poSave">Save</button>` : ""}`,
   });
   const draw = () => {
     $("#poIt tbody", m).innerHTML = p.items.map((it, i) => `<tr style="cursor:default"><td>${i + 1}</td>
       <td><input class="input" data-i="${i}" data-k="desc" value="${h(it.desc || "")}" maxlength="400"${dis}>${draft || it.details ? `<textarea class="input" data-i="${i}" data-k="details" rows="2" maxlength="1000" style="margin-top:4px;font-size:12.5px"${dis}>${h(it.details || "")}</textarea>` : ""}</td>
       <td><input class="input" data-i="${i}" data-k="hsn" value="${h(it.hsn || "")}" maxlength="12"${dis}></td>
-      <td><input class="input num" type="number" min="0" data-i="${i}" data-k="qty" value="${h(it.qty)}"${dis}></td><td><input class="input num" type="number" min="0" data-i="${i}" data-k="rate" value="${h(it.rate)}"${dis}></td>
-      <td><input class="input num" type="number" min="0" data-i="${i}" data-k="tax" value="${h(it.tax)}"${dis}></td><td class="num pamt">${inr(r2((+it.qty || 0) * (+it.rate || 0)))}</td></tr>`).join("");
+      <td><input class="input num" type="number" min="0" data-i="${i}" data-k="qty" value="${h(it.qty)}"${dis}></td><td><input class="input num" type="number" min="0" data-i="${i}" data-k="rate" value="${h(it.rate ?? "")}"${dis}></td>
+      <td><input class="input num" type="number" min="0" data-i="${i}" data-k="tax" value="${h(it.tax)}"${dis}></td><td class="num pamt">${inr(r2((+it.qty || 0) * (+it.rate || 0)))}</td>${ext ? `<td>${p.items.length > 1 ? `<button type="button" class="btn sm ghost" data-delline="${i}" title="${h(L("Ye item hatao", "Remove this item"))}" aria-label="${h(L("Ye item hatao", "Remove this item"))}">✕</button>` : ""}</td>` : ""}</tr>`).join("");
     tot();
   };
   const tot = () => { const c = calc(p.items); $("#poTot", m).innerHTML = `<dt>Subtotal</dt><dd>${inr(c.sub)}</dd><dt>GST</dt><dd>${inr(c.tax)}</dd><dt><b>Total</b></dt><dd><b style="font-size:17px">${inr(c.grand)}</b></dd>`; };
@@ -240,14 +250,45 @@ export async function openPo(id, done) {
     if (t.dataset.p) p[t.dataset.p] = t.value;
     if (t.dataset.k) { const it = p.items[+t.dataset.i]; it[t.dataset.k] = ["qty", "rate", "tax"].includes(t.dataset.k) ? +t.value || 0 : t.value; if (["qty", "rate"].includes(t.dataset.k)) t.closest("tr").querySelector(".pamt").textContent = inr(r2((+it.qty || 0) * (+it.rate || 0))); tot(); }
   });
+  // ---- external PO: add / remove lines, and the vendor picked from the list (its details come along) or typed new
+  if (ext) {
+    $("#poAdd", m).addEventListener("click", () => { p.items.push(newLine()); draw(); $(`[data-i="${p.items.length - 1}"][data-k="desc"]`, m)?.focus(); });
+    $("#poIt", m).addEventListener("click", (e) => { const b = e.target.closest("[data-delline]"); if (b) { p.items.splice(+b.dataset.delline, 1); draw(); } });
+    const vn = $("#poVn", m), F = ["contact", "email", "phone", "gstin", "address"], key = (x) => String(x || "").trim().toLowerCase(); let list = [];
+    sb.from("vendors").select("id, name, area, contact, email, phone, gstin, address").eq("active", true).order("name").limit(3000)
+      .then(({ data }) => { list = data || []; $("#poVl", m).innerHTML = list.map((x) => `<option value="${h(x.name)}">${h([x.area, x.phone].filter(Boolean).join(" · "))}</option>`).join(""); if (!v.id) pick(); }, () => {});
+    const pick = () => {
+      p.vendor_name = vn.value.trim();
+      const hit = list.find((x) => key(x.name) === key(vn.value)); if ((hit?.id || null) === (v.id || null)) return;
+      v = hit ? { ...hit } : {};                                   // another vendor → never the last one's email on this one's PO
+      F.forEach((k) => { $(`[data-v="${k}"]`, m).value = v[k] || ""; });
+    };
+    vn.addEventListener("input", pick);
+  }
+  const saveExt = async () => {
+    p.vendor_name = $("#poVn", m).value.trim();
+    const used = (it) => [it.desc, it.details, it.hsn].some((x) => String(x || "").trim()) || +it.rate > 0;
+    const keep = p.items.filter(used); if (keep.length && keep.length < p.items.length) { p.items = keep; draw(); }
+    const at = (sel, msg) => { $(sel, m)?.focus(); throw new Error(msg); };
+    if (!/[a-z]/i.test(p.vendor_name)) at("#poVn", L("Vendor ka naam likho", "Write the vendor's name"));
+    p.items.forEach((it, i) => {
+      if (!String(it.desc || "").trim()) at(`[data-i="${i}"][data-k="desc"]`, L("Item ka naam likho", "Write the item's name"));
+      if (!(+it.qty > 0)) at(`[data-i="${i}"][data-k="qty"]`, L("Qty bharo", "Fill in the quantity"));
+      if (it.rate == null) at(`[data-i="${i}"][data-k="rate"]`, L("Rate bharo", "Fill in the rate"));
+    });
+    const { data: r, error: e } = await sb.rpc("vpo_ext_save", { p_id: p.id, p: { vendor_name: p.vendor_name, vendor: { contact: v.contact, email: v.email, phone: v.phone, gstin: v.gstin, address: v.address },
+      items: p.items, deliver_to: p.deliver_to || null, terms: p.terms || null, notes: p.notes || null, expected_at: p.expected_at || null } }); if (e) throw e;
+    const fresh = !p.id; p.id = r.id; p.po_no = r.po_no; p.vendor_id = r.vendor_id; return fresh;
+  };
   const save = async () => {
+    if (ext) return saveExt();
     if (p.vendor_id) { const { error: e } = await sb.from("vendors").update({ contact: v.contact || null, email: (v.email || "").trim() || null, phone: v.phone || null, gstin: v.gstin || null, address: v.address || null, updated_at: new Date().toISOString() }).eq("id", p.vendor_id); if (e) throw e; }
     const c = calc(p.items);
     const row = { expected_at: p.expected_at || null, notes: p.notes || null, ...(draft ? { items: p.items, subtotal: c.sub, tax_total: c.tax, grand_total: c.grand, deliver_to: p.deliver_to || null, terms: p.terms || null } : {}) };
     const { error: e2 } = await sb.from("purchase_orders").update(row).eq("id", p.id); if (e2) throw e2;
   };
   const again = () => { done?.(); openPo(p.id, done); };
-  $("#poSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { await save(); toast(L("✔ Save ho gaya", "✔ Saved")); again(); }));
+  $("#poSave", m)?.addEventListener("click", (e) => busy(e.target, async () => { const fresh = await save(); toast(fresh === true ? L(`✔ ${p.po_no} ban gaya — ab vendor ko bhejo`, `✔ ${p.po_no} made — now send it to the vendor`) : L("✔ Save ho gaya", "✔ Saved")); again(); }));
   $("#poMail", m)?.addEventListener("click", (e) => busy(e.target, async () => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test((v.email || "").trim())) { $('[data-v="email"]', m).focus(); return toast(L("Pehle vendor ka email daalo", "Add the vendor's email first"), true); }
     if (!(await confirmBox(L(`PO ${p.po_no || ""} vendor ko mail karna hai (${v.email.trim()})?`, `Mail PO ${p.po_no || ""} to the vendor (${v.email.trim()})?`), L("Haan, bhejo", "Yes, send"), { icon: "📧" }))) return;
@@ -293,7 +334,7 @@ export async function openPo(id, done) {
     if (!(await confirmBox(L(`PO ${p.po_no || ""} cancel karna hai?`, `Cancel PO ${p.po_no || ""}?`), L("Haan, cancel", "Yes, cancel"), { danger: true, cancel: L("Nahi", "No") }))) return;
     const { error: e2 } = await sb.rpc("vpo_mark", { p_id: p.id, p_status: "cancelled" }); if (e2) throw e2; toast(L("PO cancel ho gaya", "PO cancelled")); again();
   }));
-  $("#poPr", m).addEventListener("click", () => printPo(p, v));
+  $("#poPr", m)?.addEventListener("click", () => printPo(p, v));
   $("#poDel", m)?.addEventListener("click", async () => {
     if (!(await confirmBox(L(`PO ${p.po_no} permanently delete karna hai? Ye wapas nahi aayega.`, `Delete PO ${p.po_no} permanently? This cannot be undone.`), L("Haan, delete karo", "Yes, delete")))) return;
     const { data, error } = await sb.from("purchase_orders").delete().eq("id", p.id).select("id");

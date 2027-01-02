@@ -394,6 +394,8 @@ const D = [
   ["Ye OBF pehle hi Director ko bheja ja chuka hai", "This OBF has already gone to the Director"], ["OBF mein koi item nahi hai", "The OBF has no items"],
   ["Sirf Director / Admin OBF approve kar sakte hain", "Only the Director / an Admin can approve OBFs"], ["OBF nahi mila", "OBF not found"],
   ["PO date pichhli tareekh ki nahi ho sakti — aaj ya aage ki date daalo", "The PO date can't be in the past — pick today or a later date"],
+  ["OBF ka data galat hai", "The OBF data is not valid"], ["Customer ka naam likho", "Write the customer's name"], ["Director ko bheja hua OBF badla nahi ja sakta", "An OBF sent to the Director can't be changed"],
+  ["PO ka data galat hai", "The PO data is not valid"], ["Vendor ka naam likho", "Write the vendor's name"], ["PO mein koi item nahi hai", "The PO has no items"],
   ["OBF date pichhli tareekh ki nahi ho sakti — aaj ya aage ki date daalo", "The OBF date can't be in the past — pick today or a later date"],
   ["Ye OBF approval ke liye pending nahi hai", "This OBF isn't waiting for approval"], ["Wapas bhejne ki wajah likho", "Write why you're sending it back"],
   ["Quotation nahi mili", "Quotation not found"], ["Ye quotation aapki nahi hai", "This quotation isn't yours"], ["Koi item nahi chuna", "No items picked"],

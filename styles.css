@@ -854,11 +854,16 @@ details.stg > summary::-webkit-details-marker { display: none; }
 .obl-n { font-weight: 700; color: var(--mu); padding-top: 30px; }
 .obl label.f:first-child, .obl .obl-3 label.f, .obl .obl-2 label.f { margin-top: 0; }
 .obl-3 { display: grid; grid-template-columns: 1fr 72px 96px; gap: 8px; }
+.obl-3.obl-4 { grid-template-columns: 1fr 1fr; }      /* external OBF: GST % is filled in here too → two rows, so a big rate fits */
+@media (max-width: 560px) { .obf-cust, .obf-foot { grid-template-columns: 1fr; } #poIt { min-width: 700px; } }      /* filled in on a phone now: full-width boxes, the item table slides */
+.obl-x { display: block; margin: 6px 0 0 -8px; padding: 0 8px; }
+.obf-link { font-size: 12px; margin: 4px 0 0; }
+.obf-link:empty { display: none; }
 .obl-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .obl .obf-det { margin-top: 6px; min-height: 64px; font-size: 12.5px; }
 .obl .input.need { border-color: var(--warn); background: var(--warn-soft); }
 .obl-calc, .obl-cn { margin-top: 10px; font-size: 13px; color: var(--tx-2); }
-@media (max-width: 760px) { .obl { grid-template-columns: 1fr; gap: 6px; } .obl-n { padding: 0; } }
+@media (max-width: 760px) { .obl { grid-template-columns: 1fr; gap: 6px; } .obl-n { padding: 0; display: flex; justify-content: space-between; align-items: center; } .obl-x { margin: 0; } }
 .qth { flex-wrap: wrap; row-gap: 4px; }
 .qth .qtauto { white-space: normal; text-align: left; line-height: 1.35; padding-top: 3px; padding-bottom: 3px; }
 
